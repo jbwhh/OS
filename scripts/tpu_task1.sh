@@ -1,24 +1,30 @@
 #!/usr/bin/env bash
-# 任务一（SG2002 TPU）完整流程。需要：SG2002 开发板、TPU-MLIR 容器、cviruntime。
+# 任务一（SG2002 TPU）流程。
 #
-# 本仓库开发机没有 SG2002 板卡，故此脚本仅交付「可复现流程」，
-# 各步骤均标注了在参考实现上验证过的预期结果。
+# 第 1~2 步（ONNX 预处理 + Sin/Cos 折叠）已在本机实测通过，
+# 数值零误差；第 3 步起需要 x86_64 的 TPU-MLIR 转换环境，
+# 第 5 步需要 SG2002 板卡。详见 docs/task1.md。
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 WORK="${WORK:-$ROOT/build/tpu}"
+PY="${PY:-python3}"
 mkdir -p "$WORK"
 
-echo "== [1/4] ONNX 预处理（Conv 属性补齐 / Erf→Relu / Sin-Cos 折叠）"
-python3 "$ROOT/tools/prepare_tpu_onnx.py" \
+echo "== [1/5] ONNX 预处理（Conv 属性补齐 / Erf→Relu）"
+"$PY" "$ROOT/tools/prepare_tpu_onnx.py" \
     --onnx "${ONNX:-$ROOT/build/act_4d.onnx}" --out "$WORK/act_tpu.onnx"
 
-echo "== [2/4] model_transform.py（需要 TPU-MLIR 容器: sophgo/tpuc_dev）"
+echo "== [2/5] Sin/Cos 位置编码常量折叠"
+"$PY" "$ROOT/tools/fold_const_subgraph.py" \
+    --onnx "$WORK/act_tpu.onnx" --out "$WORK/act_tpu_fold.onnx"
+
+echo "== [3/5] model_transform.py（需要 TPU-MLIR 容器: sophgo/tpuc_dev）"
 cat <<'TIP'
   # 在容器内执行（工作目录 /workspace）：
   model_transform.py \
     --model_name act_tpu \
-    --model_def /workspace/build/tpu/act_tpu.onnx \
+    --model_def /workspace/build/tpu/act_tpu_fold.onnx \
     --input_shapes '[[1,3,224,224],[1,2]]' \
     --output_names action \
     --mlir act_tpu.mlir
@@ -26,7 +32,7 @@ cat <<'TIP'
   # 参考实现（三输入含 latent）实测 9.54e-07 / 1.07e-06
 TIP
 
-echo "== [3/4] 量化（KL + search_qtable 逐层余弦搜索）"
+echo "== [4/5] 量化（KL + search_qtable 逐层余弦搜索）"
 cat <<'TIP'
   run_calibration.py act_tpu.mlir \
     --dataset /workspace/build/tpu/calib --input_num 128 \
@@ -48,7 +54,7 @@ cat <<'TIP'
     --model act_tpu_mix.cvimodel
 TIP
 
-echo "== [4/4] 板端（SG2002 + StarryOS）"
+echo "== [5/5] 板端（SG2002 + StarryOS）"
 cat <<'TIP'
   # 1) cvimodel 与输入 npz 放入 /usr/data/，运行 model_runner：
   /usr/bin/model_runner --model ./mix.cvimodel --input ./a.npz --count 10 --enable-timer
