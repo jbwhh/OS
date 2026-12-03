@@ -68,10 +68,10 @@ def main() -> int:
     ap.add_argument("--binary", default=str(ROOT / "build/act_infer"))
     ap.add_argument("--model", required=True)
     ap.add_argument("--backend", default="ort", choices=["ort", "rknn"])
-    ap.add_argument("--stats", default=str(ROOT / "official_assets/dataset/meta/stats.json"))
-    ap.add_argument("--frames-dir",
-                    default=str(ROOT / "official_assets/dataset/videos/observation.images.fpv/chunk-000"))
-    ap.add_argument("--reference", default=str(ROOT / "build/reference_all.json"))
+    ap.add_argument("--stats", default=str(ROOT / "assets/stats.json"))
+    ap.add_argument("--frames-dir", default="",
+                    help="JPEG 目录；留空则自动选择 official_assets/... 或 assets/")
+    ap.add_argument("--reference", default=str(ROOT / "assets/reference_all.json"))
     ap.add_argument("--jobs", type=int, default=4)
     ap.add_argument("--core", type=int, default=0)
     ap.add_argument("--timeout", type=int, default=300)
@@ -79,7 +79,15 @@ def main() -> int:
     ap.add_argument("--out", default=str(ROOT / "build/reports/regress.json"))
     ap.add_argument("--limit", type=int, default=0, help="只跑前 N 帧（调试用）")
     args = ap.parse_args()
-    args.frames_dir = Path(args.frames_dir)
+
+    if args.frames_dir:
+        args.frames_dir = Path(args.frames_dir)
+    else:
+        candidates = [
+            ROOT / "official_assets/dataset/videos/observation.images.fpv/chunk-000",
+            ROOT / "assets",
+        ]
+        args.frames_dir = next((c for c in candidates if c.is_dir()), candidates[-1])
 
     ref = json.loads(Path(args.reference).read_text())
     frames = ref["frames"]
