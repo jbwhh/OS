@@ -124,6 +124,47 @@ python3 tools/build_rknn.py hybrid --onnx build/act_4d.onnx --out models/act_hyb
                                   --calib build/rknn/calib/dataset.txt
 ```
 
+## 4.5 真板部署：不需要注入镜像
+
+**这是与 QEMU 路径的关键区别。** tgoskits 的板级配置直接挂载板载 Linux 的根分区：
+
+```
+cmdline = 'root=/dev/mmcblk0p2 rw console=ttyS2,1500000 ...
+           init=/bin/sh ...'
+```
+
+（见 `benchmarks/starry/orangepi-5-plus-uvc-rknn/board-orangepi-5-plus.toml`）
+
+也就是说 **StarryOS 与板上运行的 Ubuntu 共用同一个根文件系统**，
+文件写到 Linux 侧的 `/opt/act`，从 StarryOS 以相同路径即可读到。
+上游的 RKNN benchmark 也是这个模式（产物放在 Linux 侧 `/guest/npu_demo/...` 维护）。
+
+所以真板用：
+
+```bash
+sudo bash scripts/deploy_board.sh              # 默认 rknn
+sudo bash scripts/deploy_board.sh --backend ort
+```
+
+脚本会把文件装到 `/opt/act`、库装到 `/usr/lib`，并在**本机 Linux 侧**先跑一遍自检
+（与 StarryOS 内是同一份程序、同一批输入），便于在重启进 StarryOS 前就发现问题。
+
+本机实测（鲁班猫5 的 Ubuntu，同一套布局）：
+
+```
+ACT_GOLDEN_START backend=rknn
+kernel=Linux 6.1.172
+--- NPU devices ---
+crw-rw----+ 1 root video 226, 0 card0
+crw-rw----+ 1 root video 226, 1 card1
+crw-rw----+ 1 root video 226, 2 card2
+direction=left
+direction=right
+ACT_GOLDEN_RESULT pass=2 fail=0 backend=rknn
+```
+
+> `inject_rootfs.sh`（§3.2）只用于 **QEMU**，它操作的是 `.img` 镜像文件。
+
 ## 5. 验证 B：鲁班猫5 真板启动 StarryOS + NPU
 
 **当前状态：受硬件阻塞。** 需要一根 1500000 波特率的 USB-TTL 串口线，
@@ -138,13 +179,13 @@ stty -F /dev/ttyUSB0 1500000
 sudo dtc -I fs -O dtb -o /tmp/lubancat-5.dtb /proc/device-tree
 cp /tmp/lubancat-5.dtb tgoskits/os/StarryOS/configs/board/lubancat-5.dtb
 
-# 3) 注入任务二产物
-bash scripts/inject_rootfs.sh <rootfs.img> --backend rknn --force
+# 3) 部署任务二产物（真板走 Linux 根分区，不用镜像注入）
+sudo bash scripts/deploy_board.sh --backend rknn
 
 # 4) 经 U-Boot 启动（ostool 通过串口驱动）
 cd tgoskits
 cargo starry defconfig lubancat-5      # 需先应用 prs/02 的板级 patch
-cargo starry uboot --rootfs <rootfs.img>
+cargo starry uboot            # 板级配置里的 cmdline 已指定 root=/dev/mmcblk0p2
 ```
 
 启动成功后，串口 shell 里应看到：
