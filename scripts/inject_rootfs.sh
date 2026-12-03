@@ -1,65 +1,125 @@
 #!/usr/bin/env bash
-# 把 act_infer、模型、ORT 库、输入 bin 注入 StarryOS 的 Debian rootfs。
-# 用法: inject_rootfs.sh <rootfs.img> [--force]
+# 把 act_infer、模型、运行库注入 StarryOS 的 rootfs 镜像，并注册开机自检。
+#
+# 用法:
+#   scripts/inject_rootfs.sh <rootfs.img> [--backend ort|rknn] [--force]
+#
+# 默认 --backend rknn（任务二：StarryOS + RKNN + rknpu 驱动）。
+# --backend ort 注入 act.onnx + libonnxruntime.so（任务三的 CPU 路径）。
+#
+# 注入的是 JPEG 原图，预处理在板端完成（评分要求）。
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
-IMG="${1:?用法: inject_rootfs.sh <rootfs.img>}"
-FORCE="${2:-}"
+IMG="${1:?用法: inject_rootfs.sh <rootfs.img> [--backend ort|rknn] [--force]}"
+shift || true
 
-BIN="$ROOT/build/act_infer"
-MODEL="$ROOT/build/act.onnx"
-ORTLIB="$ROOT/third_party/onnxruntime/lib/aarch64/libonnxruntime.so.1.31.1"
-INPUTS="$ROOT/build/board_inputs"
-RUNNER="$ROOT/task3_ort/run_guest.sh"
-HOOK="$ROOT/tools/guest_act_hook.sh"
-
-for f in "$BIN" "$MODEL" "$ORTLIB" "$RUNNER" "$HOOK"; do
-    [ -f "$f" ] || { echo "缺少 $f" >&2; exit 1; }
+BACKEND="rknn"
+FORCE=""
+while [ $# -gt 0 ]; do
+    case "$1" in
+        --backend) BACKEND="${2:?}"; shift 2 ;;
+        --force)   FORCE=1; shift ;;
+        *) echo "未知参数: $1" >&2; exit 2 ;;
+    esac
 done
 
-CMDS="$(mktemp)"
-trap 'rm -f "$CMDS"' EXIT
+[ -f "$IMG" ] || { echo "找不到 rootfs 镜像: $IMG" >&2; exit 1; }
+command -v debugfs >/dev/null || { echo "需要 e2fsprogs 的 debugfs" >&2; exit 1; }
 
-debugfs_rm() {
-    local path="$1"
-    echo "rm $path" >> "$CMDS"
-}
+BIN="$ROOT/build/act_infer"
+STATS="$ROOT/assets/stats.json"
+GOLDEN_DIR="$ROOT/assets"
+HOST_DIR="$ROOT/scripts/guest"
+RKNN_LIB="$ROOT/act_infer/third_party/rknpu2/librknnrt.so"
+ORT_LIB="$ROOT/third_party/onnxruntime/lib/aarch64/libonnxruntime.so.1.31.1"
 
-if [ "$FORCE" = "--force" ]; then
-    debugfs_rm /opt/act/act_infer
-    debugfs_rm /opt/act/act.onnx
-    debugfs_rm /opt/act/run_guest.sh
-    debugfs_rm /opt/act/inputs/frame_000000_image.bin
-    debugfs_rm /opt/act/inputs/frame_000000_state.bin
-    debugfs_rm /opt/act/inputs/frame_000227_image.bin
-    debugfs_rm /opt/act/inputs/frame_000227_state.bin
-    debugfs_rm /usr/lib/aarch64-linux-gnu/libonnxruntime.so.1
-    debugfs_rm /etc/profile.d/act_golden.sh
+need=("$BIN" "$STATS" "$GOLDEN_DIR/frame_000000.jpg" "$GOLDEN_DIR/frame_000227.jpg" \
+      "$HOST_DIR/run_guest.sh" "$HOST_DIR/act_golden.sh")
+case "$BACKEND" in
+    rknn) MODEL="$ROOT/models/act_fp16.rknn"; need+=("$MODEL" "$RKNN_LIB") ;;
+    ort)  MODEL="$ROOT/models/act.onnx";      need+=("$MODEL" "$ORT_LIB") ;;
+    *) echo "--backend 只支持 ort 或 rknn" >&2; exit 2 ;;
+esac
+
+missing=()
+for f in "${need[@]}"; do [ -f "$f" ] || missing+=("$f"); done
+if [ ${#missing[@]} -gt 0 ]; then
+    echo "缺少以下文件：" >&2
+    printf '  %s\n' "${missing[@]}" >&2
+    cat >&2 <<EOF
+
+先完成构建：
+  cmake -S act_infer -B build -DACT_BACKEND_ORT=ON -DACT_BACKEND_RKNN=ON
+  cmake --build build -j\$(nproc)
+
+仓库自带 models/act_fp16.rknn，任务二用 --backend rknn 即可。
+任务三的 models/act.onnx（194 MB）不入库，按 README 用
+scripts/fetch_assets.sh + tools/export_onnx.py 生成。
+EOF
+    exit 1
 fi
 
-cat >> "$CMDS" <<EOF
-mkdir /opt/act
-mkdir /opt/act/inputs
-write $BIN /opt/act/act_infer
-sif /opt/act/act_infer mode 0100755
-write $MODEL /opt/act/act.onnx
-write $RUNNER /opt/act/run_guest.sh
-sif /opt/act/run_guest.sh mode 0100755
-write $INPUTS/frame_000000_image.bin /opt/act/inputs/frame_000000_image.bin
-write $INPUTS/frame_000000_state.bin /opt/act/inputs/frame_000000_state.bin
-write $INPUTS/frame_000227_image.bin /opt/act/inputs/frame_000227_image.bin
-write $INPUTS/frame_000227_state.bin /opt/act/inputs/frame_000227_state.bin
-write $ORTLIB /usr/lib/aarch64-linux-gnu/libonnxruntime.so.1
-sif /usr/lib/aarch64-linux-gnu/libonnxruntime.so.1 mode 0100755
-write $HOOK /etc/profile.d/act_golden.sh
-sif /etc/profile.d/act_golden.sh mode 0100644
-EOF
+STAGE="$(mktemp -d)"
+CMDS="$(mktemp)"
+trap 'rm -rf "$STAGE" "$CMDS"' EXIT
 
-echo "注入到 $IMG ..."
-debugfs -w -f "$CMDS" "$IMG" > /tmp/inject_rootfs.log 2>&1 || {
-    echo "debugfs 失败，日志:"; tail -20 /tmp/inject_rootfs.log; exit 1
+{
+    cat <<'EOF'
+mkdir /opt
+mkdir /opt/act
+mkdir /usr/lib
+EOF
+    # 目录可能已存在（debugfs mkdir 会报 already exists，无害），
+    # 但同名文件必须先删，否则 write 会失败并留下旧内容。
+    if [ -n "$FORCE" ]; then
+        { echo "rm /opt/act/act_infer"; echo "rm /opt/act/model";
+          echo "rm /opt/act/stats.json"; echo "rm /opt/act/run_guest.sh";
+          echo "rm /opt/act/frame_000000.jpg"; echo "rm /opt/act/frame_000227.jpg";
+          echo "rm /opt/act/act.onnx"; echo "rm /opt/act/inputs";
+          echo "rm /usr/lib/librknnrt.so"; echo "rm /usr/lib/libonnxruntime.so.1";
+          echo "rm /etc/profile.d/act_golden.sh"; } >> "$CMDS"
+    fi
+} > "$CMDS"
+
+stage() {  # stage <host-path> <guest-path> [exec]
+    local name
+    name="$(basename "$2")"
+    cp -- "$1" "$STAGE/$name"
+    echo "write $STAGE/$name $2" >> "$CMDS"
+    if [ "${3:-}" = "exec" ]; then
+        echo "sif $2 mode 0100755" >> "$CMDS"
+    else
+        echo "sif $2 mode 0100644" >> "$CMDS"
+    fi
 }
-echo "完成。"
-debugfs -R "ls -l /opt/act" "$IMG" 2>/dev/null
-debugfs -R "ls -l /etc/profile.d" "$IMG" 2>/dev/null
+
+stage "$BIN"    /opt/act/act_infer exec
+stage "$MODEL"  /opt/act/model
+stage "$STATS"  /opt/act/stats.json
+stage "$HOST_DIR/run_guest.sh" /opt/act/run_guest.sh exec
+stage "$GOLDEN_DIR/frame_000000.jpg" /opt/act/frame_000000.jpg
+stage "$GOLDEN_DIR/frame_000227.jpg" /opt/act/frame_000227.jpg
+stage "$HOST_DIR/act_golden.sh" /etc/profile.d/act_golden.sh exec
+
+if [ "$BACKEND" = "rknn" ]; then
+    stage "$RKNN_LIB" /usr/lib/librknnrt.so
+else
+    stage "$ORT_LIB" /usr/lib/libonnxruntime.so.1
+fi
+
+echo "== 写入 $IMG（backend=$BACKEND）"
+debugfs -w -f "$CMDS" "$IMG" 2>&1 | grep -viE '^debugfs [0-9]' || true
+
+echo "== 校验 /opt/act"
+debugfs -R "ls -l /opt/act" "$IMG" 2>/dev/null | sed 's/^/  /' || true
+
+cat <<EOF
+
+完成。在 StarryOS 串口 shell 执行：
+  export LD_LIBRARY_PATH=/usr/lib
+  /opt/act/run_guest.sh
+
+或等首次登录自动触发（/etc/profile.d/act_golden.sh）。
+预期输出：ACT_GOLDEN_RESULT pass=2 fail=0
+EOF
