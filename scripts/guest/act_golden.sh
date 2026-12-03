@@ -6,8 +6,9 @@
 # misparsed as a backquote and aborts the script with
 # "Syntax error: EOF in backquote substitution".
 #
-# A marker under /tmp keeps it to one run per boot; delete it to rerun.
+# Backend is written by inject_rootfs.sh at install time (default rknn).
+ACT_BACKEND=@ACT_BACKEND@
 if [ -x /opt/act/run_guest.sh ] && [ ! -e /tmp/.act_golden_done ]; then
     : > /tmp/.act_golden_done
-    /opt/act/run_guest.sh rknn 2>&1 | tee /tmp/act_golden.log
+    /opt/act/run_guest.sh "$ACT_BACKEND" 2>&1 | tee /tmp/act_golden.log
 fi
