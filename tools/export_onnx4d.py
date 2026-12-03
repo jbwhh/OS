@@ -1,0 +1,72 @@
+"""导出 RKNN 友好的 4D ONNX：image [1,3,224,224] + state [1,2]。
+
+任务三用的 5D 版本（[1,1,3,224,224]）是为对齐官方 notebook 的 [B,num_cam, C,H,W]；
+RKNN 工具链与 rknn_api 的 NCHW 输入更倾向 4D，且省一层 reshape。
+数值上与 5D 版本等价（squeeze/unsqueeze 各一次）。
+"""
+import json
+from pathlib import Path
+
+import numpy as np
+import onnx
+import onnxruntime as ort
+import torch
+
+from common import (BUILD_DIR, GOLDEN, MODEL_PATH, frame_path, load_checkpoint,
+                    load_stats, process_image, normalize_state,
+                    denormalize_action)
+
+OUT = BUILD_DIR / "act_4d.onnx"
+REF = BUILD_DIR / "reference.json"
+
+
+class ExportWrapper4D(torch.nn.Module):
+    def __init__(self, model):
+        super().__init__()
+        self.model = model
+
+    def forward(self, image, state):
+        return self.model.forward(image.unsqueeze(1), state, action_target=None,
+                                  infer_cvae=False)["action"]
+
+
+def main():
+    model, config = load_checkpoint(MODEL_PATH)
+    stats = load_stats()
+    wrapper = ExportWrapper4D(model).eval()
+
+    dummy_image = torch.zeros(1, 3, 224, 224)
+    dummy_state = torch.zeros(1, config["state_dim"])
+
+    BUILD_DIR.mkdir(parents=True, exist_ok=True)
+    torch.onnx.export(
+        wrapper, (dummy_image, dummy_state), str(OUT),
+        input_names=["image", "state"], output_names=["action"],
+        opset_version=17, do_constant_folding=True, dynamo=False,
+    )
+    print(f"exported {OUT} ({OUT.stat().st_size} bytes)")
+
+    m = onnx.load(str(OUT))
+    onnx.checker.check_model(m)
+    print("inputs :", [(i.name, [d.dim_value for d in i.type.tensor_type.shape.dim]) for i in m.graph.input])
+    print("outputs:", [(o.name, [d.dim_value for d in o.type.tensor_type.shape.dim]) for o in m.graph.output])
+
+    sess = ort.InferenceSession(str(OUT), providers=["CPUExecutionProvider"])
+    ref = json.loads(REF.read_text())
+    ref_by_frame = {r["frame"]: np.asarray(r["action_chunk"], dtype=np.float32)
+                    for r in ref["frames"]}
+    max_diff = 0.0
+    for name in GOLDEN:
+        image = process_image(frame_path(name)).squeeze(1)  # [1,3,224,224]
+        state = normalize_state([0.0] * config["state_dim"], stats)
+        out = sess.run(["action"], {"image": image.numpy(), "state": state.numpy()})[0]
+        chunk = denormalize_action(torch.from_numpy(out[0]), stats).numpy()
+        diff = float(np.max(np.abs(chunk - ref_by_frame[name])))
+        max_diff = max(max_diff, diff)
+        print(f"{name}: max_abs_diff={diff:.3e}")
+    assert max_diff < 1e-3, f"4D ONNX 与参考差异过大: {max_diff}"
+    print("4D ONNX VERIFY PASS")
+
+
+if __name__ == "__main__":
+    main()
