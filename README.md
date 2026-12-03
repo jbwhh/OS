@@ -97,3 +97,12 @@ python3 tools/export_onnx4d.py      # -> build/act_4d.onnx（RKNN 用）
 代码 Apache-2.0（`LICENSE`），文档 CC-BY-SA 4.0。
 `third_party/stb_image.h` 公有领域 / MIT；`librknnrt.so`、`rknn_api.h` 版权归 Rockchip。
 详见[借鉴来源](docs/attribution.md)。
+
+## 一键复现
+
+```bash
+bash scripts/fetch_assets.sh --frames   # 拉 666 帧（只需一次）
+bash scripts/ci.sh                       # 构建 + 门禁 + 全量回归
+```
+
+预期输出 `GOLDEN PASS (2/2)` 与 `accuracy: 0.987988`（非临界帧 100%）。
