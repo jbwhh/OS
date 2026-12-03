@@ -53,3 +53,27 @@ python3 tools/build_rknn.py hybrid --onnx build/act_4d.onnx --out models/act_hyb
 > 校准集的 state 必须取自 parquet 的真实值（`tools/make_calib_dataset.py`）。
 > 早期版本用常量 `state=0,0` 生成校准集，int8 量化尺度严重偏窄，
 > 是导致输出塌缩的原因之一。
+
+## 6. 官方要求项对照
+
+赛题 README 明确要求文档包含下列 5 项，逐条对应：
+
+| 要求 | 值 | 出处 |
+|---|---|---|
+| 可执行文件大小 | **370 KB**（`build/act_infer`，含 ORT + RKNN 双后端） | §2 |
+| 模型大小 | fp32 ONNX **194 MB** / fp16 RKNN **98 MB** / int8 **53 MB** | §2、§4 |
+| 运行时内存占用 | ORT **241 MB** / RKNN fp16 **115 MB** / int8 **66 MB**（VmHWM） | §2 |
+| 推理时长 | ORT **72 ms** / RKNN fp16 **17–19 ms** / int8 **12.5 ms** | §2 |
+| 左转/右转标志性数据 | 两帧黄金向量数值 + 666 帧回归（98.80%，非临界帧 100%） | §1、§3 |
+
+另附三种量化方案的精度对照（§4），以及 QEMU 环境的实测数据（§2）。
+
+## 7. 测量方法
+
+| 指标 | 采集方式 |
+|---|---|
+| 推理时长 | `clock_gettime(CLOCK_MONOTONIC)` 包住 `rknn_run` / `OrtRun`，`--iters N` 取平均；正式数据用 N=3，回归用 N=1 |
+| 内存占用 | 程序内读 `/proc/self/status` 的 `VmHWM`（峰值）与 `VmRSS` |
+| 模型加载 | 从 `rknn_init` / `CreateSession` 开始计时 |
+| 预处理 | JPEG 解码 + 缩放 + 归一化，单帧计时 |
+| 方向判定 | `|left-right| > 1e-6` 时比较大小；相等判 `straight`（本数据集 666 帧无此情况） |
