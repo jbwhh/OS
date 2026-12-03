@@ -102,7 +102,10 @@ stage "$STATS"  /opt/act/stats.json
 stage "$HOST_DIR/run_guest.sh" /opt/act/run_guest.sh exec
 stage "$GOLDEN_DIR/frame_000000.jpg" /opt/act/frame_000000.jpg
 stage "$GOLDEN_DIR/frame_000227.jpg" /opt/act/frame_000227.jpg
-stage "$HOST_DIR/act_golden.sh" /etc/profile.d/act_golden.sh exec
+# hook 的后端在安装时确定：把模板里的 @ACT_BACKEND@ 替换掉
+sed "s/@ACT_BACKEND@/$BACKEND/" "$HOST_DIR/act_golden.sh" > "$STAGE/act_golden.sh"
+echo "write $STAGE/act_golden.sh /etc/profile.d/act_golden.sh" >> "$CMDS"
+echo "sif /etc/profile.d/act_golden.sh mode 0100755" >> "$CMDS"
 
 # act_infer 是双后端编译，动态链接同时依赖两个库：
 #   readelf -d 显示 NEEDED 含 libonnxruntime.so.1 与 librknnrt.so
