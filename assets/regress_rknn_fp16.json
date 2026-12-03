@@ -1,0 +1,106 @@
+{
+  "backend": "rknn",
+  "model": "build/rknn/act_fp16.rknn",
+  "total": 666,
+  "ok": 658,
+  "mismatched": 8,
+  "errors": 0,
+  "accuracy": 0.987988,
+  "inference_ms": {
+    "mean": 20.95,
+    "min": 16.46,
+    "max": 42.37
+  },
+  "preprocess_ms": {
+    "mean": 3.761
+  },
+  "mismatch_frames": [
+    {
+      "frame": "frame_000008",
+      "expected": "right",
+      "got": "left",
+      "first_step": [
+        0.00568848,
+        0.00571289,
+        -0.0
+      ]
+    },
+    {
+      "frame": "frame_000009",
+      "expected": "right",
+      "got": "left",
+      "first_step": [
+        0.00568848,
+        0.00571289,
+        -0.0
+      ]
+    },
+    {
+      "frame": "frame_000010",
+      "expected": "right",
+      "got": "left",
+      "first_step": [
+        0.00568848,
+        0.00571289,
+        -0.0
+      ]
+    },
+    {
+      "frame": "frame_000011",
+      "expected": "right",
+      "got": "left",
+      "first_step": [
+        0.00568848,
+        0.00571289,
+        -0.0
+      ]
+    },
+    {
+      "frame": "frame_000219",
+      "expected": "right",
+      "got": "left",
+      "first_step": [
+        0.00290528,
+        0.00292969,
+        -0.0
+      ]
+    },
+    {
+      "frame": "frame_000220",
+      "expected": "right",
+      "got": "left",
+      "first_step": [
+        0.00290528,
+        0.00292969,
+        -0.0
+      ]
+    },
+    {
+      "frame": "frame_000221",
+      "expected": "right",
+      "got": "left",
+      "first_step": [
+        0.00290528,
+        0.00292969,
+        -0.0
+      ]
+    },
+    {
+      "frame": "frame_000379",
+      "expected": "right",
+      "got": "left",
+      "first_step": [
+        0.00473633,
+        0.00483398,
+        -0.0
+      ]
+    }
+  ],
+  "error_frames": [],
+  "near_straight_threshold": 0.0005,
+  "near_straight_total": 43,
+  "mismatch_near_straight": 8,
+  "mismatch_clear": 0,
+  "accuracy_clear": 1.0,
+  "accuracy_near": 0.813953
+}
