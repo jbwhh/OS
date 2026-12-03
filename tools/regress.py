@@ -94,6 +94,17 @@ def main() -> int:
     if args.limit:
         frames = frames[: args.limit]
 
+    missing = [f["frame"] for f in frames
+               if not (args.frames_dir / f["frame"]).exists()]
+    if missing:
+        print(f"缺少 {len(missing)}/{len(frames)} 张 JPEG（例如 {missing[0]}）",
+              file=sys.stderr)
+        print(f"图片目录: {args.frames_dir}", file=sys.stderr)
+        print("先拉取数据集全部 666 帧：", file=sys.stderr)
+        print("  bash scripts/fetch_assets.sh", file=sys.stderr)
+        print("  # 或仅图片：bash tools/fetch_frames.sh", file=sys.stderr)
+        return 2
+
     with ThreadPoolExecutor(max_workers=args.jobs) as ex:
         futures = [ex.submit(run_one, args, f["frame"].replace(".jpg", ""), f["direction"])
                    for f in frames]
