@@ -37,8 +37,8 @@ ORT_LIB="$ROOT/third_party/onnxruntime/lib/aarch64/libonnxruntime.so.1.31.1"
 need=("$BIN" "$STATS" "$GOLDEN_DIR/frame_000000.jpg" "$GOLDEN_DIR/frame_000227.jpg" \
       "$HOST_DIR/run_guest.sh" "$HOST_DIR/act_golden.sh")
 case "$BACKEND" in
-    rknn) MODEL="$ROOT/models/act_fp16.rknn"; need+=("$MODEL" "$RKNN_LIB") ;;
-    ort)  MODEL="$ROOT/models/act.onnx";      need+=("$MODEL" "$ORT_LIB") ;;
+    rknn) MODEL="$ROOT/models/act_fp16.rknn"; need+=("$MODEL" "$RKNN_LIB" "$ORT_LIB") ;;
+    ort)  MODEL="$ROOT/models/act.onnx";      need+=("$MODEL" "$RKNN_LIB" "$ORT_LIB") ;;
     *) echo "--backend 只支持 ort 或 rknn" >&2; exit 2 ;;
 esac
 
@@ -104,11 +104,12 @@ stage "$GOLDEN_DIR/frame_000000.jpg" /opt/act/frame_000000.jpg
 stage "$GOLDEN_DIR/frame_000227.jpg" /opt/act/frame_000227.jpg
 stage "$HOST_DIR/act_golden.sh" /etc/profile.d/act_golden.sh exec
 
-if [ "$BACKEND" = "rknn" ]; then
-    stage "$RKNN_LIB" /usr/lib/librknnrt.so
-else
-    stage "$ORT_LIB" /usr/lib/libonnxruntime.so.1
-fi
+# act_infer 是双后端编译，动态链接同时依赖两个库：
+#   readelf -d 显示 NEEDED 含 libonnxruntime.so.1 与 librknnrt.so
+# 因此无论选哪个后端，两个 .so 都必须存在，否则加载器直接报
+# "error while loading shared libraries"。
+stage "$RKNN_LIB" /usr/lib/librknnrt.so
+stage "$ORT_LIB"  /usr/lib/libonnxruntime.so.1
 
 echo "== 写入 $IMG（backend=$BACKEND）"
 debugfs -w -f "$CMDS" "$IMG" 2>&1 | grep -viE '^debugfs [0-9]' || true
