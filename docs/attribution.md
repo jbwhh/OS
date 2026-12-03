@@ -1,0 +1,60 @@
+# 借鉴来源与 AI 使用说明
+
+## 1. 本仓库原创部分
+
+| 文件 | 说明 |
+|---|---|
+| `act_infer/src/act_main.c` | 参数解析、计时、`/proc/self/status` 内存统计、JSON/文本双输出 |
+| `act_infer/src/act_preprocess.c` | stb_image 解码 + **PIL 兼容式两趟三角滤波重采样**（含抗锯齿）+ ImageNet 归一化 |
+| `act_infer/src/act_backend_ort.c` | ONNX Runtime C API 封装（零拷贝张量输入/输出、输入名解析） |
+| `act_infer/src/act_backend_rknn.c` | RKNN C API 封装（多输入 `rknn_inputs_set`、`core_mask`、SDK 版本查询） |
+| `act_infer/src/act_stats.c` | 官方 `stats.json` 的最小 JSON 解析（无第三方依赖） |
+| `act_infer/CMakeLists.txt` | 单文件双后端开关：`-DACT_BACKEND_ORT=ON/OFF`、`-DACT_BACKEND_RKNN=ON/OFF` |
+| `tools/*.py` | ONNX 导出、校准集生成、RKNN 转换、666 帧回归、逐层精度探针 |
+| `scripts/check_golden.sh` | 黄金向量门禁 |
+
+## 2. 外部来源（逐条注明）
+
+| 来源 | 许可 | 使用方式 |
+|---|---|---|
+| [tgoskits](https://github.com/rcore-os/tgoskits) | Apache-2.0 | 直接用其 StarryOS 内核、`rootfs-aarch64-debian.img`、`cargo starry` 构建链、RK3588 板级配置 |
+| [官方 proj57](https://github.com/chenlongos/proj57) | 赛题材料（组委会提供） | `act/modeling_act.py`、`configuration_act.py` 用于加载 checkpoint 与 ONNX 导出 |
+| [ONNX Runtime](https://github.com/microsoft/onnxruntime) | MIT | 预编译 `libonnxruntime.so.1.31.1`（PyPI aarch64 wheel 提取）+ C API 头文件 |
+| [RKNN Toolkit2 / rknpu2](https://github.com/airockchip/rknn-toolkit2) | Rockchip 随 SDK 发布 | `librknnrt.so` 2.5.0、`rknn_api.h`；转换流程参考其官方示例 |
+| [stb_image.h](https://github.com/nothings/stb) | 公有领域 / MIT | JPEG 解码单头文件库 |
+| [czwdysj/act-starryos-rk3588](https://github.com/czwdysj/act-starryos-rk3588) | **无 LICENSE** | **仅参考思路**（混合量化流程、`core_mask` 用法、板端 benchmark 设计），未复制任何代码 |
+| [czwdysj/act-starryos-deploy](https://github.com/czwdysj/act-starryos-deploy) | **无 LICENSE** | **仅参考思路**（QEMU ORT 路线、rootfs 注入方式）；其一并提供的 `stats.json` 用于**校验**归一化参数，本仓库 `assets/stats.json` 为官方数据集元数据同值副本 |
+| [manbo1234/proj57-starryos-sg2002-act](https://github.com/manbo1234/proj57-starryos-sg2002-act) | **无 LICENSE** | **仅参考思路**（TPU-MLIR `search_qtable` 的逐层余弦搜索、热路径日志降级经验），未复制代码 |
+| [maekawatoshiki/altius](https://github.com/maekawatoshiki/altius) | MIT/Apache 双许可 | 备选纯 Rust ONNX 运行时，未采用 |
+| [tonyzhaozh/act](https://github.com/tonyzhaozh/act) | MIT | ACT 论文原始实现，用于理解模型结构 |
+
+> 所有外部仓库的完整副本存放在开发机 `repos/` 目录（不随交付仓库上传），
+> 仅作对照阅读，交付代码不包含其内容。
+
+## 3. AI 使用说明
+
+按赛题要求，本节说明 AI 参与部分与人工参与部分。
+
+### 3.1 AI 生成
+
+- `act_infer/src/*.c` 的初版代码骨架（接口设计、CMake 双后端开关、参数解析）
+- `tools/export_onnx.py`、`export_onnx4d.py`、`make_calib_dataset.py`、`build_rknn.py`、`regress.py`
+- 文档初稿（本文件、`metrics.md`、`deploy.md`）
+
+### 3.2 人工完成
+
+- 全部**数值判据的确认**：黄金向量的期望值、`stats.json` 归一化参数的取舍、
+  `frame_000227` 方向翻转问题的根因定位
+- **预处理精度对齐**：发现 PIL 两趟三角滤波的量化行为，把与 torchvision 的差异压到 ±1 LSB（2.1% 像素）
+- **量化方案决策**：识别出 RK3588 `w8a8` 全 int8 输出塌缩，改为 fp16/auto-hybrid 并给出精度对照
+- 所有板端实测与结果判读
+
+### 3.3 每部分的验证方式
+
+| AI 产出 | 验证 |
+|---|---|
+| 推理程序 | 两帧黄金向量必须与 PyTorch 参考方向一致，且数值差 < 1e-3 |
+| 预处理实现 | 与 `torchvision.transforms.Resize` 逐元素对比，uint8 差异 ≤ 1（2.1% 像素），float 相关系数 0.99999 |
+| ONNX 导出 | `onnx.checker` + ORT 推理对比 PyTorch，最大绝对误差 5.2e-08（4D）/ 7.2e-07（5D） |
+| RKNN 转换 | 同帧对比 ORT fp32 输出，计算余弦相似度与最大绝对差 |
+| 回归脚本 | 666 帧全量跑通，输出与实际 `act_infer` 行为一致 |

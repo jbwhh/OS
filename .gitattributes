@@ -1,0 +1,7 @@
+# 二进制资产按原样存储（不做行尾转换）
+*.rknn binary
+*.onnx binary
+*.so   binary
+*.jpg  binary
+*.npy  binary
+*.pt   binary

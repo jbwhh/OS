@@ -1,0 +1,35 @@
+# 模型与中间产物（体积大或可再生成）
+build/
+models/*.onnx
+models/*.pt
+*.rknn.bak
+.env
+env/
+env_rknn/
+
+# 数据集图片（按 scripts/fetch_assets.sh 拉取）
+assets/frames/
+# 黄金帧必须入库（回归与门禁依赖）
+!assets/frame_000*.jpg
+
+# 编译产物
+build_*/
+*.o
+*.a
+*.so.debug
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+
+# 大型模型：按 scripts/fetch_assets.sh + tools/build_rknn.py 生成
+models/*.onnx
+models/*.pt
+official_assets/
+build/
+
+# 混合量化模型精度不达标（余弦 0.979，部分帧方向翻转），不作为提交方案；
+# 需要时用 tools/build_rknn.py hybrid 重新生成
+models/act_hybrid.rknn
+models/act_w8a16.rknn

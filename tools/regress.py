@@ -1,0 +1,133 @@
+#!/usr/bin/env python3
+"""全量回归：对全部 666 帧比较板端程序输出与 PyTorch 参考的方向。
+
+用法：
+  regress.py --binary build/act_infer --backend rknn --model build/rknn/act_fp16.rknn \
+             --jobs 4 --out build/reports/regress_rknn_fp16.json
+
+参考方向由 reference_all.json 提供（tools/freeze_reference.py --all 生成）。
+每帧调用一次 act_infer --json，解析 direction 与 first_step。
+"""
+import argparse
+import json
+import os
+import subprocess
+import sys
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+def run_one(args, frame: str, expected: str):
+    cmd = [
+        args.binary,
+        "--model", args.model,
+        "--stats", str(args.stats),
+        "--image", str(args.frames_dir / f"{frame}.jpg"),
+        "--backend", args.backend,
+        "--iters", "1",
+        "--json",
+    ]
+    if args.core:
+        cmd += ["--core", str(args.core)]
+    env = dict(os.environ)
+    if args.ld_path:
+        env["LD_LIBRARY_PATH"] = args.ld_path
+    try:
+        p = subprocess.run(cmd, capture_output=True, text=True, timeout=args.timeout,
+                           env=env)
+    except subprocess.TimeoutExpired:
+        return {"frame": frame, "expected": expected, "error": "timeout"}
+    if p.returncode != 0:
+        return {"frame": frame, "expected": expected, "error": p.stderr.strip()[-400:]}
+    # --json 输出混在 stderr 的框架日志之后，取最后一个 { 开头的行
+    payload = None
+    for line in p.stdout.splitlines()[::-1]:
+        line = line.strip()
+        if line.startswith("{"):
+            payload = json.loads(line)
+            break
+    if payload is None:
+        return {"frame": frame, "expected": expected, "error": "no json output"}
+    got = payload["direction"]
+    return {
+        "frame": frame,
+        "expected": expected,
+        "got": got,
+        "ok": got == expected,
+        "first_step": payload["first_step"],
+        "inference_ms": payload.get("inference_ms"),
+        "preprocess_ms": payload.get("preprocess_ms"),
+        "vmhwm_kb": payload.get("vmhwm_kb"),
+    }
+
+
+def main() -> int:
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--binary", default=str(ROOT / "build/act_infer"))
+    ap.add_argument("--model", required=True)
+    ap.add_argument("--backend", default="ort", choices=["ort", "rknn"])
+    ap.add_argument("--stats", default=str(ROOT / "official_assets/dataset/meta/stats.json"))
+    ap.add_argument("--frames-dir",
+                    default=str(ROOT / "official_assets/dataset/videos/observation.images.fpv/chunk-000"))
+    ap.add_argument("--reference", default=str(ROOT / "build/reference_all.json"))
+    ap.add_argument("--jobs", type=int, default=4)
+    ap.add_argument("--core", type=int, default=0)
+    ap.add_argument("--timeout", type=int, default=300)
+    ap.add_argument("--ld-path", default="")
+    ap.add_argument("--out", default=str(ROOT / "build/reports/regress.json"))
+    ap.add_argument("--limit", type=int, default=0, help="只跑前 N 帧（调试用）")
+    args = ap.parse_args()
+    args.frames_dir = Path(args.frames_dir)
+
+    ref = json.loads(Path(args.reference).read_text())
+    frames = ref["frames"]
+    if args.limit:
+        frames = frames[: args.limit]
+
+    with ThreadPoolExecutor(max_workers=args.jobs) as ex:
+        futures = [ex.submit(run_one, args, f["frame"].replace(".jpg", ""), f["direction"])
+                   for f in frames]
+        results = [f.result() for f in futures]
+
+    ok = sum(1 for r in results if r.get("ok"))
+    errors = [r for r in results if "error" in r]
+    mismatched = [r for r in results if "ok" in r and not r["ok"]]
+    ms = [r["inference_ms"] for r in results if r.get("inference_ms")]
+    pre = [r["preprocess_ms"] for r in results if r.get("preprocess_ms")]
+
+    report = {
+        "backend": args.backend,
+        "model": str(args.model),
+        "total": len(results),
+        "ok": ok,
+        "mismatched": len(mismatched),
+        "errors": len(errors),
+        "accuracy": round(ok / max(1, len(results)), 6),
+        "inference_ms": {
+            "mean": round(sum(ms) / len(ms), 2) if ms else None,
+            "min": round(min(ms), 2) if ms else None,
+            "max": round(max(ms), 2) if ms else None,
+        },
+        "preprocess_ms": {
+            "mean": round(sum(pre) / len(pre), 3) if pre else None,
+        },
+        "mismatch_frames": [
+            {"frame": r["frame"], "expected": r["expected"], "got": r.get("got"),
+             "first_step": r.get("first_step")}
+            for r in mismatched
+        ],
+        "error_frames": errors[:20],
+    }
+    out = Path(args.out)
+    out.parent.mkdir(parents=True, exist_ok=True)
+    out.write_text(json.dumps(report, indent=2, ensure_ascii=False))
+    print(json.dumps({k: v for k, v in report.items()
+                      if k not in ("mismatch_frames", "error_frames")}, indent=2,
+                     ensure_ascii=False))
+    return 0 if report["mismatched"] == 0 and report["errors"] == 0 else 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
