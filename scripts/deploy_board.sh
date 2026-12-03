@@ -44,8 +44,8 @@ ORT_LIB="$ROOT/third_party/onnxruntime/lib/aarch64/libonnxruntime.so.1.31.1"
 need=("$BIN" "$STATS" "$GOLDEN/frame_000000.jpg" "$GOLDEN/frame_000227.jpg" \
       "$GUEST/run_guest.sh" "$GUEST/act_golden.sh")
 case "$BACKEND" in
-    rknn) MODEL="$ROOT/models/act_fp16.rknn"; need+=("$MODEL" "$RKNN_LIB") ;;
-    ort)  MODEL="$ROOT/models/act.onnx";      need+=("$MODEL" "$ORT_LIB") ;;
+    rknn) MODEL="$ROOT/models/act_fp16.rknn"; need+=("$MODEL" "$RKNN_LIB" "$ORT_LIB") ;;
+    ort)  MODEL="$ROOT/models/act.onnx";      need+=("$MODEL" "$RKNN_LIB" "$ORT_LIB") ;;
     *) echo "--backend 只支持 ort 或 rknn" >&2; exit 2 ;;
 esac
 
@@ -62,13 +62,10 @@ install -m 0644 "$GOLDEN/frame_000000.jpg" "$DEST/frame_000000.jpg"
 install -m 0644 "$GOLDEN/frame_000227.jpg" "$DEST/frame_000227.jpg"
 install -D -m 0755 "$GUEST/act_golden.sh" /etc/profile.d/act_golden.sh
 
-if [ "$BACKEND" = "rknn" ]; then
-    install -m 0644 "$RKNN_LIB" /usr/lib/librknnrt.so
-    ldconfig 2>/dev/null || true
-else
-    install -m 0644 "$ORT_LIB" /usr/lib/libonnxruntime.so.1
-    ldconfig 2>/dev/null || true
-fi
+# act_infer 双后端编译，两个 .so 都是 NEEDED，缺一即无法启动。
+install -m 0644 "$RKNN_LIB" /usr/lib/librknnrt.so
+install -m 0644 "$ORT_LIB"  /usr/lib/libonnxruntime.so.1
+ldconfig 2>/dev/null || true
 
 # 本机先自检（与 StarryOS 内跑的是同一份程序、同一批输入）
 echo "== 本机 Linux 侧自检"
