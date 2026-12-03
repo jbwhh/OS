@@ -1,34 +1,44 @@
 #!/bin/sh
-# 在 StarryOS（或任意 aarch64 Linux）内跑黄金向量自检。
+# Golden-vector self check inside StarryOS (or any aarch64 Linux).
 #
-# 由 /etc/profile.d/act_golden.sh 在首次登录时自动调用；
-# 也可手工执行：  /opt/act/run_guest.sh [rknn|ort]
+# Called by /etc/profile.d/act_golden.sh on first login; can also be run
+# by hand:  /opt/act/run_guest.sh [rknn|ort]
 #
-# 关键差异：StarryOS 把 NPU 注册为 /dev/dri/card1（tgoskits 的 card1.rs，
-# DeviceId(0xe2,1)），而 Ubuntu 上是 card2。librknnrt 通过扫描
-# /dev/dri/card%d 探测设备，因此两边都能自适应；这里只是把实际看到的
-# 设备信息打印出来，便于排查。
+# NOTE: keep this file pure ASCII. StarryOS boots busybox ash with
+# init=/bin/sh and no LANG; multi-byte UTF-8 in comments is misparsed as a
+# backquote and aborts the script.
+#
+# Device numbering differs between systems:
+#   Ubuntu  : NPU is /dev/dri/card2 (DRIVER=RKNPU)
+#   StarryOS: NPU is /dev/dri/card1 (tgoskits card1.rs, DeviceId(0xe2,1))
+# librknnrt probes /dev/dri/card%d by scanning, so both work; this script
+# prints what it actually sees to make failures diagnosable.
 set -u
 
 BACKEND="${1:-rknn}"
-BIN=/opt/act/act_infer
-MODEL=/opt/act/model
-STATS=/opt/act/stats.json
-DIR=/opt/act
+# Resolve the install dir from this script's own location so the layout is
+# not pinned to /opt/act (on real hardware StarryOS and Linux share the root
+# filesystem, so any path works).
+SELF_DIR="$(cd "$(dirname "$0")" 2>/dev/null && pwd || echo /opt/act)"
+BASE="${ACT_DIR:-$SELF_DIR}"
+BIN="$BASE/act_infer"
+MODEL="$BASE/model"
+STATS="$BASE/stats.json"
+DIR="$BASE"
 
-export LD_LIBRARY_PATH=/usr/lib:/usr/lib/aarch64-linux-gnu${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}
+export LD_LIBRARY_PATH=/usr/lib:/usr/lib/aarch64-linux-gnu:$BASE${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}
 
 echo "ACT_GOLDEN_START backend=$BACKEND"
 echo "kernel=$(uname -sr 2>/dev/null || echo unknown)"
 
 if [ "$BACKEND" = "rknn" ]; then
-    echo "--- NPU 设备 ---"
-    ls -l /dev/dri/ 2>/dev/null || echo "  /dev/dri 不存在（rknpu 驱动未 probe？）"
+    echo "--- NPU devices ---"
+    ls -l /dev/dri/ 2>/dev/null || echo "  /dev/dri missing (rknpu not probed?)"
     if [ -r /sys/kernel/debug/rknpu/version ]; then
         echo "  rknpu version: $(cat /sys/kernel/debug/rknpu/version 2>/dev/null)"
     fi
 else
-    echo "--- CPU 后端（无 NPU 依赖）---"
+    echo "--- CPU backend (no NPU dependency) ---"
 fi
 
 pass=0
@@ -39,7 +49,7 @@ for pair in frame_000000:left frame_000227:right; do
     e=${pair##*:}
     img="$DIR/${f}.jpg"
     if [ ! -f "$img" ]; then
-        echo "--- $f 缺少输入 $img"
+        echo "--- $f missing input $img"
         fail=$((fail + 1))
         continue
     fi
@@ -57,4 +67,8 @@ for pair in frame_000000:left frame_000227:right; do
 done
 
 echo "ACT_GOLDEN_RESULT pass=$pass fail=$fail backend=$BACKEND"
-[ "$fail" -eq 0 ] && echo "STARRY_ACT_NPU_BOOT_OK" || echo "STARRY_ACT_NPU_BOOT_FAIL"
+if [ "$fail" -eq 0 ]; then
+    echo "STARRY_ACT_NPU_BOOT_OK"
+else
+    echo "STARRY_ACT_NPU_BOOT_FAIL"
+fi
