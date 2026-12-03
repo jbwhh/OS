@@ -67,8 +67,17 @@ for pair in frame_000000:left frame_000227:right; do
 done
 
 echo "ACT_GOLDEN_RESULT pass=$pass fail=$fail backend=$BACKEND"
+# Distinct markers so an ORT run is never mistaken for an NPU pass.
 if [ "$fail" -eq 0 ]; then
-    echo "STARRY_ACT_NPU_BOOT_OK"
+    if [ "$BACKEND" = "rknn" ]; then
+        echo "STARRY_ACT_NPU_BOOT_OK"
+    else
+        echo "STARRY_ACT_CPU_BOOT_OK"
+    fi
 else
-    echo "STARRY_ACT_NPU_BOOT_FAIL"
+    if [ "$BACKEND" = "rknn" ]; then
+        echo "STARRY_ACT_NPU_BOOT_FAIL"
+    else
+        echo "STARRY_ACT_CPU_BOOT_FAIL"
+    fi
 fi
