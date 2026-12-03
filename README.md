@@ -46,7 +46,7 @@ tools/                    主机侧工具
   prepare_tpu_onnx.py       任务一 TPU-MLIR 预处理
   fetch_frames.sh           拉取数据集 666 帧
 scripts/                  门禁与部署
-models/                   act_fp16.rknn (98 MB)、act_hybrid.rknn (95 MB)
+models/                   act_fp16.rknn (98 MB，提交版；混合量化模型按 docs/metrics.md §4 生成)
 assets/                   stats.json、黄金帧、全量参考、回归原始数据
 docs/                     指标 / 回归 / 预处理 / 部署 / 任务一 / 借鉴来源与 AI 说明
 ```

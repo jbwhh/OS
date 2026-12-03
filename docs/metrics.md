@@ -37,8 +37,19 @@ RKNN 的 `build(auto_hybrid=True)` 会逐层比较，把损失大的层回退 fl
 模型体积 95 MB、速度 12.9 ms，余弦相似度提升到 0.979–0.9999。
 部分帧（如 `frame_000050`，接近静止工况）仍未达 0.999，故最终提交仍以 **fp16** 为主模型。
 
-| 方案 | 体积 | 延迟 | 最小余弦 | 方向正确 |
-|---|---|---|---|---|
-| fp16 | 98 MB | 17–19 ms | 0.99986 | ✅ |
-| 全 int8 (`w8a8`) | 53 MB | 12.5 ms | 0.289 | ❌ |
-| auto-hybrid | 95 MB | 12.9 ms | 0.979 | 部分 |
+| 方案 | 体积 | 延迟 | 最小余弦 | 方向正确 | 是否提交 |
+|---|---|---|---|---|---|
+| **fp16** | 98 MB | 17–19 ms | **0.99986** | ✅ | **✅ 提交版** |
+| 全 int8 (`w8a8`) | 53 MB | 12.5 ms | 0.289 | ❌ | 否 |
+| auto-hybrid | 95 MB | 12.9 ms | 0.979 | 部分 | 否 |
+
+复现（需 checkpoint 与校准集）：
+```bash
+python3 tools/build_rknn.py fp16   --onnx build/act_4d.onnx --out models/act_fp16.rknn
+python3 tools/build_rknn.py hybrid --onnx build/act_4d.onnx --out models/act_hybrid.rknn \
+                                   --calib build/rknn/calib/dataset.txt
+```
+
+> 校准集的 state 必须取自 parquet 的真实值（`tools/make_calib_dataset.py`）。
+> 早期版本用常量 `state=0,0` 生成校准集，int8 量化尺度严重偏窄，
+> 是导致输出塌缩的原因之一。

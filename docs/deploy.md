@@ -110,7 +110,7 @@ python tools/make_calib_dataset.py --count 128
 
 # RKNN
 python tools/build_rknn.py fp16   --onnx build/act_4d.onnx --out models/act_fp16.rknn
-python tools/build_rknn.py hybrid --onnx build/act_4d.onnx --out models/act_hybrid.rknn \
+python3 tools/build_rknn.py hybrid --onnx build/act_4d.onnx --out models/act_hybrid.rknn \
                                   --calib build/rknn/calib/dataset.txt
 ```
 
