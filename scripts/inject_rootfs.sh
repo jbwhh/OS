@@ -70,15 +70,17 @@ mkdir /opt
 mkdir /opt/act
 mkdir /usr/lib
 EOF
-    # 目录可能已存在（debugfs mkdir 会报 already exists，无害），
-    # 但同名文件必须先删，否则 write 会失败并留下旧内容。
+    # debugfs 的 write 遇到已存在文件会静默失败（只打印 "Ext2 file already
+    # exists"），因此每次注入都先无条件删除目标文件，保证内容是最新的。
+    for g in /opt/act/act_infer /opt/act/model /opt/act/stats.json \
+             /opt/act/run_guest.sh /opt/act/frame_000000.jpg \
+             /opt/act/frame_000227.jpg /usr/lib/librknnrt.so \
+             /usr/lib/libonnxruntime.so.1 /etc/profile.d/act_golden.sh; do
+        echo "rm $g" >> "$CMDS"
+    done
+    # --force 额外清理历史版本遗留的文件
     if [ -n "$FORCE" ]; then
-        { echo "rm /opt/act/act_infer"; echo "rm /opt/act/model";
-          echo "rm /opt/act/stats.json"; echo "rm /opt/act/run_guest.sh";
-          echo "rm /opt/act/frame_000000.jpg"; echo "rm /opt/act/frame_000227.jpg";
-          echo "rm /opt/act/act.onnx"; echo "rm /opt/act/inputs";
-          echo "rm /usr/lib/librknnrt.so"; echo "rm /usr/lib/libonnxruntime.so.1";
-          echo "rm /etc/profile.d/act_golden.sh"; } >> "$CMDS"
+        { echo "rm /opt/act/act.onnx"; echo "rm /opt/act/inputs"; } >> "$CMDS"
     fi
 } > "$CMDS"
 
