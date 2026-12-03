@@ -81,6 +81,53 @@ bash scripts/inject_rootfs.sh <rootfs.img> --backend rknn
 > 该脚本已在真实 Debian rootfs（2.5 GB）上实测：8 个文件全部正确注入，
 > 权限与大小核对通过，无重复写入。
 
+### 3.2.1 实测结果（StarryOS 内核内，新版 act_infer）
+
+在 QEMU StarryOS 上跑通了**带板端 JPEG 预处理**的完整流水线
+（此前只验证过主机预生成的 float32 bin）：
+
+```
+ACT_GOLDEN_START backend=ort
+kernel=Linux 10.0.0              <- StarryOS 内核
+--- CPU backend (no NPU dependency) ---
+--- frame_000000 (expected left)
+preprocess_ms=63.4               <- 板端 stb_image 解码 + PIL 兼容缩放 + 归一化
+model_load_ms=45373.1
+inference_ms=50743.4 (iters=3, avg=16914.5)
+first_step left_vel=-0.001611 right_vel=+0.007257 gripper=+0.000000
+direction=left
+memory VmHWM=329328kB VmRSS=329328kB
+--- frame_000227 (expected right)
+first_step left_vel=+0.006096 right_vel=-0.000456 gripper=+0.000000
+direction=right
+ACT_GOLDEN_RESULT pass=2 fail=0 backend=ort
+STARRY_ACT_CPU_BOOT_OK
+```
+
+两帧数值与 Ubuntu 上逐位一致（`-0.001611/+0.007257` 与 `+0.006096/-0.000456`），
+说明 `PyTorch → ONNX → ORT → C 程序 → 板端预处理` 整条链路在 StarryOS 上等价。
+
+> `STARRY_ACT_CPU_BOOT_OK` 与 `STARRY_ACT_NPU_BOOT_OK` 是两个不同标记，
+> ORT 运行不会被误判为 NPU 通过。
+
+### 3.2.2 QEMU 没有 NPU（预期行为）
+
+在同一镜像上跑 `--backend rknn`：
+
+```
+kernel=Linux 10.0.0
+--- NPU devices ---
+total 0                                    <- /dev/dri 为空
+E RKNN: failed to open rknpu module, need to insmod rknpu dirver!
+[rknn] rknn_init(...) -> RKNN_ERR_FAIL (-1)
+ACT_GOLDEN_RESULT pass=0 fail=2 backend=rknn
+STARRY_ACT_NPU_BOOT_FAIL
+```
+
+QEMU 的 `virt` 机型不模拟 RK3588 的 NPU，`rknpu` 驱动无从 probe。
+这确认了：**任务二的 NPU 部分只能在真板上验证**，
+QEMU 能验证的边界是「StarryOS + CPU 后端 + 完整预处理 + 模型加载」。
+
 ### 3.3 启动
 
 ```bash
