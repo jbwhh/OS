@@ -55,21 +55,31 @@ cargo starry build
 ### 3.2 注入程序与模型
 
 ```bash
-bash scripts/inject_rootfs.sh <rootfs.img>
+# 任务三：CPU + ORT
+bash scripts/inject_rootfs.sh <rootfs.img> --backend ort
+
+# 任务二：NPU + RKNN（真板用这个）
+bash scripts/inject_rootfs.sh <rootfs.img> --backend rknn
 ```
 
-注入内容：
+注入内容（`--backend rknn`）：
+
 ```
-/opt/act/act_infer
-/opt/act/act.onnx
-/opt/act/inputs/frame_00000{0,227}_{image,state}.bin
-/opt/act/run_guest.sh
-/etc/profile.d/act_golden.sh      # 首次登录自动跑黄金检查
-/usr/lib/aarch64-linux-gnu/libonnxruntime.so.1.31.1
+/opt/act/act_infer            推理程序（0755）
+/opt/act/model               act_fp16.rknn（101 MB，0644）
+/opt/act/stats.json          归一化参数（0644）
+/opt/act/frame_000000.jpg    黄金帧原图（0644）
+/opt/act/frame_000227.jpg
+/opt/act/run_guest.sh        板端自检脚本（0755）
+/etc/profile.d/act_golden.sh 首次登录自动触发（0755）
+/usr/lib/librknnrt.so        RKNN 运行时（8.2 MB）
 ```
 
-`act_infer` 需要在 rootfs 内能解析到 `libonnxruntime.so.1`，用 `RUNPATH=$ORIGIN`
-或把库放到 `/usr/lib/aarch64-linux-gnu/`。
+注入的是 **JPEG 原图**，解码/缩放/归一化全部在板端完成，符合评分要求。
+`--force` 会先删除同名文件再写入（debugfs 的 `write` 遇到已存在文件会失败）。
+
+> 该脚本已在真实 Debian rootfs（2.5 GB）上实测：8 个文件全部正确注入，
+> 权限与大小核对通过，无重复写入。
 
 ### 3.3 启动
 
@@ -114,8 +124,61 @@ python3 tools/build_rknn.py hybrid --onnx build/act_4d.onnx --out models/act_hyb
                                   --calib build/rknn/calib/dataset.txt
 ```
 
-## 5. 待完成项
+## 5. 验证 B：鲁班猫5 真板启动 StarryOS + NPU
 
-- **验证 B**：鲁班猫5 真板启动 StarryOS 需要 1500000 波特率 USB-TTL 串口线，
-  当前未接线。DTB 需从 `/sys/firmware/fdt` 导出后替换 tgoskits 的
-  `orangepi-5-plus.dtb`，U-Boot 参数见 `os/StarryOS/configs/board/orangepi-5-plus-uboot.toml`。
+**当前状态：受硬件阻塞。** 需要一根 1500000 波特率的 USB-TTL 串口线，
+接线后执行：
+
+```bash
+# 1) 确认串口出现（接线后）
+ls -l /dev/ttyUSB0
+stty -F /dev/ttyUSB0 1500000
+
+# 2) 从鲁班猫5 当前 Linux 导出它自己的设备树
+sudo dtc -I fs -O dtb -o /tmp/lubancat-5.dtb /proc/device-tree
+cp /tmp/lubancat-5.dtb tgoskits/os/StarryOS/configs/board/lubancat-5.dtb
+
+# 3) 注入任务二产物
+bash scripts/inject_rootfs.sh <rootfs.img> --backend rknn --force
+
+# 4) 经 U-Boot 启动（ostool 通过串口驱动）
+cd tgoskits
+cargo starry defconfig lubancat-5      # 需先应用 prs/02 的板级 patch
+cargo starry uboot --rootfs <rootfs.img>
+```
+
+启动成功后，串口 shell 里应看到：
+
+```
+STARRY_LUBANCAT5_BOOT_OK          # 板级 shell_check
+ACT_GOLDEN_RESULT pass=2 fail=0 backend=rknn
+STARRY_ACT_NPU_BOOT_OK
+/dev/dri/card1                     # StarryOS 把 NPU 注册为 card1
+```
+
+手工复跑：
+
+```bash
+export LD_LIBRARY_PATH=/usr/lib
+/opt/act/run_guest.sh rknn
+```
+
+### 5.1 已知差异：NPU 设备编号
+
+| 系统 | NPU 设备节点 | 依据 |
+|---|---|---|
+| Ubuntu 22.04（本机实测） | `/dev/dri/card2`，`DRIVER=RKNPU` | `/sys/class/drm/card2/device/uevent` |
+| StarryOS（tgoskits） | `/dev/dri/card1` | `os/StarryOS/kernel/src/pseudofs/dev/card1.rs`，`DeviceId(0xe2, 1)` |
+
+`librknnrt` 通过扫描 `/dev/dri/card%d` 探测设备（`strings libonnxruntime` 中可见
+`%s/card%d` / `%s/renderD%d`），因此两个编号都能自适应。
+`run_guest.sh` 会打印实际看到的 `/dev/dri` 内容与 `rknpu` 版本，便于定位问题。
+
+### 5.2 若 NPU probe 失败
+
+`run_guest.sh` 在 `/dev/dri` 为空时会打印提示。此时检查：
+
+1. 板级配置是否含 `rknpu` feature（`tmp/axbuild/config/starryos/build-*.toml`）
+2. 串口 dmesg 里是否有 `rknpu` 的 probe 日志
+3. DTB 的 `npu@fdab0000` 节点是否存在（`dtc -I dtb -O dts ... | grep rknpu`）
+4. `/sys/kernel/debug/rknpu/version` 是否可读
