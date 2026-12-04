@@ -69,8 +69,9 @@ if [ -x "$BUILD/act_infer" ]; then
         fi
     else
         # 缺模型时应给出可执行指引而非笼统失败
-        if bash scripts/check_golden.sh "$BUILD/act_infer" ort models/act.onnx \
-                2>&1 | grep -q '模型生成'; then
+        # 注意：check_golden.sh 此处刻意返回 2，pipefail 下需单独取输出
+        out=$(bash scripts/check_golden.sh "$BUILD/act_infer" ort models/act.onnx 2>&1 || true)
+        if printf '%s\n' "$out" | grep -q '模型生成'; then
             ok "缺 act.onnx 时给出生成指引"
         else
             bad "缺 act.onnx 时没有指引"
