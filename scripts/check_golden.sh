@@ -23,6 +23,33 @@ ASSETS="${ASSETS:-$ROOT/assets}"
 CORE="${CORE:-3}"
 ITERS="${ITERS:-3}"
 
+# 早失败并给出可执行指引，而不是等到逐帧推理才报错
+if [ ! -f "$BIN" ]; then
+    echo "找不到可执行文件: $BIN" >&2
+    echo "先构建: cmake -S act_infer -B build -DACT_BACKEND_ORT=ON -DACT_BACKEND_RKNN=ON" >&2
+    echo "        cmake --build build -j\$(nproc)" >&2
+    exit 2
+fi
+if [ ! -f "$MODEL" ]; then
+    echo "找不到模型: $MODEL" >&2
+    case "$MODEL" in
+        *.onnx)
+            cat >&2 <<'EOF'
+models/act.onnx（194 MB）不入库，按 README「模型生成」一节产生：
+  bash scripts/fetch_assets.sh
+  python3 tools/freeze_reference.py --all
+  python3 tools/export_onnx.py
+  cp build/act.onnx models/act.onnx
+任务二可用仓库自带的 models/act_fp16.rknn，无需此步。
+EOF
+            ;;
+        *)
+            echo "仓库自带 models/act_fp16.rknn；请确认路径拼写。" >&2
+            ;;
+    esac
+    exit 2
+fi
+
 pass=0
 fail=0
 

@@ -64,21 +64,29 @@ cmake --build build -j8
 export LD_LIBRARY_PATH=$PWD/third_party/onnxruntime/lib/aarch64:$PWD/act_infer/third_party/rknpu2:$LD_LIBRARY_PATH
 
 # 3) 黄金向量门禁（方向不对即非 0 退出）
+#    NPU：仓库自带模型，克隆后立即可跑
 bash scripts/check_golden.sh ./build/act_infer rknn models/act_fp16.rknn
+
+#    CPU：需先生成 models/act.onnx（见下方「模型生成」，194 MB 不入库）
 bash scripts/check_golden.sh ./build/act_infer ort  models/act.onnx
 
-# 4) 全量回归
+# 4) 全量回归（需先拉取 666 帧：bash scripts/fetch_assets.sh --frames）
 python3 tools/regress.py --binary ./build/act_infer --backend rknn \
   --model models/act_fp16.rknn --core 3 --jobs 2
 ```
 
-`act.onnx`（194 MB）不在仓库内，按下面生成：
+## 模型生成
+
+仓库**自带** `models/act_fp16.rknn`（98 MB），任务二开箱可用。
+
+`models/act.onnx`（194 MB，任务三 CPU 路径用）不入库，按下面生成：
 
 ```bash
 bash scripts/fetch_assets.sh        # 官方 checkpoint + 数据集 + 666 帧
 python3 tools/freeze_reference.py --all
 python3 tools/export_onnx.py        # -> build/act.onnx
-python3 tools/export_onnx4d.py      # -> build/act_4d.onnx（RKNN 用）
+python3 tools/export_onnx4d.py      # -> build/act_4d.onnx（RKNN 转换用）
+cp build/act.onnx models/act.onnx   # 供 check_golden.sh / inject_rootfs.sh 使用
 ```
 
 ## 文档
