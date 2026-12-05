@@ -130,11 +130,13 @@ cp build/act.onnx models/act.onnx   # 供 check_golden.sh / inject_rootfs.sh 使
 
 | 文档 | 内容 |
 |---|---|
+| [赛题三](docs/task3.md) | QEMU 一键复现、实测输出、三个必须知道的坑 |
 | [指标表](docs/metrics.md) | 官方要求的 5 项指标 + 三种量化方案对照 |
 | [全量回归](docs/regression.md) | 666 帧逐帧结果、临界帧分析 |
 | [预处理一致性](docs/preprocess.md) | 与 torchvision 的逐位对齐与剩余差异来源 |
 | [部署指南](docs/deploy.md) | 真板 / QEMU StarryOS 完整步骤 |
 | [任务一](docs/task1.md) | SG2002 TPU 可复现流程（未做板端验证） |
+| [上传到 GitLab](docs/upload.md) | 体积实测、推送 / LFS / 分片方案、克隆自检 |
 | [借鉴来源与 AI 使用说明](docs/attribution.md) | 逐条来源 + AI/人工分工 |
 
 ## 许可
