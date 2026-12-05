@@ -19,6 +19,9 @@
 
 ## 2. 实测输出
 
+原始日志：[`assets/logs/task3_qemu_pass.log`](../assets/logs/task3_qemu_pass.log)
+（由 `scripts/run_qemu.sh` 于 2026-12-05 产生，退出码 0）
+
 ```
 ACT_GOLDEN_START backend=ort
 kernel=Linux 10.0.0
