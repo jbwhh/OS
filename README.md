@@ -3,16 +3,48 @@
 2026 全国大学生计算机系统能力大赛 · 操作系统设计赛 · 中西部与华南区域赛
 功能挑战赛道 · proj1「面向具身智能的国产操作系统 ACT 模型适配与实时推理优化」
 
-一份 C 程序，两个推理后端，覆盖**任务二（RK3588 NPU）**与**任务三（QEMU CPU）**。
+一份 C 程序，两个推理后端。**赛题三（QEMU）已完成并实测通过**；赛题二（RK3588 NPU）
+的算法与性能在真板 Linux 上完成，StarryOS 侧受串口线阻塞。
+
+## 赛题三：QEMU 中跑通 ACT（已完成）
+
+在 QEMU aarch64 上启动 StarryOS，加载 Debian rootfs，用 CPU 跑完整推理：
+
+```
+ACT_GOLDEN_START backend=ort
+kernel=Linux 10.0.0
+preprocess_ms=63.4                 <- JPEG 解码 + 缩放 + 归一化，全部在客户机内
+model_load_ms=45373.1
+inference_ms=50743.4 (iters=3, avg=16914.5)
+first_step left_vel=-0.001611 right_vel=+0.007257   -> direction=left
+first_step left_vel=+0.006096 right_vel=-0.000456   -> direction=right
+ACT_GOLDEN_RESULT pass=2 fail=0 backend=ort
+```
+
+一键复现：
+
+```bash
+bash scripts/setup_starryos.sh      # 工具链 + tgoskits + rootfs + 编译内核
+bash scripts/inject_rootfs.sh ~/tgoskits/target/axbuild/rootfs/rootfs-aarch64-debian.img --backend ort
+bash scripts/run_qemu.sh            # 启动并按 pass/fail 返回退出码
+```
+
+详见 [docs/task3.md](docs/task3.md)。
+
+## 赛题二：RK3588 NPU
+
+在鲁班猫5 V2（RK3588）的 Linux 上实测完成；NPU 推理 17–21 ms，666 帧回归 98.80%
+（非临界帧 100%）。QEMU 不模拟 RK3588 NPU，因此「StarryOS + NPU」需要真板串口启动，
+当前未验证 —— 见 [docs/deploy.md](docs/deploy.md) §5。
 
 ## 核心结果
 
 图1：官方黄金向量（`infer.ipynb` 标注，评审第一优先级）
 
-| 帧 | 期望 | PyTorch 参考 | ORT CPU | RKNN NPU fp16 |
-|---|---|---|---|---|
-| `frame_000000` | left | `-0.001581 / +0.007236` | `-0.001611 / +0.007257` ✅ | `-0.001599 / +0.007373` ✅ |
-| `frame_000227` | right | `+0.006117 / -0.000452` | `+0.006096 / -0.000456` ✅ | `+0.006201 / -0.000391` ✅ |
+| 帧 | 期望 | PyTorch 参考 | ORT CPU | RKNN NPU fp16 | QEMU+StarryOS |
+|---|---|---|---|---|---|
+| `frame_000000` | left | `-0.001581 / +0.007236` | `-0.001611 / +0.007257` ✅ | `-0.001599 / +0.007373` ✅ | `-0.001611 / +0.007257` ✅ |
+| `frame_000227` | right | `+0.006117 / -0.000452` | `+0.006096 / -0.000456` ✅ | `+0.006201 / -0.000391` ✅ | `+0.006096 / -0.000456` ✅ |
 
 图2：全量 666 帧回归（读 JPEG 原图，预处理全部在板上完成）
 
@@ -20,7 +52,7 @@
 |---|---|---|---|---|---|
 | ORT CPU | 98.80% (658/666) | **100%** (623/623) | 411.6 ms※ | 241 MB | 194 MB |
 | RKNN NPU fp16 | 98.80% (658/666) | **100%** (623/623) | **20.9 ms** | **115 MB** | 98 MB |
-| QEMU TCG + ORT | 2 帧 PASS | — | 25.7 s | 319 MB | 194 MB |
+| QEMU TCG + ORT（赛题三） | 2 帧 PASS | — | 17 s | 329 MB | 194 MB |
 
 ※ 该数字包含 6 路并发下每帧重新加载 194 MB 模型的开销；单次稳态推理为 **72 ms**。
 
@@ -46,6 +78,11 @@ tools/                    主机侧工具
   prepare_tpu_onnx.py       任务一 TPU-MLIR 预处理
   fetch_frames.sh           拉取数据集 666 帧
 scripts/                  门禁与部署
+  setup_starryos.sh         赛题三：从零准备 tgoskits + rootfs + 内核
+  run_qemu.sh               赛题三：启动 StarryOS 并按 pass/fail 断言
+  inject_rootfs.sh          把程序与模型注入 rootfs（QEMU 用）
+  deploy_board.sh           真板部署（写 Linux 根分区，不走镜像）
+  check_golden.sh           黄金向量门禁
 models/                   act_fp16.rknn (98 MB，提交版；混合量化模型按 docs/metrics.md §4 生成)
 assets/                   stats.json、黄金帧、全量参考、回归原始数据
 docs/                     指标 / 回归 / 预处理 / 部署 / 任务一 / 借鉴来源与 AI 说明

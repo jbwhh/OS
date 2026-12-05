@@ -31,6 +31,7 @@ for f in README.md LICENSE act_infer/CMakeLists.txt \
          assets/frame_000000.jpg assets/frame_000227.jpg \
          scripts/check_golden.sh scripts/fetch_assets.sh \
          scripts/inject_rootfs.sh scripts/deploy_board.sh \
+         scripts/setup_starryos.sh scripts/run_qemu.sh \
          scripts/guest/run_guest.sh scripts/guest/act_golden.sh; do
     [ -s "$f" ] && ok "$f" || bad "$f 缺失"
 done
