@@ -66,13 +66,13 @@ bash scripts/inject_rootfs.sh <rootfs.img> --backend rknn
 
 ```
 /opt/act/act_infer            推理程序（0755）
-/opt/act/model               act_fp16.rknn（101 MB，0644）
+/opt/act/model               act_fp16.rknn（97 MiB，0644）
 /opt/act/stats.json          归一化参数（0644）
 /opt/act/frame_000000.jpg    黄金帧原图（0644）
 /opt/act/frame_000227.jpg
 /opt/act/run_guest.sh        板端自检脚本（0755）
 /etc/profile.d/act_golden.sh 首次登录自动触发（0755）
-/usr/lib/librknnrt.so        RKNN 运行时（8.2 MB）
+/usr/lib/librknnrt.so        RKNN 运行时（7.8 MiB）
 ```
 
 注入的是 **JPEG 原图**，解码/缩放/归一化全部在板端完成，符合评分要求。
