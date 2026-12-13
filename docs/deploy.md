@@ -318,3 +318,26 @@ STARRY_TASK2_ALL_DONE
 > `starry.fit` 不带 initramfs：initramfs 的 `/init` 会 `switch_root` 到
 > `/sbin/init` 并忽略 `init=`（LicheeRV Nano 上实测过）。`starry_init` 是静态
 > aarch64 二进制，先跑两帧再 `reboot`，不依赖交互式 shell。
+
+### 5.4 根因（2026-12-13 定位）
+
+`drivers/npu/rockchip-npu/src/gem.rs` 里有一条**策略上限**，不是硬件或碎片限制：
+
+```rust
+// These are resource policy limits, not RK3588 hardware limits.
+const MAX_ALLOCATION_BYTES: usize = 64 * 1024 * 1024;
+...
+if allocation_size > MAX_ALLOCATION_BYTES {
+    return Err(RknpuError::OutOfMemory);
+}
+```
+
+ACT 的 96.6 MB 模型在大小检查处就被拒成 `ENOMEM`，**根本没走到物理内存分配**。
+所以调 CMA/dtb 无效。
+
+- 底层 buddy：`MAX_ORDER = 20`（支持到 4 GB 连续块）
+- owner / device 预算：256 MiB / 512 MiB
+- 96.6 MB 单次分配在预算内，只需把 `MAX_ALLOCATION_BYTES` 提到 128 MiB
+
+改完重编内核、重新打 FIT 即可。若提升后仍失败，才是 dma32 低 4 GB 区碎片问题，
+那时再考虑 CMA 预留或 IOMMU。
