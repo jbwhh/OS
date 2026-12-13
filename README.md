@@ -4,8 +4,8 @@
 功能挑战赛道 · proj1「面向具身智能的国产操作系统 ACT 模型适配与实时推理优化」
 
 一份 C 程序，两个推理后端。**赛题三（QEMU）已完成并实测通过**；赛题二（RK3588 NPU）
-的算法与性能在真板 Linux 上完成，StarryOS 侧受串口线阻塞；赛题一（SG2002 TPU）
-已在 LicheeRV Nano 上实测（BF16，86 ms/次，两帧方向全对）。
+在 Linux 与 StarryOS 上均已跑通（StarryOS：两帧方向全对，55.7 / 51.6 ms）；赛题一
+（SG2002 TPU）已在 LicheeRV Nano 上实测（BF16，86 ms/次，两帧方向全对）。
 
 ## 赛题三：QEMU 中跑通 ACT（已完成）
 
@@ -35,8 +35,12 @@ bash scripts/run_qemu.sh            # 启动并按 pass/fail 返回退出码
 ## 赛题二：RK3588 NPU
 
 在鲁班猫5 V2（RK3588）的 Linux 上实测完成；NPU 推理 17–21 ms，666 帧回归 98.80%
-（非临界帧 100%）。QEMU 不模拟 RK3588 NPU，因此「StarryOS + NPU」需要真板串口启动，
-当前未验证 —— 见 [docs/deploy.md](docs/deploy.md) §5。
+（非临界帧 100%）。
+
+**StarryOS 侧也已跑通**（2026-12-13，v1.4）：两帧方向 correct（left/right），
+平均 55.7 / 51.6 ms，`rc=0`。启动需要自定义 FIT + U-Boot 手工命令（该 U-Boot
+的 FIT `bootm` 路径有缺陷，用 `booti` 绕过）。根因、补丁与完整命令见
+[docs/deploy.md](docs/deploy.md) §5。
 
 ## 赛题一：SG2002 TPU（Linux 已实测）
 
