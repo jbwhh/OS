@@ -214,8 +214,11 @@ ACT_GOLDEN_RESULT pass=2 fail=0 backend=rknn
 
 ## 5. 验证 B：鲁班猫5 真板启动 StarryOS + NPU
 
-**当前状态：受硬件阻塞。** 需要一根 1500000 波特率的 USB-TTL 串口线，
-接线后执行：
+**状态：已验证通过（v1.4，2026-12-13）。** 在鲁班猫5 V2 上实测：两帧方向
+left/right，`rc=0`，平均 55.7 / 51.6 ms。启动需要自定义 FIT + U-Boot 手工
+命令（该 U-Boot 的 FIT `bootm` 路径有缺陷，用 `booti` 绕过），见 §5.3、§5.5。
+
+硬件：一根 1500000 波特率的 USB-TTL 串口线，接线后执行：
 
 ```bash
 # 1) 确认串口出现（接线后）
@@ -341,3 +344,21 @@ ACT 的 96.6 MB 模型在大小检查处就被拒成 `ENOMEM`，**根本没走�
 
 改完重编内核、重新打 FIT 即可。补丁见 `tools/lubancat/rknpu-alloc-cap.patch`。
 若提升后仍失败，才是 dma32 低 4 GB 区碎片问题，那时再考虑 CMA 预留或 IOMMU。
+
+### 5.5 v1.4 验收结果（2026-12-13）
+
+FIT：`/boot/starry.fit`，11,386,088 B，md5 `c7ea6bf7cd82a16c760269ecc97be8cb`。
+
+| 帧 | 期望 | 结果 | model_load | inference（3 iters avg） | rc |
+|---|---|---|---|---|---|
+| `frame_000000` | left | **left** | 3015.1 ms | 55.7 ms | 0 |
+| `frame_000227` | right | **right** | 1796.4 ms | 51.6 ms | 0 |
+
+`first_step` 与 Ubuntu 完全一致：
+left 帧 `-0.001599 / +0.007373`，right 帧 `+0.006201 / -0.000391`。
+
+- 根因：rknpu 的 `MAX_ALLOCATION_BYTES = 64 MiB` 拒绝了 96.6 MB 模型；
+  提到 128 MiB 后通过（补丁 `tools/lubancat/rknpu-alloc-cap.patch`）
+- 局限：该 U-Boot 的 FIT `bootm` 坏、FIT 的 dtb `/chosen` 带旧 initrd，
+  必须按 §5.3 的 `booti` 流程启动
+- 性能：StarryOS 比 Linux 慢（模型加载 9–16×，推理 2.4×），但数值一致
