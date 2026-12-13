@@ -1,0 +1,55 @@
+ACT_GOLDEN_START backend=rknn
+kernel=Linux 6.1.172
+--- NPU devices ---
+总计 0
+drwxr-xr-x  2 root root        160 12月 13 21:18 by-path
+crw-rw----+ 1 root video  226,   0 12月 13 21:18 card0
+crw-rw----+ 1 root video  226,   1 12月 13 21:18 card1
+crw-rw----+ 1 root video  226,   2 12月 13 21:18 card2
+crw-rw----+ 1 root render 226, 128 12月 13 21:18 renderD128
+crw-rw----+ 1 root render 226, 129 12月 13 21:18 renderD129
+crw-rw----+ 1 root render 226, 130 12月 13 21:18 renderD130
+--- frame_000000 (expected left)
+[rknn] inputs=2 outputs=1
+[rknn] api=2.5.0 (74ea630ce8@2026-09-30T09:41:17) driver=0.9.8
+[rknn] in[0] image dims=1,224,224,3 fmt=1 type=1
+[rknn] in[1] state dims=1,2,0,0 fmt=3 type=1
+backend=rknn-npu image=/opt/act/frame_000000.jpg
+preprocess_ms=9.0
+model_load_ms=543.2
+inference_ms=67.8 (iters=3, avg=22.6)
+first_step left_vel=-0.001599 right_vel=+0.007373 gripper=-0.000000
+direction=left
+memory VmHWM=213700kB VmRSS=115004kB
+action_chunk:
+  [0] -0.001599 +0.007373 -0.000000
+  [1] -0.012622 +0.020752 -0.000000
+  [2] -0.022583 +0.026074 -0.000000
+  [3] -0.023462 +0.026758 -0.000000
+  [4] -0.020972 +0.029834 -0.000000
+  [5] -0.008923 +0.036279 -0.000000
+  [6] +0.019128 +0.053149 -0.000000
+  [7] +0.058748 +0.080090 -0.000000
+--- frame_000227 (expected right)
+[rknn] inputs=2 outputs=1
+[rknn] api=2.5.0 (74ea630ce8@2026-09-30T09:41:17) driver=0.9.8
+[rknn] in[0] image dims=1,224,224,3 fmt=1 type=1
+[rknn] in[1] state dims=1,2,0,0 fmt=3 type=1
+backend=rknn-npu image=/opt/act/frame_000227.jpg
+preprocess_ms=8.8
+model_load_ms=181.8
+inference_ms=66.6 (iters=3, avg=22.2)
+first_step left_vel=+0.006201 right_vel=-0.000391 gripper=-0.000000
+direction=right
+memory VmHWM=212768kB VmRSS=115092kB
+action_chunk:
+  [0] +0.006201 -0.000391 -0.000000
+  [1] +0.029712 -0.020703 -0.000000
+  [2] +0.036102 -0.030469 -0.000000
+  [3] +0.037640 -0.032813 -0.000000
+  [4] +0.045551 -0.028223 -0.000000
+  [5] +0.044228 -0.025000 -0.000000
+  [6] +0.059549 +0.007764 -0.000000
+  [7] +0.075616 +0.055054 -0.000000
+ACT_GOLDEN_RESULT pass=2 fail=0 backend=rknn
+STARRY_ACT_NPU_BOOT_OK
