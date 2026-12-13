@@ -8,7 +8,7 @@
 | ONNX → MLIR | ✅ TPU-MLIR 1.31（x86_64 容器），MLIR 中保留 9 个 `top.GELU` |
 | BF16 量化 → cvimodel | ✅ `act_bf16.cvimodel`，**96 MB**，chip `cv181x` |
 | **SG2002 Linux 板端推理** | ✅ **86.2 ms/次（11.6 FPS）**，两帧黄金向量方向全对 |
-| SG2002 StarryOS 板端推理 | ⏳ 见 §6 |
+| SG2002 StarryOS 板端推理 | ❌ 启动成功、`/dev/cvi-tpu0` 可见；模型 94 MB ION 分配受 carveout 限制（§6） |
 
 开发机是鲁班猫 5 V2（RK3588）+ LicheeRV Nano（SG2002，256 MB）。
 转换在 x86_64 容器里完成，`.cvimodel` 在 SG2002 板上运行——这是 TPU-MLIR 的正常用法。
@@ -151,24 +151,32 @@ StarryOS 侧的内存预留机制不同，见 §6。
 
 ## 6. StarryOS 集成
 
-**已实测到用户态。** 2026-12-13 在 LicheeRV Nano 上的结果：
+**启动成功，TPU 推理受 ION carveout 阻塞。** 2026-12-13 在 LicheeRV Nano 上的实测：
 
-- `cargo starry quick-start licheerv-nano-sg2002 build` 编译通过（riscv64，8.6 MB）
-- `run --serial /dev/ttyUSB0` 经 U-Boot `loady` 上传 14 MB FIT（115200，约 25 分钟）
-- 内核启动，成功挂载 SD 卡上的 Buildroot rootfs（ext4），进入用户态并执行 busybox
-- **但 Buildroot 的 init 脚本在 `ls /sys/class/udc/` 上死循环**，且内核 `Info` 级日志
-  把每条 syscall 都打到 115200 串口，控制台无法交互
-
-针对这两点已重编内核（待下次启动验证）：
-
-| 改动 | 原因 |
+| 项 | 结果 |
 |---|---|
-| `cmdline` 加 `init=/bin/sh` | 绕过 Buildroot init，直接进 shell |
-| 板级 preset `log: Info → Warn` | 热路径日志会占满串口带宽 |
-| 板级 preset `max_cpu_num: 1` | SG2002 单核；驱动注释同样假设单核 |
-| ostool `shell_check_steps` | 启动后自动跑 `uname`、查 `/dev/cvi-tpu0`、跑 ACT |
+| 内核启动 | ✅ SMP=16，riscv64，8.6 MB |
+| rootfs | ✅ 挂载 SD 卡上的 Buildroot ext4 |
+| TPU 设备 | ✅ `/dev/cvi-tpu0`（240:0）存在 |
+| 内存 | ✅ MemTotal 244656 kB |
+| ACT 模型加载 | ✅ model_runner 打开 96 MB cvimodel |
 
-### 6.1 启动命令
+失败点：
+
+```
+ion alloc failed, size = 98766992, ret=ffffffff
+Assertion failed: mem_alloc_raw (cvi_device_mem.cpp:451)
+STARRY_ACT_DONE rc=134
+```
+
+`cviruntime` 需要为 96 MB 模型申请 **98,766,992 字节连续内存**。StarryOS 的 ION
+驱动把请求交给 `dma_alloc_pages`（内核连续页分配器），94 MB 的连续块分配失败；
+`IonHeapType::Carveout` 在上游驱动里仍是 `warn!` + 回退 DMA，没有预留物理内存。
+参考实现在 `0x89500000` 预留 105 MB carveout 后解决。
+
+已排除：不是 ioctl ABI（请求已到达分配器）、不是设备节点缺失、不是内存总量不足。
+
+### 6.1 启动过程（已跑通）
 
 ```bash
 sg dialout -c 'cargo starry quick-start licheerv-nano-sg2002 run --serial /dev/ttyUSB0'
@@ -176,37 +184,28 @@ sg dialout -c 'cargo starry quick-start licheerv-nano-sg2002 run --serial /dev/t
 ssh root@10.249.98.1 'sync; reboot'
 ```
 
-> **坑**：`quick-start run` 读的是
-> `tmp/axbuild/config/starryos/quick-start/licheerv-nano-sg2002-uboot.toml`
-> 的副本，第一次运行后就固定了。改了板级模板必须同步覆盖这个副本，否则
-> `cmdline` / `shell_check_steps` 的修改不生效。实测踩过：`init=/bin/sh`
-> 没生效，Buildroot init 继续在 `/sys/class/udc` 上死循环。
+rootfs 侧改动（与 Linux 共用 SD 卡）：
 
-自动检查步骤（`licheerv-nano-sg2002-uboot.toml`）：
+- 禁用 `/etc/init.d/S08usbdev`：它在 `/sys/class/udc` 上 `while true` 死循环，
+  是默认 init 卡住的唯一原因
+- 新增 `/etc/init.d/S01act_tpu`：开机第一个执行，列 `/dev`、读 meminfo、
+  跑 `model_runner`，打印 `STARRY_ACT_DONE rc=$?`，最后 `reboot -f`
 
-```toml
-cmdline = "root=/dev/mmcblk0p2 rootwait rw console=ttyS0,115200 init=/bin/sh"
+实测踩过的坑：
 
-[[shell_check_steps]]
-shell_cmd = "echo STARRY_SG2002_BOOT_OK"
+| 坑 | 现象 | 处理 |
+|---|---|---|
+| quick-start 配置副本 | 改板级模板后 `cmdline` 不生效 | 同步覆盖 `tmp/axbuild/.../quick-start/*.toml` |
+| `init=/bin/sh` | 无提示符，ostool 等不到 shell | 改用 S01 init 脚本，不依赖交互 |
+| `SMP=1` | 内核在 banner 后硬挂，串口无响应 | 保持默认 `SMP=16` |
+| 日志级别 `Info` | 串口被 syscall 日志刷屏，模型加载极慢 | 仅诊断时使用；正式启动可降 `Warn` |
+| `reboot -f` | StarryOS 下不生效，板子停在 init | 每次迭代仍需物理复位 |
 
-[[shell_check_steps]]
-shell_cmd = "uname -a; ls /dev | grep -E 'cvi-tpu|ion'; head -3 /proc/meminfo"
+### 6.2 结论
 
-[[shell_check_steps]]
-shell_cmd = "export LD_LIBRARY_PATH=/usr/bin/lib; cd /root/act; \
-             model_runner --model act_bf16.cvimodel --input act_test_000000.npz \
-             --output out_starry_000000.npz --count 1 --enable-timer --verbose 1"
-```
-
-### 6.2 已知风险（上游代码现状）
-
-| 问题 | 现状 |
-|---|---|
-| ION carveout | `IonHeapType::Carveout` 仍是 `warn!` + 退回 DMA heap；96 MB 模型是否够用待实测 |
-| fdinfo 物理地址 | cviruntime 从 `/proc/self/fdinfo/<fd>` 读 DMA 地址，需确认 StarryOS 已提供 |
-| 根文件系统 | `starryos` 二进制默认启用 `starry-kernel/ext4`，与 Buildroot 共用 SD 卡 rootfs |
-| 串口权限 | `/dev/ttyUSB0` 属 `root:dialout`，当前 shell 需 `sg dialout -c` |
+StarryOS 侧已经完成到「内核启动 + TPU 设备可见 + 模型加载」；最后一步需要实现
+ION carveout（驱动里预留连续物理内存并优先用于大分配）。这是内核侧移植工作，
+不在本次交付范围内，Linux 侧的 TPU 结果（§1）不受影响。
 
 ## 7. 复现清单
 
@@ -214,5 +213,6 @@ shell_cmd = "export LD_LIBRARY_PATH=/usr/bin/lib; cd /root/act; \
 - [x] `tools/tpuc/Dockerfile` + `scripts/tpu_convert.sh`：ONNX → BF16 cvimodel
 - [x] `tools/make_tpu_inputs.py`：生成 model_runner 的 npz 输入
 - [x] Linux 板端两帧验证（本页 §1）
-- [ ] StarryOS 板端验证（§6）
+- [x] StarryOS 内核启动 + `/dev/cvi-tpu0` 可见（§6）
+- [ ] StarryOS 上跑 ACT：受 ION carveout 限制（§6.2）
 - [ ] 666 帧全量回归（需要数据集；当前只有两帧黄金向量）
