@@ -43,7 +43,8 @@ bash scripts/run_qemu.sh            # 启动并按 pass/fail 返回退出码
 在 LicheeRV Nano（SG2002，256 MB）上跑通 ACT BF16 cvimodel：
 **86.2 ms/次（11.6 FPS）**，两帧黄金向量方向全对，与 fp32 余弦相似度 **0.99999**。
 关键结论：GELU 必须保留，改 ReLU 会把 `frame_000227` 判反。
-转换流程与板端命令见 [docs/task1.md](docs/task1.md)；StarryOS 侧进行中。
+转换流程与板端命令见 [docs/task1.md](docs/task1.md)；StarryOS 侧启动成功、
+TPU 设备可见，但 96 MB 模型的 ION 连续内存受 carveout 限制（已定位，见 §6）。
 
 ## 核心结果
 
