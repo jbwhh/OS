@@ -146,21 +146,22 @@ StarryOS 侧的内存预留机制不同，见 §6。
 
 ## 6. StarryOS 集成
 
-**进行中。** 已完成的部分：
+**已实测到用户态。** 2026-12-13 在 LicheeRV Nano 上的结果：
 
-- tgoskits 自带 `drivers/tpu/sg2002-tpu`（TPU + ION），板级 feature `sg2002`
-  已包含 `dep:sg2002-tpu`，无需打补丁启用
-- `cargo starry quick-start licheerv-nano-sg2002 build` 编译通过
-  （riscv64，`SMP=16`，kernel 8.6 MB）
-- `run --serial /dev/ttyUSB0` 经 U-Boot `loady` 上传 FIT，115200 波特率
+- `cargo starry quick-start licheerv-nano-sg2002 build` 编译通过（riscv64，8.6 MB）
+- `run --serial /dev/ttyUSB0` 经 U-Boot `loady` 上传 14 MB FIT（115200，约 25 分钟）
+- 内核启动，成功挂载 SD 卡上的 Buildroot rootfs（ext4），进入用户态并执行 busybox
+- **但 Buildroot 的 init 脚本在 `ls /sys/class/udc/` 上死循环**，且内核 `Info` 级日志
+  把每条 syscall 都打到 115200 串口，控制台无法交互
 
-已知风险（上游代码现状）：
+针对这两点已重编内核（待下次启动验证）：
 
-| 问题 | 现状 |
+| 改动 | 原因 |
 |---|---|
-| ION carveout | `IonHeapType::Carveout` 仍是 `warn!` + 退回 DMA heap；ACT 96 MB 模型是否够用待实测 |
-| 根文件系统 | `starryos` 二进制默认启用 `starry-kernel/ext4`，可与 Buildroot 共用 SD 卡 rootfs |
-| 串口权限 | `/dev/ttyUSB0` 属 `root:dialout`，当前 shell 需 `sg dialout -c` |
+| `cmdline` 加 `init=/bin/sh` | 绕过 Buildroot init，直接进 shell |
+| 板级 preset `log: Info → Warn` | 热路径日志会占满串口带宽 |
+| 板级 preset `max_cpu_num: 1` | SG2002 单核；驱动注释同样假设单核 |
+| ostool `shell_check_steps` | 启动后自动跑 `uname`、查 `/dev/cvi-tpu0`、跑 ACT |
 
 ### 6.1 启动命令
 
@@ -169,6 +170,32 @@ sg dialout -c 'cargo starry quick-start licheerv-nano-sg2002 run --serial /dev/t
 # 日志出现 "Waiting for board on power or reset..." 后重启板子：
 ssh root@10.249.98.1 'sync; reboot'
 ```
+
+自动检查步骤（`licheerv-nano-sg2002-uboot.toml`）：
+
+```toml
+cmdline = "root=/dev/mmcblk0p2 rootwait rw console=ttyS0,115200 init=/bin/sh"
+
+[[shell_check_steps]]
+shell_cmd = "echo STARRY_SG2002_BOOT_OK"
+
+[[shell_check_steps]]
+shell_cmd = "uname -a; ls /dev | grep -E 'cvi-tpu|ion'; head -3 /proc/meminfo"
+
+[[shell_check_steps]]
+shell_cmd = "export LD_LIBRARY_PATH=/usr/bin/lib; cd /root/act; \
+             model_runner --model act_bf16.cvimodel --input act_test_000000.npz \
+             --output out_starry_000000.npz --count 1 --enable-timer --verbose 1"
+```
+
+### 6.2 已知风险（上游代码现状）
+
+| 问题 | 现状 |
+|---|---|
+| ION carveout | `IonHeapType::Carveout` 仍是 `warn!` + 退回 DMA heap；96 MB 模型是否够用待实测 |
+| fdinfo 物理地址 | cviruntime 从 `/proc/self/fdinfo/<fd>` 读 DMA 地址，需确认 StarryOS 已提供 |
+| 根文件系统 | `starryos` 二进制默认启用 `starry-kernel/ext4`，与 Buildroot 共用 SD 卡 rootfs |
+| 串口权限 | `/dev/ttyUSB0` 属 `root:dialout`，当前 shell 需 `sg dialout -c` |
 
 ## 7. 复现清单
 
