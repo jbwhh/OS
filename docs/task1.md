@@ -196,10 +196,17 @@ rootfs 侧改动（与 Linux 共用 SD 卡）：
 | 坑 | 现象 | 处理 |
 |---|---|---|
 | quick-start 配置副本 | 改板级模板后 `cmdline` 不生效 | 同步覆盖 `tmp/axbuild/.../quick-start/*.toml` |
-| `init=/bin/sh` | 无提示符，ostool 等不到 shell | 改用 S01 init 脚本，不依赖交互 |
+| `init=/bin/sh` | initramfs 的 `/init` 忽略它，无提示符 | 改用 S01 init 脚本，不依赖交互 |
 | `SMP=1` | 内核在 banner 后硬挂，串口无响应 | 保持默认 `SMP=16` |
 | 日志级别 `Info` | 串口被 syscall 日志刷屏，模型加载极慢 | 仅诊断时使用；正式启动可降 `Warn` |
 | `reboot -f` | StarryOS 下不生效，板子停在 init | 每次迭代仍需物理复位 |
+| **S01 影响 Linux** | rootfs 共用，Linux 启动也执行 S01，且 `reboot -f` 生效 → **重启循环** | **测试后必须删除 S01；拔 SD 卡在别的 Linux 上修** |
+| `S08usbdev` 改名 | Linux 下 RNDIS 网络起不来（usb0/usb1 消失） | 恢复 `/etc/init.d/S08usbdev` 原名与执行位 |
+| Sipeed `rec` 文件 | 触发的是 `uptime/iostat` 监控循环，不是交互 shell | 从 FAT 分区删除 `rec` |
+
+> **恢复步骤（实测）**：断电 → 取下 microSD → 插入另一台 Linux（鲁班猫的
+> `/dev/mmcblk1`）→ 挂载 `p2`，删除 `/etc/init.d/S01act_tpu`、恢复
+> `S08usbdev` 原名与执行位；挂载 `p1` 删除 `rec` → `sync` 卸载 → 插回上电。
 
 ### 6.2 结论
 
