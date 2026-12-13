@@ -147,6 +147,7 @@ cp build/act.onnx models/act.onnx   # 供 check_golden.sh / inject_rootfs.sh 使
 | 文档 | 内容 |
 |---|---|
 | [赛题三](docs/task3.md) | QEMU 一键复现、实测输出、三个必须知道的坑 |
+| [赛题二](docs/task2.md) | Linux + StarryOS 实测、rknpu 64 MiB 上限根因、booti 启动流程 |
 | [指标表](docs/metrics.md) | 官方要求的 5 项指标 + 三种量化方案对照 |
 | [全量回归](docs/regression.md) | 666 帧逐帧结果、临界帧分析 |
 | [预处理一致性](docs/preprocess.md) | 与 torchvision 的逐位对齐与剩余差异来源 |
