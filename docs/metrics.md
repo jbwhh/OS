@@ -23,6 +23,7 @@ Ubuntu 22.04 arm64，内核 6.1.172）上测得；任务一在 LicheeRV Nano
 | RKNN NPU int8 | 5 ms | 105 ms | 12.5 ms | 66 MB（历史测量） | 53 MB |
 | RKNN NPU auto-hybrid | 5 ms | 105 ms | 12.9 ms | 66 MB（历史测量） | 95 MB |
 | **SG2002 TPU BF16** | 板端 JPEG 预处理未计入 | — | **86.2 ms** | 待测 | **96 MB** |
+| **StarryOS + RKNN（v1.4）** | 板端 JPEG | 3.0 s / 1.8 s | **55.7 / 51.6 ms（avg）** | 待测 | 98 MB |
 | QEMU TCG + ORT（任务三） | 60 ms | 37 s | 25.7 s | 319 MB | 194 MB |
 
 内存为 `/proc/self/status` 的 VmRSS / VmHWM（2026-12-13 实测）。此前文档里的
@@ -31,6 +32,9 @@ RKNN 的峰值来自模型加载时的 98 MB 临时缓冲，稳态只有 110 MB�
 
 SG2002 单核 1 GHz、TPU 约 0.5 TOPS，86 ms（11.6 FPS）与硬件量级相符；
 BF16 未做 INT8 混合量化，仍有压缩空间。
+
+StarryOS 路径（v1.4）两帧方向与 Linux 完全一致，但模型加载/推理慢 9–16× / 2.4×，
+瓶颈在 StarryOS 的 IO/内存路径；启动需 `docs/deploy.md` §5.3 的 `booti` 流程。
 
 NPU 相对 CPU 加速 **约 4 倍**（短跑 18 ms vs 72 ms）；QEMU 环境无硬件加速，
 耗时仅作功能性验证。
