@@ -1,0 +1,11 @@
+diff --git a/drivers/npu/rockchip-npu/src/gem.rs b/drivers/npu/rockchip-npu/src/gem.rs
+--- a/drivers/npu/rockchip-npu/src/gem.rs
++++ b/drivers/npu/rockchip-npu/src/gem.rs
+@@ -44,7 +44,7 @@
+ // These are resource policy limits, not RK3588 hardware limits. Charge full
+ // pages, and leave room for other users of the shared contiguous DMA allocator.
+-const MAX_ALLOCATION_BYTES: usize = 64 * 1024 * 1024;
++const MAX_ALLOCATION_BYTES: usize = 128 * 1024 * 1024;
+ const MAX_OWNER_BYTES: usize = 256 * 1024 * 1024;
+ const MAX_OWNER_OBJECTS: usize = 1024;
+ const MAX_DEVICE_BYTES: usize = 512 * 1024 * 1024;
