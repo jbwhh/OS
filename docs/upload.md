@@ -92,7 +92,7 @@ bash scripts/selftest.sh
 
 ```
 GOLDEN PASS (2/2) backend=rknn
-SELFTEST PASS (40 checks)
+SELFTEST PASS (56 checks)
 ```
 
 只在 `rknn` 单后端下构建即可验证上传完整性；CPU 路径需要另行生成 194 MB 的

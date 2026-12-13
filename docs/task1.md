@@ -176,6 +176,12 @@ sg dialout -c 'cargo starry quick-start licheerv-nano-sg2002 run --serial /dev/t
 ssh root@10.249.98.1 'sync; reboot'
 ```
 
+> **坑**：`quick-start run` 读的是
+> `tmp/axbuild/config/starryos/quick-start/licheerv-nano-sg2002-uboot.toml`
+> 的副本，第一次运行后就固定了。改了板级模板必须同步覆盖这个副本，否则
+> `cmdline` / `shell_check_steps` 的修改不生效。实测踩过：`init=/bin/sh`
+> 没生效，Buildroot init 继续在 `/sys/class/udc` 上死循环。
+
 自动检查步骤（`licheerv-nano-sg2002-uboot.toml`）：
 
 ```toml
