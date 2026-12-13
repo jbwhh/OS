@@ -111,3 +111,15 @@ python3 tools/build_rknn.py hybrid --onnx build/act_4d.onnx --out models/act_hyb
   --stats assets/stats.json --image assets/frame_000000.jpg \
   --state 0,0 --core 3 --warmup 50 --iters 1000 --json
 ```
+
+## 9. 重启后自检证据
+
+2026-12-13 板子冷启动、首次登录自动触发 `/etc/profile.d/act_golden.sh`：
+
+```
+ACT_GOLDEN_RESULT pass=2 fail=0 backend=rknn
+STARRY_ACT_NPU_BOOT_OK
+```
+
+原始日志：[`assets/logs/task2_ubuntu_freshboot.log`](../assets/logs/task2_ubuntu_freshboot.log)。
+说明修复（`ACT_BACKEND=rknn`）已持久化，且不依赖手工环境。
