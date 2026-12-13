@@ -1,0 +1,37 @@
+/dts-v1/;
+
+/ {
+    description = "StarryOS for LubanCat 5 V2";
+    #address-cells = <1>;
+
+    images {
+        kernel {
+            description = "StarryOS aarch64 kernel";
+            data = /incbin/("starryos.bin");
+            type = "kernel";
+            arch = "arm64";
+            os = "linux";
+            compression = "none";
+            load = <0x40080000>;
+            entry = <0x40080000>;
+            hash { algo = "sha256"; };
+        };
+        fdt {
+            description = "LubanCat 5 V2 device tree";
+            data = /incbin/("lubancat-5.dtb");
+            type = "flat_dt";
+            arch = "arm64";
+            compression = "none";
+            hash { algo = "sha256"; };
+        };
+    };
+
+    configurations {
+        default = "config";
+        config {
+            description = "StarryOS on LubanCat 5 V2";
+            kernel = "kernel";
+            fdt = "fdt";
+        };
+    };
+};
