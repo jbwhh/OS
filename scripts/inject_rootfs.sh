@@ -82,7 +82,7 @@ EOF
     if [ -n "$FORCE" ]; then
         { echo "rm /opt/act/act.onnx"; echo "rm /opt/act/inputs"; } >> "$CMDS"
     fi
-} > "$CMDS"
+} >> "$CMDS"
 
 stage() {  # stage <host-path> <guest-path> [exec]
     local name
