@@ -270,3 +270,51 @@ export LD_LIBRARY_PATH=/usr/lib
 2. 串口 dmesg 里是否有 `rknpu` 的 probe 日志
 3. DTB 的 `npu@fdab0000` 节点是否存在（`dtc -I dtb -O dts ... | grep rknpu`）
 4. `/sys/kernel/debug/rknpu/version` 是否可读
+
+### 5.3 没有第二台主机：手机 OTG + 预置 FIT
+
+`cargo starry uboot` 需要另一台机器驱动 U-Boot。如果只有手机，可以把 FIT 预先
+放到 eMMC，U-Boot 自己读，只手工敲三条命令。相关文件在 `tools/lubancat/`。
+
+准备（在鲁班猫的 Linux 上）：
+
+```bash
+cargo starry defconfig lubancat-5 && cargo starry build
+cp target/aarch64-unknown-none-softfloat/release/starryos.bin tools/lubancat/
+cp os/StarryOS/configs/board/lubancat-5.dtb tools/lubancat/
+( cd tools/lubancat && mkimage -f starry.its starry.fit )
+sudo cp tools/lubancat/starry.fit /boot/starry.fit
+gcc -static -O2 -o /tmp/starry_init tools/lubancat/starry_init.c
+sudo install -m0755 /tmp/starry_init /opt/act/starry_init
+```
+
+接线：
+
+- CH340 USB 端 → 手机 OTG
+- TTL：GND→GND，TXD→板 RX，RXD→板 TX（3.3V，**1500000 8N1**）
+- 板端排针丝印 `DEBUG` / `UART`
+
+停在 U-Boot 后执行：
+
+```
+mmc list
+ext4load mmc 0:2 0x52000000 /boot/starry.fit
+setenv bootargs "root=/dev/mmcblk0p2 rw console=ttyS2,1500000 init=/opt/act/starry_init"
+bootm 0x52000000
+```
+
+预期：
+
+```
+STARRY_TASK2_START
+... direction=left ...
+... direction=right ...
+STARRY_TASK2_ALL_DONE
+```
+
+没有输出时先换 `console=ttyS0,1500000`；仍无输出则省略 `console=`，让 DTB 的
+`/chosen/stdout-path` 决定。返回原系统：断电重启（U-Boot 默认启动 Ubuntu）。
+
+> `starry.fit` 不带 initramfs：initramfs 的 `/init` 会 `switch_root` 到
+> `/sbin/init` 并忽略 `init=`（LicheeRV Nano 上实测过）。`starry_init` 是静态
+> aarch64 二进制，先跑两帧再 `reboot`，不依赖交互式 shell。
