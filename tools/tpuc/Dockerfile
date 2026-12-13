@@ -7,7 +7,11 @@
 # Build on aarch64 hosts requires binfmt qemu-x86_64:
 #   sudo apt install qemu-user-static binfmt-support
 #   docker build --platform linux/amd64 -t proj57-tpuc:1.31 tools/tpuc
-FROM ubuntu:22.04
+#
+# Behind a registry mirror, override the base image:
+#   --build-arg BASE_IMAGE=docker.1panel.live/library/ubuntu:22.04
+ARG BASE_IMAGE=ubuntu:22.04
+FROM ${BASE_IMAGE}
 
 ENV DEBIAN_FRONTEND=noninteractive
 ARG PIP_INDEX_URL=https://pypi.tuna.tsinghua.edu.cn/simple
