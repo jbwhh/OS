@@ -1,113 +1,180 @@
-# 任务一：SG2002 TPU（ONNX 预处理已实测，板端未验证）
+# 任务一：SG2002 TPU
 
 **状态：**
 
 | 环节 | 状态 |
 |---|---|
-| ONNX 预处理（Conv 属性补齐 / Erf→Relu / Sin-Cos 常量折叠） | ✅ **已在本机实测**，数值零误差 |
-| ONNX → MLIR → 量化 → cvimodel | ⛔ 未执行（需 x86_64 转换环境，见 §4.1） |
-| SG2002 板端推理 | ⛔ 未执行（开发机没有 SG2002 板卡） |
+| ONNX 预处理 | ✅ 不需要改写：TPU-MLIR 1.31 原生支持 GELU / LayerNorm / Softmax |
+| ONNX → MLIR | ✅ TPU-MLIR 1.31（x86_64 容器），MLIR 中保留 9 个 `top.GELU` |
+| BF16 量化 → cvimodel | ✅ `act_bf16.cvimodel`，**96 MB**，chip `cv181x` |
+| **SG2002 Linux 板端推理** | ✅ **86.2 ms/次（11.6 FPS）**，两帧黄金向量方向全对 |
+| SG2002 StarryOS 板端推理 | ⏳ 见 §6 |
 
-开发机只有 RK3588（鲁班猫5 V2），没有 SG2002（荔枝派 LicheeRV Nano /
-Milk-V Duo 一类 256 MB 内存的 RISC-V + TPU 板卡）。
-因此前段做了真实验证，后两段交付可复现流程与已核对的精度预期。
+开发机是鲁班猫 5 V2（RK3588）+ LicheeRV Nano（SG2002，256 MB）。
+转换在 x86_64 容器里完成，`.cvimodel` 在 SG2002 板上运行——这是 TPU-MLIR 的正常用法。
 
-赛题定位为"进阶档（任务三 + 任务二）"，任务一属于"优秀档"增量，不影响本次提交的主线评分。
+## 1. 实测结果
 
-## 1. 流程
+板端：LicheeRV Nano，Buildroot 20261109，Linux 5.10.4 riscv64，
+Cvitek Runtime 1.4.0，TPU `/dev/cvi-tpu0`。
+
+| 帧 | 期望 | PyTorch / ORT fp32 | SG2002 TPU BF16 | 方向 |
+|---|---|---|---|---|
+| `frame_000000` | left | `-0.001581 / +0.007236` | `-0.000684 / +0.007422` | ✅ left |
+| `frame_000227` | right | `+0.006117 / -0.000452` | `+0.006641 / -0.000781` | ✅ right |
+
+- 余弦相似度：**0.999993 / 0.999992**
+- 最大绝对误差：**0.0087**
+- 单次推理：**86.2 ms**（两次运行一致）
+- 模型：BF16，96 MB
+
+## 2. 转换流程
 
 ```bash
-bash scripts/tpu_task1.sh
+# 1) 4D ONNX（image [1,3,224,224] + state [1,2] -> action [1,8,3]）
+python3 tools/export_onnx4d.py          # -> build/act_4d.onnx
+
+# 2) ONNX -> MLIR -> BF16 cvimodel
+bash scripts/tpu_task1.sh               # -> build/tpu/act_bf16.cvimodel
 ```
 
-| 步骤 | 工具 | 状态 / 实测 |
-|---|---|---|
-| ONNX 预处理 | `tools/prepare_tpu_onnx.py` | ✅ Conv 属性补齐、Erf→Relu |
-| Sin/Cos 折叠 | `tools/fold_const_subgraph.py` | ✅ 折叠 38 个节点，**max_abs_diff = 0** |
-| ONNX → MLIR | `model_transform.py` | ⛔ 需 x86_64；参考实现 max_abs_diff ≈ 1e-6 |
-| KL 校准 | `run_calibration.py` | ⛔ 需 x86_64；128 张校准图 |
-| 混合量化搜索 | `search_qtable` | ⛔ 需 x86_64；参考 INT8 cos=0.9847 → mixed 0.99991 |
-| 部署 | `model_deploy.py` | ⛔ 需 x86_64；mixed INT8/BF16，约 85 MB |
-| 板端 | `model_runner` | ⛔ 无板；参考团队实测 **68 ms/次**，fps 14.7 |
+`scripts/tpu_convert.sh` 负责容器部分：
 
-### 1.1 Sin/Cos 折叠的实测结果
-
-ACT 的 `encoder_cam_feat_pos_embed` 用 `CumSum → Slice → Sin/Cos` 生成固定的
-位置编码表，与输入无关。`tools/fold_const_subgraph.py` 做三件事：
-
-1. 从「所有输入都是 initializer / Constant」的节点求传递闭包；
-2. 只取**逃逸到子图外**的输出，用 onnxruntime 求值；
-3. 用 Constant 节点替换整个子图（Constant 必须排在最前，否则拓扑校验失败）。
-
-实测（本机 aarch64，`onnx` 1.23.2 + `onnxruntime` CPU）：
-
-```
-折叠节点数: 38
-折叠后算子表: Add Concat Constant ConstantOfShape Conv Div Equal Expand Gemm
-             LayerNormalization MatMul MaxPool Mul Relu Reshape Shape Slice
-             Softmax Transpose Unsqueeze Where
-unsupported_left: []            ← 原表中的 Sin / Cos 已消失
-
-frame_000000.jpg: max_abs_diff = 0.000e+00
-frame_000227.jpg: max_abs_diff = 0.000e+00
+```bash
+bash scripts/tpu_convert.sh build/act_4d.onnx build/tpu
 ```
 
-**折叠前后逐位一致**，证明位置编码确为常量，折叠不引入任何数值误差。
+内部等价命令：
 
-## 2. TPU-MLIR 的四个硬性限制（已在脚本中处理）
+```bash
+model_transform.py \
+    --model_name act4d \
+    --model_def /proj/build/act_4d.onnx \
+    --input_shapes '[[1,3,224,224],[1,2]]' \
+    --output_names action \
+    --mlir act4d.mlir
 
-1. **Conv 必须显式带 `kernel_shape/strides/dilations/pads/group`** ——
-   PyTorch 导出的 ONNX 往往省略默认值，TPU-MLIR 会报错。
-2. **Sin/Cos 位置编码** —— TPU 不支持，已折叠成常量（§1.1）。
-3. **常量 Split** —— 需展开成多个 Constant。
-4. **Erf / GELU** —— TPU 不支持 erf，替换为 ReLU。
-
-## 3. 内核侧必须补的洞（tgoskits 现状）
-
-| 问题 | 现状 | 需要做 |
-|---|---|---|
-| ION carveout | `drivers/tpu/sg2002-tpu` 里 `IonHeapType::Carveout` 分支仍是 `warn!` + 退回 DMA heap | 预留连续物理内存（官方 Linux memmap `0x89500000`，105 MiB） |
-| DMA 物理地址 | cviruntime 从 `/proc/self/fdinfo/<fd>` 读取 | 补 fdinfo 输出 |
-| mmap | 惰性映射会导致大模型 OOM | eager populate + cached 线性映射 |
-| 大文件 read | 85 MB 模型会把 page cache 打满 | 分块 1 MB + 绕过 LRU |
-| **热路径日志** | `orangepi-5-plus.toml` 默认 `log = "Info"` | 降到 `Warn`；参考实测 237 ms → 84 ms |
-
-最后一条是最有价值的工程经验：115200 波特率串口打印
-`TPU ioctl enter` / `TPU cache_flush` 每轮阻塞约 150 ms，与算力无关。
-
-## 4. 若要补齐这一步需要什么
-
-- 一块 SG2002 板卡（LicheeRV Nano，256 MB 内存）
-- TPU-MLIR 转换环境（**x86_64**）
-- 按 §3 给 tgoskits 的 `sg2002-tpu` 驱动补 carveout 与 fdinfo
-
-预估工作量：板卡到位后 1~2 周（参考团队公开记录为 3 周）。
-
-### 4.1 转换环境必须是 x86_64（已实测）
-
-PyPI 上的 `tpu_mlir-1.31-py3-none-any.whl`（293 MB）**wheel 标签是
-`py3-none-any`，但内部捆绑的并非纯 Python**：
-
-```
-$ pip install tpu-mlir==1.31        # 在 aarch64 上能装上
-$ python -c "import mlir.ir"
-ImportError: cannot import name 'ir' from 'mlir._mlir_libs._mlir' (unknown location)
-
-$ file site-packages/tpu_mlir/lib/libbmrt.so
-ELF 64-bit LSB shared object, x86-64, version 1 (SYSV), dynamically linked ...
+model_deploy.py \
+    --mlir act4d.mlir \
+    --quantize BF16 \
+    --chip cv181x \
+    --model act_bf16.cvimodel
 ```
 
-`tpu_mlir/lib/` 下全部 `.so`（`libbmrt.so`、`libcviruntime.so`、
-`libbackend_bm1684x.so`、`libmodel_combine.so` 等）都是 **x86-64**。
-pip 因为标签是 `any` 所以不会拦截，装完在 aarch64 上一 import MLIR 就失败。
+BF16 **不需要校准集**，一次转换完成。生成的 MLIR 签名：
 
-结论：TPU-MLIR 的模型转换（`model_transform.py` / `run_calibration.py` /
-`model_deploy.py`）**只能在 x86_64 上跑**，`sophgo/tpuc_dev:latest` 容器
-或 x86_64 主机均可。**转换在 x86_64 完成，`.cvimodel` 产物在 SG2002 板上运行** ——
-这是 TPU-MLIR 设计的正常用法，不影响任务一的可行性。
+```
+func.func @main(%arg0: tensor<1x3x224x224xf32>,
+                %arg1: tensor<1x2xf32>) -> tensor<1x8x3xf32>
+```
 
-### 4.2 可选：在 aarch64 上自建
+算子统计（与 TPU 后端实际执行的一致）：
 
-`sophgo/tpu-mlir` 的 `build.sh` 支持从源码构建，但需要完整的 LLVM/MLIR
-工具链编译，在 RK3588 上耗时以小时计且未经上游验证，不推荐。
+```
+top.MatMul 84, top.Permute 74, top.Reshape 56, top.Add 39,
+top.Conv 21, top.LayerNorm 20, top.Softmax 11, top.GELU 9
+```
 
+Sin/Cos 位置编码由 TPU-MLIR 的常量折叠自动消掉，不需要手工处理。
+
+### 2.1 转换环境
+
+TPU-MLIR 只有 x86_64 版本。`tools/tpuc/Dockerfile` 固定了可用环境：
+
+- 基础镜像 **Ubuntu 22.04**（wheel 自带 glibc 2.35，Debian 12 的 2.36 会冲突）
+- wheel：`tpu_mlir-1.31-py3-none-any.whl`（280 MB，GitHub Release，不在 PyPI）
+- aarch64 主机通过 `qemu-user-static` + `binfmt` 跑 amd64 容器
+
+```bash
+sudo apt install qemu-user-static binfmt-support
+docker build --platform linux/amd64 -t proj57-tpuc:1.31 tools/tpuc
+```
+
+## 3. 板端运行
+
+```bash
+# 传输（SSH 走 USB RNDIS，96 MB 约 18 秒）
+cat act_bf16.cvimodel | ssh root@10.249.98.1 'cat > /root/act/act_bf16.cvimodel'
+cat act_test_000000.npz | ssh root@10.249.98.1 'cat > /root/act/act_test_000000.npz'
+
+# 板上执行
+export LD_LIBRARY_PATH=/usr/bin/lib
+model_runner --model /root/act/act_bf16.cvimodel \
+             --input /root/act/act_test_000000.npz \
+             --output /root/act/out_000000.npz \
+             --count 1 --enable-timer --verbose 1
+```
+
+实测输出：
+
+```
+Inputs:
+  [0] image <1,3,224,224>,fp32, qscale:1.000000, zero_point: 0
+  [1] state <1,2,1,1>,fp32, qscale:1.000000, zero_point: 0
+Outputs:
+  [0] action_Add_f32 <1,8,3,1>,fp32
+Performance result: 1 runs take 86.224 ms, each run takes 86.224000 ms, fps 11.597699
+```
+
+> cviruntime 在 `/usr/bin/lib/`，不在默认库搜索路径。`model_runner` 不设
+> `LD_LIBRARY_PATH` 会报 `libcvikernel.so not found`。
+
+## 4. 关键坑：GELU 不能改 ReLU
+
+旧文档曾计划把 GELU(erf) 改写成 ReLU 以适配 TPU。**实测这是错的**：
+TPU-MLIR 1.31 原生支持 `top.GELU`，而 ReLU 近似会改变输出符号。
+
+同一输入下三种模型的输出（归一化空间，前两维）：
+
+| 模型 | frame_000000 | frame_000227 | 227 方向 |
+|---|---|---|---|
+| 原始 GELU (fp32) | `[-0.3439, -0.9276]` | `[-0.2926, -1.0045]` | ✅ right |
+| GELU → ReLU | `[-0.2422, -0.8443]` | `[-0.2438, -0.8079]` | ❌ **left（判反）** |
+| GELU + BF16（提交版） | `[-0.3379, -0.9258]` | `[-0.2891, -1.0078]` | ✅ right |
+
+ReLU 版的误差量级是 0.1，不是数值噪声；它恰好把 `frame_000227` 的
+`left-right` 符号翻了过来。`tools/prepare_tpu_onnx.py` 的 Erf→ReLU 步骤
+**只应在旧版 TPU-MLIR 确实不支持 GELU 时使用**，1.31 不需要。
+
+## 5. 内存与 carveout
+
+SG2002 标称 256 MB，Linux 侧 `MemTotal` 只有 **128 MB**（130868 kB），
+另外一半由 bootloader/TPU 预留。96 MB 的 BF16 模型能加载并运行，但余量不大；
+若后续要跑更大的模型，需要 INT8 混合量化（参考实现约 53 MB）。
+
+StarryOS 侧的内存预留机制不同，见 §6。
+
+## 6. StarryOS 集成
+
+**进行中。** 已完成的部分：
+
+- tgoskits 自带 `drivers/tpu/sg2002-tpu`（TPU + ION），板级 feature `sg2002`
+  已包含 `dep:sg2002-tpu`，无需打补丁启用
+- `cargo starry quick-start licheerv-nano-sg2002 build` 编译通过
+  （riscv64，`SMP=16`，kernel 8.6 MB）
+- `run --serial /dev/ttyUSB0` 经 U-Boot `loady` 上传 FIT，115200 波特率
+
+已知风险（上游代码现状）：
+
+| 问题 | 现状 |
+|---|---|
+| ION carveout | `IonHeapType::Carveout` 仍是 `warn!` + 退回 DMA heap；ACT 96 MB 模型是否够用待实测 |
+| 根文件系统 | `starryos` 二进制默认启用 `starry-kernel/ext4`，可与 Buildroot 共用 SD 卡 rootfs |
+| 串口权限 | `/dev/ttyUSB0` 属 `root:dialout`，当前 shell 需 `sg dialout -c` |
+
+### 6.1 启动命令
+
+```bash
+sg dialout -c 'cargo starry quick-start licheerv-nano-sg2002 run --serial /dev/ttyUSB0'
+# 日志出现 "Waiting for board on power or reset..." 后重启板子：
+ssh root@10.249.98.1 'sync; reboot'
+```
+
+## 7. 复现清单
+
+- [x] `build/act_4d.onnx`（4D，image+state → action）
+- [x] `tools/tpuc/Dockerfile` + `scripts/tpu_convert.sh`：ONNX → BF16 cvimodel
+- [x] `tools/make_tpu_inputs.py`：生成 model_runner 的 npz 输入
+- [x] Linux 板端两帧验证（本页 §1）
+- [ ] StarryOS 板端验证（§6）
+- [ ] 666 帧全量回归（需要数据集；当前只有两帧黄金向量）

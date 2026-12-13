@@ -32,6 +32,8 @@ for f in README.md LICENSE act_infer/CMakeLists.txt \
          scripts/check_golden.sh scripts/fetch_assets.sh \
          scripts/inject_rootfs.sh scripts/deploy_board.sh \
          scripts/setup_starryos.sh scripts/run_qemu.sh \
+         scripts/tpu_convert.sh scripts/tpu_task1.sh \
+         tools/make_tpu_inputs.py tools/tpuc/Dockerfile \
          scripts/guest/run_guest.sh scripts/guest/act_golden.sh; do
     [ -s "$f" ] && ok "$f" || bad "$f 缺失"
 done
@@ -46,6 +48,11 @@ echo "-- shell 语法"
 for f in scripts/*.sh scripts/guest/*.sh tools/fetch_frames.sh; do
     [ -f "$f" ] || continue
     bash -n "$f" 2>/dev/null && ok "$(basename "$f")" || bad "$(basename "$f") 语法"
+done
+
+echo "-- python 语法"
+for f in tools/*.py; do
+    python3 -m py_compile "$f" 2>/dev/null && ok "$(basename "$f")" || bad "$(basename "$f") 语法"
 done
 
 echo "-- 可执行文件"
