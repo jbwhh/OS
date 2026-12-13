@@ -76,6 +76,25 @@ static int parse_floats(const char *s, float *out, int max)
     return n;
 }
 
+/* JSON 字符串转义：路径里可能有引号/反斜杠/控制字符，直接打印会破坏 JSON */
+static void print_json_string(const char *s)
+{
+    putchar('"');
+    for (const unsigned char *p = (const unsigned char *)s; p && *p; ++p) {
+        switch (*p) {
+            case '"':  fputs("\\\"", stdout); break;
+            case '\\': fputs("\\\\", stdout); break;
+            case '\n': fputs("\\n", stdout); break;
+            case '\r': fputs("\\r", stdout); break;
+            case '\t': fputs("\\t", stdout); break;
+            default:
+                if (*p < 0x20) printf("\\u%04x", *p);
+                else putchar(*p);
+        }
+    }
+    putchar('"');
+}
+
 int main(int argc, char **argv)
 {
     const char *model = NULL, *stats_path = NULL, *image_path = NULL;
@@ -199,13 +218,16 @@ int main(int argc, char **argv)
     read_mem(&hwm, &rss);
 
     if (json) {
-        printf("{\"backend\":\"%s\",\"image\":\"%s\",\"preprocess_ms\":%.3f,"
+        printf("{\"backend\":");
+        print_json_string(backend->name);
+        printf(",\"image\":");
+        print_json_string(image_path);
+        printf(",\"preprocess_ms\":%.3f,"
                "\"model_load_ms\":%.3f,\"inference_ms\":%.3f,\"iters\":%d,"
                "\"direction\":\"%s\",\"first_step\":[%.8f,%.8f,%.8f],"
                "\"vmhwm_kb\":%ld,\"vmrss_kb\":%ld,\"action_chunk\":[",
-               backend->name, image_path, preprocess_ms, load_ms,
-               run_ms / iters, iters, dir, action[0], action[1], action[2],
-               hwm, rss);
+               preprocess_ms, load_ms, run_ms / iters, iters, dir,
+               action[0], action[1], action[2], hwm, rss);
         for (int i = 0; i < ACTION_ELEMS; ++i) {
             printf("%.8f%s", action[i], i + 1 < ACTION_ELEMS ? "," : "");
         }

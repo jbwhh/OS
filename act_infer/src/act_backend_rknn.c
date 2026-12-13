@@ -43,6 +43,15 @@ static const char *rknn_err(int ret)
         }                                                                       \
     } while (0)
 
+static uint64_t attr_elems(const rknn_tensor_attr *attr)
+{
+    uint64_t n = 1;
+    for (uint32_t d = 0; d < attr->n_dims && d < RKNN_MAX_DIMS; ++d) {
+        n *= attr->dims[d];
+    }
+    return n;
+}
+
 static int rknn_init_backend(ActBackend *self, const char *model_path,
                              int core_mask)
 {
@@ -91,6 +100,10 @@ static int rknn_init_backend(ActBackend *self, const char *model_path,
                               sizeof(io_num)));
     fprintf(stderr, "[rknn] inputs=%u outputs=%u\n", io_num.n_input,
             io_num.n_output);
+    if (io_num.n_input != 2 || io_num.n_output != 1) {
+        fprintf(stderr, "[rknn] unexpected io count (expect 2 inputs, 1 output)\n");
+        return -1;
+    }
 
     rknn_sdk_version ver;
     if (rknn_query(p->ctx, RKNN_QUERY_SDK_VERSION, &ver, sizeof(ver)) ==
@@ -100,6 +113,7 @@ static int rknn_init_backend(ActBackend *self, const char *model_path,
     }
 
     /* 模型输入输出属性：确认形状与 dtype，避免顺序错配 */
+    const uint64_t want_in[2] = {IMAGE_ELEMS, STATE_DIM};
     for (uint32_t i = 0; i < io_num.n_input; ++i) {
         rknn_tensor_attr attr;
         memset(&attr, 0, sizeof(attr));
@@ -109,7 +123,24 @@ static int rknn_init_backend(ActBackend *self, const char *model_path,
             fprintf(stderr, "[rknn] in[%u] %s dims=%u,%u,%u,%u fmt=%d type=%d\n",
                     i, attr.name, attr.dims[0], attr.dims[1], attr.dims[2],
                     attr.dims[3], attr.fmt, attr.type);
+            if (attr_elems(&attr) != want_in[i]) {
+                fprintf(stderr, "[rknn] input %u has %llu elems, expected %llu "
+                        "(input order must be image, state)\n",
+                        i, (unsigned long long)attr_elems(&attr),
+                        (unsigned long long)want_in[i]);
+                return -1;
+            }
         }
+    }
+    rknn_tensor_attr out_attr;
+    memset(&out_attr, 0, sizeof(out_attr));
+    out_attr.index = 0;
+    if (rknn_query(p->ctx, RKNN_QUERY_OUTPUT_ATTR, &out_attr,
+                   sizeof(out_attr)) == RKNN_SUCC &&
+        attr_elems(&out_attr) != ACTION_ELEMS) {
+        fprintf(stderr, "[rknn] output has %llu elems, expected %d\n",
+                (unsigned long long)attr_elems(&out_attr), ACTION_ELEMS);
+        return -1;
     }
     return 0;
 }
