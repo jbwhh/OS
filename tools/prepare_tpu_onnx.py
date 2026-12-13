@@ -1,15 +1,16 @@
-"""ACT ONNX → TPU-MLIR 预处理（SG2002 Task 1 用）。
+"""ACT ONNX → TPU-MLIR 预处理（旧版 TPU-MLIR 的兼容路径）。
 
-TPU-MLIR 对 ONNX 有若干硬性限制，需要 4 步改写：
+⚠️ TPU-MLIR 1.31 不需要本脚本：它原生支持 GELU / LayerNorm / Softmax，
+常量折叠也会自动消掉 Sin/Cos。实测把 GELU 改成 ReLU 会让
+`frame_000227` 的方向判反（误差 0.1 量级），因此**提交路径不使用本脚本**。
+仅在目标 TPU-MLIR 版本确实不支持 GELU 时才启用第 4 步。
+
+脚本内容（历史方案，4 步改写）：
 
 1. Conv 节点补齐 kernel_shape / strides / dilations / pads / group
-2. Sin/Cos 位置编码折叠成常量（TPU 不支持这两个算子）
+2. Sin/Cos 位置编码折叠成常量（旧版 TPU 不支持这两个算子）
 3. 常量 Split 展开成多个 Constant 节点
-4. GELU(erf) → ReLU（TPU 不支持 erf/tanh）
-
-本脚本把 4 步合并为一次遍历，输出 `act_tpu.onnx`，可直接喂给
-`model_transform.py`。数值校验：改写前后输出最大绝对误差需 < 1e-2
-（GELU→ReLU 会带来可感知差异，方向判据不受影响）。
+4. GELU(erf) → ReLU（**有损，方向可能翻转**）
 
 用法:
     python tools/prepare_tpu_onnx.py --onnx build/act_4d.onnx --out build/tpu/act_tpu.onnx

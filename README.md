@@ -4,7 +4,8 @@
 功能挑战赛道 · proj1「面向具身智能的国产操作系统 ACT 模型适配与实时推理优化」
 
 一份 C 程序，两个推理后端。**赛题三（QEMU）已完成并实测通过**；赛题二（RK3588 NPU）
-的算法与性能在真板 Linux 上完成，StarryOS 侧受串口线阻塞。
+的算法与性能在真板 Linux 上完成，StarryOS 侧受串口线阻塞；赛题一（SG2002 TPU）
+已在 LicheeRV Nano 上实测（BF16，86 ms/次，两帧方向全对）。
 
 ## 赛题三：QEMU 中跑通 ACT（已完成）
 
@@ -36,6 +37,13 @@ bash scripts/run_qemu.sh            # 启动并按 pass/fail 返回退出码
 在鲁班猫5 V2（RK3588）的 Linux 上实测完成；NPU 推理 17–21 ms，666 帧回归 98.80%
 （非临界帧 100%）。QEMU 不模拟 RK3588 NPU，因此「StarryOS + NPU」需要真板串口启动，
 当前未验证 —— 见 [docs/deploy.md](docs/deploy.md) §5。
+
+## 赛题一：SG2002 TPU（Linux 已实测）
+
+在 LicheeRV Nano（SG2002，256 MB）上跑通 ACT BF16 cvimodel：
+**86.2 ms/次（11.6 FPS）**，两帧黄金向量方向全对，与 fp32 余弦相似度 **0.99999**。
+关键结论：GELU 必须保留，改 ReLU 会把 `frame_000227` 判反。
+转换流程与板端命令见 [docs/task1.md](docs/task1.md)；StarryOS 侧进行中。
 
 ## 核心结果
 
@@ -135,7 +143,7 @@ cp build/act.onnx models/act.onnx   # 供 check_golden.sh / inject_rootfs.sh 使
 | [全量回归](docs/regression.md) | 666 帧逐帧结果、临界帧分析 |
 | [预处理一致性](docs/preprocess.md) | 与 torchvision 的逐位对齐与剩余差异来源 |
 | [部署指南](docs/deploy.md) | 真板 / QEMU StarryOS 完整步骤 |
-| [任务一](docs/task1.md) | SG2002 TPU 可复现流程（未做板端验证） |
+| [任务一](docs/task1.md) | SG2002 TPU：BF16 cvimodel、板端 86 ms、GELU 不能改 ReLU |
 | [上传到 GitLab](docs/upload.md) | 体积实测、推送 / LFS / 分片方案、克隆自检 |
 | [借鉴来源与 AI 使用说明](docs/attribution.md) | 逐条来源 + AI/人工分工 |
 
