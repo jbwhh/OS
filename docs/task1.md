@@ -90,6 +90,11 @@ sudo apt install qemu-user-static binfmt-support
 docker build --platform linux/amd64 -t proj57-tpuc:1.31 tools/tpuc
 ```
 
+已在开发机（aarch64 + qemu-user）实测构建通过：镜像 **2.74 GB**，约 40 分钟
+（pip 装依赖全程模拟执行）。镜像内 `import tpu_mlir, pymlir` 与
+`model_transform.py --help` 均正常。构建时若 Docker Hub 不可达，用
+`--build-arg BASE_IMAGE=<镜像源>/library/ubuntu:22.04` 指定镜像站。
+
 ## 3. 板端运行
 
 ```bash

@@ -23,8 +23,11 @@ RUN apt-get update \
  && rm -rf /var/lib/apt/lists/*
 
 # The wheel is a GitHub release asset, not on PyPI.
-RUN curl -fsSL -o /tmp/tpu_mlir.whl "$TPU_MLIR_WHEEL_URL" \
- && pip3 install --no-cache-dir -i "$PIP_INDEX_URL" --no-deps /tmp/tpu_mlir.whl \
+# Keep the original filename: pip validates the wheel name.
+RUN wheel="/tmp/$(basename "$TPU_MLIR_WHEEL_URL")" \
+ && curl -fsSL -o "$wheel" "$TPU_MLIR_WHEEL_URL" \
+ && pip3 install --no-cache-dir -i "$PIP_INDEX_URL" --no-deps "$wheel" \
+ && rm -f "$wheel" \
  && pip3 install --no-cache-dir -i "$PIP_INDEX_URL" \
       "numpy==1.24.3" "onnx==1.14.1" "protobuf==3.20.3" "tqdm==4.65.0" "pillow==10.0.0" \
       "plotly==5.15.0" "scipy==1.11.1" "opencv-python-headless==4.8.0.74" "graphviz==0.20.1" \
