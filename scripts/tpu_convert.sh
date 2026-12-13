@@ -48,6 +48,12 @@ if ! docker image inspect "$IMAGE" >/dev/null 2>&1; then
         -t "$IMAGE" "$ROOT/tools/tpuc"
 fi
 
+# 容器只挂载仓库根，路径必须在仓库内
+ONNX="$(realpath "$ONNX")"
+OUT_DIR="$(realpath -m "$OUT_DIR")"
+case "$ONNX" in "$ROOT"/*) ;; *) die "ONNX 必须位于仓库内（只挂载 $ROOT）: $ONNX" ;; esac
+case "$OUT_DIR" in "$ROOT"/*) ;; *) die "输出目录必须位于仓库内（只挂载 $ROOT）: $OUT_DIR" ;; esac
+
 # 容器内路径（仓库根挂到 /proj）
 rel_onnx="$(python3 -c 'import os,sys; print(os.path.relpath(sys.argv[1], sys.argv[2]))' "$ONNX" "$ROOT")"
 rel_out="$(python3 -c 'import os,sys; print(os.path.relpath(sys.argv[1], sys.argv[2]))' "$OUT_DIR" "$ROOT")"
