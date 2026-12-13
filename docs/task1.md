@@ -221,5 +221,7 @@ ION carveout（驱动里预留连续物理内存并优先用于大分配）。�
 - [x] `tools/make_tpu_inputs.py`：生成 model_runner 的 npz 输入
 - [x] Linux 板端两帧验证（本页 §1）
 - [x] StarryOS 内核启动 + `/dev/cvi-tpu0` 可见（§6）
+- [x] 干净克隆：构建 + `GOLDEN PASS` + `SELFTEST PASS (56 checks)`
+- [x] Docker 重建 cvimodel：与手工版输出一致（`-0.000684 / +0.007422`，86.2 ms）
 - [ ] StarryOS 上跑 ACT：受 ION carveout 限制（§6.2）
 - [ ] 666 帧全量回归（需要数据集；当前只有两帧黄金向量）
