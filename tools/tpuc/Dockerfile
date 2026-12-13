@@ -33,19 +33,16 @@ RUN wheel="/tmp/$(basename "$TPU_MLIR_WHEEL_URL")" \
       "plotly==5.15.0" "scipy==1.11.1" "opencv-python-headless==4.8.0.74" "graphviz==0.20.1" \
       flatbuffers pandas "scikit-learn==1.6.1" "scikit-image==0.21.0" \
       "onnxruntime==1.16.3" "onnxruntime_extensions==0.14.0" \
-      "transformers==5.6.2" "onnxsim==0.4.17" psutil pyyaml \
- && rm -f /tmp/tpu_mlir.whl
+      "transformers==5.6.2" "onnxsim==0.4.17" psutil pyyaml
 
 # OnnxOpt.py imports torch unconditional but only uses it for custom ops,
 # which this model does not have. Keep the import optional instead of pulling
 # a multi-GB torch wheel.
-RUN python3 - <<'PY'
-p = "/usr/local/lib/python3.10/dist-packages/tpu_mlir/python/transform/OnnxOpt.py"
-s = open(p).read()
-if "except ImportError:\n    torch = None" not in s:
-    s = s.replace("import torch\n", "try:\n    import torch\nexcept ImportError:\n    torch = None\n", 1)
-    open(p, "w").write(s)
-PY
+# Note: a RUN heredoc is silently swallowed by the classic Docker builder,
+# so use sed (the step then actually runs).
+RUN sed -i 's/^import torch$/try:\n    import torch\nexcept ImportError:\n    torch = None/' \
+      /usr/local/lib/python3.10/dist-packages/tpu_mlir/python/transform/OnnxOpt.py \
+ && grep -q '^except ImportError:' /usr/local/lib/python3.10/dist-packages/tpu_mlir/python/transform/OnnxOpt.py
 
 ENV OMP_NUM_THREADS=4
 WORKDIR /proj

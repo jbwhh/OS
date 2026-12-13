@@ -6,7 +6,7 @@ set(CMAKE_C_STANDARD_REQUIRED ON)
 if(NOT CMAKE_BUILD_TYPE)
   set(CMAKE_BUILD_TYPE Release)
 endif()
-set(CMAKE_C_FLAGS_RELEASE "-O2 -g")
+set(CMAKE_C_FLAGS_RELEASE "-O2 -g -Wall -Wextra")
 
 option(ACT_BACKEND_ORT "启用 ONNX Runtime 后端（任务三 / CPU）" ON)
 option(ACT_BACKEND_RKNN "启用 RKNN 后端（任务二 / RK3588 NPU）" OFF)

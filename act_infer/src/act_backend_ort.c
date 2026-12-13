@@ -18,6 +18,7 @@ typedef struct {
     OrtSession *session;
     OrtSessionOptions *opts;
     OrtMemoryInfo *mem;
+    OrtAllocator *alloc;   /* ORT 默认分配器，用于释放 name 字符串 */
     char *input_image_name;
     char *input_state_name;
     char *output_name;
@@ -55,27 +56,32 @@ static int ort_init(ActBackend *self, const char *model_path, int core_mask)
     size_t n_in = 0, n_out = 0;
     CHECK_ORT(self, p->ort->SessionGetInputCount(p->session, &n_in));
     CHECK_ORT(self, p->ort->SessionGetOutputCount(p->session, &n_out));
-    if (n_in < 2 || n_out < 1) {
-        fprintf(stderr, "[ort] unexpected io count in=%zu out=%zu\n", n_in, n_out);
+    if (n_in != 2 || n_out != 1) {
+        fprintf(stderr, "[ort] unexpected io count in=%zu out=%zu (expect 2/1)\n",
+                n_in, n_out);
         return -1;
     }
     const char *names[2] = {"image", "state"};
-    OrtAllocator *alloc = NULL;
-    CHECK_ORT(self, p->ort->GetAllocatorWithDefaultOptions(&alloc));
-    for (int i = 0; i < 2; ++i) {
+    CHECK_ORT(self, p->ort->GetAllocatorWithDefaultOptions(&p->alloc));
+    for (size_t i = 0; i < 2; ++i) {
         char *got = NULL;
-        CHECK_ORT(self, p->ort->SessionGetInputName(p->session, (size_t)i,
-                                                   alloc, &got));
+        CHECK_ORT(self, p->ort->SessionGetInputName(p->session, i, p->alloc,
+                                                   &got));
         if (strcmp(got, names[0]) == 0) {
             p->input_image_name = got;
         } else if (strcmp(got, names[1]) == 0) {
             p->input_state_name = got;
         } else {
             fprintf(stderr, "[ort] unknown input %s\n", got);
+            p->alloc->Free(p->alloc, got);
             return -1;
         }
     }
-    CHECK_ORT(self, p->ort->SessionGetOutputName(p->session, 0, alloc,
+    if (!p->input_image_name || !p->input_state_name) {
+        fprintf(stderr, "[ort] model must have both 'image' and 'state' inputs\n");
+        return -1;
+    }
+    CHECK_ORT(self, p->ort->SessionGetOutputName(p->session, 0, p->alloc,
                                                 &p->output_name));
     return 0;
 }
@@ -142,9 +148,15 @@ static void ort_destroy(ActBackend *self)
     if (p->opts) p->ort->ReleaseSessionOptions(p->opts);
     if (p->mem) p->ort->ReleaseMemoryInfo(p->mem);
     if (p->env) p->ort->ReleaseEnv(p->env);
-    free(p->input_image_name);
-    free(p->input_state_name);
-    free(p->output_name);
+    if (p->alloc) {
+        if (p->input_image_name) p->alloc->Free(p->alloc, p->input_image_name);
+        if (p->input_state_name) p->alloc->Free(p->alloc, p->input_state_name);
+        if (p->output_name) p->alloc->Free(p->alloc, p->output_name);
+    } else {
+        free(p->input_image_name);
+        free(p->input_state_name);
+        free(p->output_name);
+    }
     free(p);
     free(self);
 }
