@@ -339,5 +339,5 @@ ACT 的 96.6 MB 模型在大小检查处就被拒成 `ENOMEM`，**根本没走�
 - owner / device 预算：256 MiB / 512 MiB
 - 96.6 MB 单次分配在预算内，只需把 `MAX_ALLOCATION_BYTES` 提到 128 MiB
 
-改完重编内核、重新打 FIT 即可。若提升后仍失败，才是 dma32 低 4 GB 区碎片问题，
-那时再考虑 CMA 预留或 IOMMU。
+改完重编内核、重新打 FIT 即可。补丁见 `tools/lubancat/rknpu-alloc-cap.patch`。
+若提升后仍失败，才是 dma32 低 4 GB 区碎片问题，那时再考虑 CMA 预留或 IOMMU。
