@@ -22,10 +22,13 @@ ONNX="${1:-$ROOT/build/act_4d.onnx}"
 OUT_DIR="${2:-$ROOT/build/tpu}"
 IMAGE="${TPUC_IMAGE:-proj57-tpuc:1.31}"
 PLATFORM="${TPUC_PLATFORM:-linux/amd64}"
+BASE_IMAGE="${TPUC_BASE_IMAGE:-ubuntu:22.04}"
 
 die() { printf 'ERROR: %s\n' "$*" >&2; exit 1; }
 
 command -v docker >/dev/null || die "docker not found"
+docker info >/dev/null 2>&1 || die "docker 不可用（当前 shell 可能没有 docker 组）
+执行 newgrp docker 或重新登录后重试"
 [ -f "$ONNX" ] || die "ONNX not found: $ONNX
 先用 tools/export_onnx4d.py 生成 4D ONNX（见 docs/task1.md）"
 
@@ -39,7 +42,10 @@ fi
 
 if ! docker image inspect "$IMAGE" >/dev/null 2>&1; then
     echo "==> building $IMAGE (first time only)"
-    docker build --platform "$PLATFORM" -t "$IMAGE" "$ROOT/tools/tpuc"
+    docker build --platform "$PLATFORM" \
+        --build-arg BASE_IMAGE="$BASE_IMAGE" \
+        --build-arg PIP_INDEX_URL="${PIP_INDEX_URL:-https://pypi.tuna.tsinghua.edu.cn/simple}" \
+        -t "$IMAGE" "$ROOT/tools/tpuc"
 fi
 
 # 容器内路径（仓库根挂到 /proj）
