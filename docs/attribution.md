@@ -21,10 +21,11 @@
 | [官方 proj57](https://github.com/chenlongos/proj57) | 赛题材料（组委会提供） | `act/modeling_act.py`、`configuration_act.py` 用于加载 checkpoint 与 ONNX 导出 |
 | [ONNX Runtime](https://github.com/microsoft/onnxruntime) | MIT | 预编译 `libonnxruntime.so.1.31.1`（PyPI aarch64 wheel 提取）+ C API 头文件 |
 | [RKNN Toolkit2 / rknpu2](https://github.com/airockchip/rknn-toolkit2) | Rockchip 随 SDK 发布 | `librknnrt.so` 2.5.0、`rknn_api.h`；转换流程参考其官方示例 |
+| [TPU-MLIR](https://github.com/sophgo/tpu-mlir) | Apache-2.0 | 1.31 wheel（GitHub Release）用于 ONNX → MLIR → BF16 cvimodel（cv181x） |
 | [stb_image.h](https://github.com/nothings/stb) | 公有领域 / MIT | JPEG 解码单头文件库 |
 | [czwdysj/act-starryos-rk3588](https://github.com/czwdysj/act-starryos-rk3588) | **无 LICENSE** | **仅参考思路**（混合量化流程、`core_mask` 用法、板端 benchmark 设计），未复制任何代码 |
 | [czwdysj/act-starryos-deploy](https://github.com/czwdysj/act-starryos-deploy) | **无 LICENSE** | **仅参考思路**（QEMU ORT 路线、rootfs 注入方式）；其一并提供的 `stats.json` 用于**校验**归一化参数，本仓库 `assets/stats.json` 为官方数据集元数据同值副本 |
-| [manbo1234/proj57-starryos-sg2002-act](https://github.com/manbo1234/proj57-starryos-sg2002-act) | **无 LICENSE** | **仅参考思路**（TPU-MLIR `search_qtable` 的逐层余弦搜索、热路径日志降级经验），未复制代码 |
+| [manbo1234/proj57-starryos-sg2002-act](https://github.com/manbo1234/proj57-starryos-sg2002-act) | **无 LICENSE** | **仅参考思路**（BF16 cvimodel 路线、StarryOS 上运行 model_runner、ION carveout 缺口、热路径日志降级经验），未复制代码 |
 | [maekawatoshiki/altius](https://github.com/maekawatoshiki/altius) | MIT/Apache 双许可 | 备选纯 Rust ONNX 运行时，未采用 |
 | [tonyzhaozh/act](https://github.com/tonyzhaozh/act) | MIT | ACT 论文原始实现，用于理解模型结构 |
 
