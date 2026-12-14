@@ -23,6 +23,7 @@ Ubuntu 22.04 arm64，内核 6.1.172）上测得；任务一在 LicheeRV Nano
 | RKNN NPU int8 | 5 ms | 105 ms | 12.5 ms | 66 MB（历史测量） | 53 MB |
 | RKNN NPU auto-hybrid | 5 ms | 105 ms | 12.9 ms | 66 MB（历史测量） | 95 MB |
 | **SG2002 TPU BF16** | 板端 JPEG 预处理未计入 | — | **86.2 ms** | 待测 | **96 MB** |
+| **StarryOS + TPU BF16** | 板端 JPEG 预处理未计入 | — | **92.4 / 91.2 ms** | 待测 | **96 MB** |
 | **StarryOS + RKNN（v1.4）** | 板端 JPEG | 3.0 s / 1.8 s | **55.7 / 51.6 ms（avg）** | 待测 | 98 MB |
 | QEMU TCG + ORT（任务三） | 60 ms | 37 s | 25.7 s | 319 MB | 194 MB |
 
