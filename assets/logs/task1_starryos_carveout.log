@@ -1,0 +1,424 @@
+^Crm: can't remove '/tmp/nettest': No such file or directory
+OK
+
+Welcome to Linux
+licheervnano-f961 login: 
+Welcome to Linux
+licheervnano-f961 login: 
+Welcome to Linux
+licheervnano-f961 login: 
+Welcome to Linux
+licheervnano-f961 login: 
+Welcome to Linux
+licheervnano-f961 login: 
+Welcome to Linux
+licheervnano-f961 login: 
+Welcome to Linux
+licheervnano-f961 login: 
+Welcome to Linux
+licheervnano-f961 login: 
+Welcome to Linux
+licheervnano-f961 login: Stopping modeltest: rm: can't remove '/tmp/modeltest': No such file or directory
+killall: model_runner: no process killed
+OK
+Stopping loadtest: rm: can't remove '/tmp/loadtest': No such file or directory
+OK
+Stopping lcdtest: rm: can't remove '/tmp/lcdtest': No such file or directory
+OK
+Stopping ivetest: rm: can't remove '/tmp/ivetest': No such file or directory
+OK
+Stopping input-event-daemon: 
+Welcome to Linux
+licheervnano-f961 login: killall: input-event-daemon: no process killed
+done
+Stopping ednctest: rm: can't remove '/tmp/ednctest': No such file or directory
+OK
+Stopping camtest: rm: can't remove '/tmp/camtest': No such file or directory
+killall: sample_vio: no process killed
+OK
+Stopping audtest: 
+INIT: Id "sole" respawning too fast: disabled for 5 minutes
+rm: can't remove '/tmp/audtest': No such file or directory
+OK
+Stopping vsftpd: stopped /usr/sbin/vsftpd (pid 485)
+OK
+Stopping sshd: ^COK
+Stopping ssdpd: OK
+^C^CStopping ntpd: ^COK
+Stopping network: OK
+^CStopping bluetoothd: OK
+Stopping iptables: OK
+^Ckill: you need to specify whom to kill
+^Ckill: you need to specify whom to kill
+^C^CYour kernel has module support but you don't have modinfo installed.
+It is highly recommended to install modinfo (typically from kmod).
+Warning: driver detection without modinfo may yield inaccurate results.
+^C
+^CRequested device "wlan0mon" does^C^C^C^C^CStopping system message bus: ^Cdone
+Stopping haveged: stopped /usr/sbin/haveged (pid 312 310)
+OK
+^C^CStopping klogd: ^COK
+Stopping syslogd: OK
+Seeding 2048 bits and crediting
+Saving 2048 bits of ^CNo PMU, skip
+umount: tmpfs busy - remounted read-only
+umount: devtmpfs busy - remounted read-only
+^C^C£ùS£ª	ºù×Ô)%A‘®“TêÒµ‚°‚Â/¶‚Â0°rþ¢Ê)E9PªùSÔ	ÂÁ/°E°‚ºE°‚¯rþP¥ù‚ŠùSÄ	âE°‚º0øÎ‚¯Âåe°zÂ.¢ùJŽ¡Ô%1AúR5Ý¹çVQä²2&Ò2’òŒjÊU‚ò‘“¢Â‹Âº‚á³×õ¹ýrYÍ½nOÊ°‚Ú¡.×õ™ÙŸnVÍ¯«‚*Š%š]°E°‚º0ø,Âbå‚²ŠS¤	ÂÅ¥‚¯ÂÅ0°z0Å0ú°ù°¦Ô©Š,â1ø"É Z«Ñ®C!½°®Õ›jõ0¸ò!­Ý½ÌÈpëö…åðÙªjŠ4úMŸfˆD„êj’‡Ë%¹!TÑ¡’…Ñ¥ÏÂ²¶©ˆD¤*%ÍÔ‚ÍÓC!Å1®CáÐŠ*9¡ÉS¯ÂÁ/°Á/Âa®!êCNòŒÊµÅ§É
+­Ê	Â‰e‚ºa°‚0‚ÂÂÅc‚®CáSÄ	â‰å‚º0øÌ,‚°	âEã‚Â/°ùé
+ŒÆ	ÂÉ7YÂ®áS„	Âi·‚º°I°zÂx²‚º0®Jº0ø3Âd³&“ú°a–q£Ž¬	Âá0²‚0‚ºQ³‚0	ÂQ³‚Â¡¨ªÁ¯L©ŠSÄ	ÂI·Y‚ú°Q3‚ÂÂÑ3˜‚¯rsù®µÝéW¡ýá‹ëE½½°‹Ë²®!ÔA/Âa‚Â’ú°E0‚Âú°a1NÂ&zÂ¸ÓÂÂ)r*ŠDƒõ‚Âe1ª=0É
+¬+‘Õ²%r‘l‘•dÉ
+Ê]AôªýîZ×Ka´‚ø‚0‚Âòá
+U9­¢'²•x×‘d.Â¸‚²‚0&‚¡®êa°Â°‚ÂŠ
+•ù“h
+²Á.™!‚€õ}_€‚  ‚€‚  ‚_ßõõßõõßõõý!‚/ õb  ‚ ‚   ‚€	ú½¿Å ¿b} €zñŠâ|€â|¿z} €z}_€ú}üBzýßâ|ßJâñ 5
+âA¼‚üâ'ßâ/ bA§âAÜõõAÜ â€A¼C!â|¿Å|€½©â Ÿõâ|€½ŸõU‚¼â}E ñ }!‚œõõ½¯A®õu‚Üõõñß|Å½¿õ}]¼õ}½õ}½¿5Š ‚€â|!‚€‚ â}ñaˆ°+ÑÙ¯N2…mY‚€‚  ‚€'b¥èY–eN¡ëë
++ÑÙ¯N2•a×é¥‚  ò í–•ñå¶ÈPìX—ýò[B…Òýõ‹   Ò‚‘!E…tÖKµ RÄYWk•A  ò€,‹¹Ñ!E…ôÖKµ «•ò"•Ùél‚ ò ã+ËÑ!EÅôöKõ èËÍï«D¥7+Õ :ª…Ét’ê#!E…ôÖKµ *UÄYWk•A  ò ­K©
+Ð+ÑÙïnåí’™®ÕöÚ¬Ò€‹É*ŠT+Õ·.…Í¥ ‚€‚  'Â¸‚°‚°‚*ŠT+µÝá.š¥é¥ ‚  ‚  'Ê3¶Z	5Šj—‹¥Õ¥	…€UVí©Ë‚€‚ Ò rÚ¡¨D¯Û¥ù°r…õ¥ ‚€‚  Ò‚rï‹5
+Ä«+¥î½ï"…Ò‚  ‚  'ÂŠô«ÅéB©´‚€‚  ‚š‚ªC!ÔË…¥îR•çZËA°‚€‚  'Âx°‚Â0°‚Ú4°‚Â0°KâA°‚Â0°ºÂ0°Ö™Ù )ªjŠô«Åé•g©ËÊ€‚  ‚š‚¸‚°‚ÂÂ°‚°‚Â-°Á0‚Â°‚¸‚ÚfæÖ(©C!ÔëÅ©R•gZËA2‚€‚  'Â¸‚°‚0‚Â‚°‚0Kâ™æÖ™™æÖ™™æÖ™™ )Eº±X©!Ô«+¥î2•ø
+ÑänÖÍ ‚  'Âx°‚0‚Â‚²‚0&*ŠÔË…¥n2•x
+ÉgL‚€‚  'Â¸‚°‚°‚â0°‚Â0°C!ÔëÅ©2•x*½dY‚ ‚ ‚: j©ýäÙÈDïÛ¥ù°šåÍ’Ù®‚€‚  Ò‚¹¹.ÈáB¯‹H¡**‘ ‚€‚  ‚: j
+¨ëÑ *©”"½Õ¡‚ ‚ ‚ º’½ýôC!Èëñ€*I±€’*A€‚  ‚€Ò ®—¢©Û™Ñ£×Õá¡½ý´B‰”2•Å´®Ö ‚ ºšýõ‹•Éå‹©Íï]ÕòY‹¢¥Õ¥¡Ý¯B…²‚5Á ¨«¹t‚€‚ 'Š²¡½ý´B‰”‚5 ”…Ùµ+ÉÅ´Ò‚´Ê¶C!Èëñ *I± ÕAAVÕ³Å´ŽÚ˜¡Ý¯BÉTj!ÁM½Õn‚€‚ 'ÂjŠèëÑ *I± 
+UCkÙ´ ‚: j
+¨ëÑ *©”j%‘…ªA€‚  Ò‚A°‚0‚Â‚°’2&H¢ëK¨0*j‘…ªA  ‚ º‚âA°‚Â0°‚Â0°lÂ9á
+
+U-Boot 2021.10 (Nov 10 2026 - 10:18:29 +0800) soph
+
+DRAM:  254 MiB
+gd->relocaddr=0x88a33000. offset=0x8833000
+MMC:   cv-sd@4310000: 0, wifi-sd@4320000: 1
+Loading Environment from nowhere... OK
+In:    serial
+Out:   serial
+Err:   serial
+Net:   
+Warning: ethernet@4070000 (eth0) using random MAC address - b2:17:6b:ab:ba:77
+eth0: ethernet@4070000
+Hit any key to stop autoboot:  0  0
+soph# <INTERRUPT>
+soph# <INTERRUPT>
+soph# <INTERRUPT>
+soph# <INTERRUPT>
+soph# ext4load mmc 0:2 0x82000000 /root/starry.fit
+8964500 bytes read in 793 ms (10.8 MiB/s)
+soph# setenv bootargs "root=/dev/mmcblk0p2 rw console=ttyS0,115200 init=/root/act/starry_init"
+soph# bootm 0x82000000
+## Loading kernel from FIT Image at 82000000 ...
+   Using 'config' configuration
+   Trying 'kernel' kernel subimage
+     Description:  StarryOS riscv64 kernel
+     Type:         Kernel Image
+     Compression:  uncompressed
+     Data Start:   0x820000e4
+     Data Size:    8939976 Bytes = 8.5 MiB
+     Architecture: RISC-V
+     OS:           Linux
+     Load Address: 0x80200000
+     Entry Point:  0x80200000
+     Hash algo:    sha256
+     Hash value:   ab4cdceca63ed0bba6033707552b38a3f48243204b419010e15938942201ce39
+   Verifying Hash Integrity ... sha256+ OK
+## Loading fdt from FIT Image at 82000000 ...
+   Using 'config' configuration
+   Trying 'fdt' fdt subimage
+     Description:  LicheeRV Nano SG2002 device tree
+     Type:         Flat Device Tree
+     Compression:  uncompressed
+     Data Start:   0x82886bb4
+     Data Size:    22727 Bytes = 22.2 KiB
+     Architecture: RISC-V
+     Hash algo:    sha256
+     Hash value:   b7821a6d6b014a550d715c08e12b66e1e6b40be58af7e7708d060ecb870dc972
+   Verifying Hash Integrity ... sha256+ OK
+   Booting using the fdt blob at 0x82886bb4
+   Loading Kernel Image
+   Decompressing 8939976 bytes used 11ms
+ERROR: reserving fdt memory region failed (addr=80000000 size=40000 flags=0)
+ERROR: reserving fdt memory region failed (addr=89500000 size=6900000 flags=0)
+   Loading Device Tree to 0000000087e78000, end 0000000087e808c6 ... OK
+
+Starting kernel ...
+
+RISC-V64 SBI kernel entry.
+root=/dev/mmcblk0p2 rw console=ttyS0,115200 init=/root/act/starry_init
+VM Load @PA:0x80200000
+VM Load Offset: 0x100200000
+Memory Map:
+  Rsv    0x00000080000000 - 0x00000080080000 (512 KiB)
+  Free   0x00000080080000 - 0x00000080200000 (1.5 MiB)
+  KImg   0x00000080200000 - 0x00000080ace000 (8.8 MiB)
+  Free   0x00000080ace000 - 0x00000087e81000 (115.7 MiB)
+  Rsv    0x00000087e81000 - 0x000000880eb000 (2.41 MiB)
+  Free   0x000000880eb000 - 0x00000089500000 (20.08 MiB)
+  Rsv    0x00000089500000 - 0x0000008fe00000 (105 MiB)
+Initialize RAM allocator: 0x80ace000..0x87e81000
+Reserving CPU-local areas
+CPU-local area stride: 0x41000 bytes
+Total CPU-local allocation: 0x41000 bytes (1 CPUs)
+Flushed RAM used range to memory map: 0x80ace000..0x80ad4000, current: 0x80ad4000
+Flushed RAM used range to memory map: 0x80ad4000..0x80b15000, current: 0x80b15000
+CPU-local areas allocated at 0x80ad4000 - 0x80b15000
+Mapping early memory regions...
+Ram                 : [0x0000000080000000, 0x000000008fe00000) -> [0x0000000080000000, 0x000000008fe00000) (254 MiB)
+Ram                 : [0xffffffc080000000, 0xffffffc08fe00000) -> [0x0000000080000000, 0x000000008fe00000) (254 MiB)
+KImage              : [0xffffffff80000000, 0xffffffff80a00000) -> [0x0000000080200000, 0x0000000080c00000) (10 MiB)
+PerCpu              : [0xffffffe080ad4000, 0xffffffe080b15000) -> [0x0000000080ad4000, 0x0000000080b15000) (260 KiB)
+Boot page table at physical address: 0x80b15000
+MMU Entry point at physical address: 0x8020444c
+Enabling MMU...
+MMU enabled, jumping to 0xffffffff8000444c, sp=0xffffffe080b15000
+Trap vector at 0xffffffff800040d4
+Memory Map:
+  Rsv    0x00000080000000 - 0x00000080080000 (512 KiB)
+  Free   0x00000080080000 - 0x00000080200000 (1.5 MiB)
+  KImg   0x00000080200000 - 0x00000080ace000 (8.8 MiB)
+  Rsv    0x00000080ace000 - 0x00000080ad4000 (24 KiB)
+  PerCPU 0x00000080ad4000 - 0x00000080b15000 (260 KiB)
+  Boot   0x00000080b15000 - 0x00000080c1e000 (1.04 MiB)
+  Free   0x00000080c1e000 - 0x00000087e81000 (114.39 MiB)
+  Rsv    0x00000087e81000 - 0x000000880eb000 (2.41 MiB)
+  Free   0x000000880eb000 - 0x00000089500000 (20.08 MiB)
+  Rsv    0x00000089500000 - 0x0000008fe00000 (105 MiB)
+Jumping to main entry point at 0xffffffff802eb444 with SP 0xffffffe080b15000
+
+       d8888                            .d88888b.   .d8888b.
+      d88888                           d88P" "Y88b d88P  Y88b
+     d88P888                           888     888 Y88b.
+    d88P 888 888d888  .d8888b  .d88b.  888     888  "Y888b.
+   d88P  888 888P"   d88P"    d8P  Y8b 888     888     "Y88b.
+  d88P   888 888     888      88888888 888     888       "888
+ d8888888888 888     Y88b.    Y8b.     Y88b. .d88P Y88b  d88P
+d88P     888 888      "Y8888P  "Y8888   "Y88888P"   "Y8888P"
+
+arch = riscv64
+platform = LicheeRv Nano
+target = riscv64gc-unknown-none-elf
+build_mode = 
+log_level = info
+backtrace = true
+smp = 1
+
+[37m[  7.904759 0 [37max_runtime::bootstrap:99] [32mLogging is enabled.[m[m
+[37m[  7.912194 0 [37max_runtime::bootstrap:100] [32mPrimary CPU 0 started, arg = 0x80ace000.[m[m
+[37m[  7.921602 0 [37max_runtime::bootstrap:102] [32mFound physcial memory regions:[m[m
+[37m[  7.930154 0 [37max_runtime::bootstrap:104] [32m  [PA:0x80000000, PA:0x80080000) reserved (READ | WRITE | EXECUTE | RESERVED)[m[m
+[37m[  7.942837 0 [37max_runtime::bootstrap:104] [32m  [PA:0x80080000, PA:0x80200000) free memory (READ | WRITE | FREE)[m[m
+[37m[  7.954575 0 [37max_runtime::bootstrap:104] [32m  [PA:0x80200000, PA:0x80ace000) reserved (READ | WRITE | EXECUTE | RESERVED)[m[m
+[37m[  7.967298 0 [37max_runtime::bootstrap:104] [32m  [PA:0x80ace000, PA:0x80ad4000) reserved (READ | WRITE | EXECUTE | RESERVED)[m[m
+[37m[  7.980021 0 [37max_runtime::bootstrap:104] [32m  [PA:0x80ad4000, PA:0x80b15000) reserved (READ | WRITE | EXECUTE | RESERVED)[m[m
+[37m[  7.992744 0 [37max_runtime::bootstrap:104] [32m  [PA:0x80b15000, PA:0x80c1e000) reserved (READ | WRITE | EXECUTE | RESERVED)[m[m
+[37m[  8.005468 0 [37max_runtime::bootstrap:104] [32m  [PA:0x80c1e000, PA:0x87e81000) free memory (READ | WRITE | FREE)[m[m
+[37m[  8.017205 0 [37max_runtime::bootstrap:104] [32m  [PA:0x87e81000, PA:0x880eb000) reserved (READ | WRITE | EXECUTE | RESERVED)[m[m
+[37m[  8.029929 0 [37max_runtime::bootstrap:104] [32m  [PA:0x880eb000, PA:0x89500000) free memory (READ | WRITE | FREE)[m[m
+[37m[  8.041666 0 [37max_runtime::bootstrap:104] [32m  [PA:0x89500000, PA:0x8fe00000) reserved (READ | WRITE | EXECUTE | RESERVED)[m[m
+[37m[  8.054390 0 [37max_runtime::boot_memory:6] [32mInitialize global memory allocator...[m[m
+[37m[  8.063528 0 [37max_runtime::boot_memory:7] [32m  use buddy-slab-allocator allocator.[m[m
+[37m[  8.072670 0 [37max_alloc::buddy_slab:177] [32mInitialize global memory allocator, start_vaddr: 0xffffffc080c1e000, size: 0x7263000[m[m
+[37m[  8.086111 0 [37max_alloc::buddy_slab:433] [32mglobal allocator initialized[m[m
+[37m[  8.094262 0 [37max_runtime::bootstrap:167] [32mkernel aspace: [VA:0xffffffc000000000, VA:0xffffffffffffffff)[m[m
+[37m[  8.105478 0 [37max_mm:136] [32mInitialize virtual memory management...[m[m
+[37m[  8.124343 0:4294967296 [37max_runtime::bootstrap:46] [32mInitialize platform devices...[m[m
+[37m[  8.143059 0:4294967296 [37msomehal::driver:5] [32mInitializing rdrive with FDT at 0xffffffc080ace000[m[m
+[37m[  8.200929 0:4294967296 [37max_runtime::bootstrap:191] [32mInitialize interrupt handlers...[m[m
+[37m[  8.213283 0:4294967296 [37max_runtime::devices:2] [32mProbe platform devices...[m[m
+[37m[  8.226857 0:4294967296 [37max_driver::serial::ns16550:89] [32mProbing NS16550 serial device: serial@04140000[m[m
+[37m[  8.238249 0:4294967296 [37max_driver::serial::ns16550:132] [32mNS16550 serial@0xffffffc004140000 registered successfully[m[m
+[37m[  8.250610 0:4294967296 [37max_driver::serial::ns16550:89] [32mProbing NS16550 serial device: serial@04150000[m[m
+[37m[  8.261893 0:4294967296 [37max_driver::serial::ns16550:132] [32mNS16550 serial@0xffffffc004150000 registered successfully[m[m
+[37m[  8.274206 0:4294967296 [37max_driver::serial::ns16550:89] [32mProbing NS16550 serial device: serial@04160000[m[m
+[37m[  8.285545 0:4294967296 [37max_driver::serial::ns16550:132] [32mNS16550 serial@0xffffffc004160000 registered successfully[m[m
+[37m[  8.297859 0:4294967296 [37max_driver::serial::ns16550:89] [32mProbing NS16550 serial device: serial@04170000[m[m
+[37m[  8.309199 0:4294967296 [37max_driver::serial::ns16550:132] [32mNS16550 serial@0xffffffc004170000 registered successfully[m[m
+[37m[  8.327037 0:4294967296 [37max_driver::block::cvsd:67] [32mcvsd probe: node=cv-sd@4310000, src=375000000Hz min=400000Hz max=25000000Hz bus_width=Bit4 no_1v8=true no_mmc=true no_sdio=true cd_gpio=true[m[m
+[37m[  8.346646 0:4294967296 [37max_driver::block::cvsd:99] [32mcvsd block device registered irq=None[m[m
+[37m[  8.358366 0:4294967296 [37max_runtime::serial:1148] [32mserial runtime NS16550 UART ready: cpu=0, irq=Some(Source(FdtInterrupt(FdtIrqSpec { controller: 117, cells: [44, 4] }))), polling=false[m[m
+[37m[  8.378401 0:4294967296 [37max_runtime::serial:1148] [32mserial runtime NS16550 UART ready: cpu=0, irq=Some(Source(FdtInterrupt(FdtIrqSpec { controller: 117, cells: [45, 4] }))), polling=false[m[m
+[37m[  8.398393 0:4294967296 [37max_runtime::serial:1148] [32mserial runtime NS16550 UART ready: cpu=0, irq=Some(Source(FdtInterrupt(FdtIrqSpec { controller: 117, cells: [46, 4] }))), polling=false[m[m
+[37m[  8.418407 0:4294967296 [37max_runtime::serial:1148] [32mserial runtime NS16550 UART ready: cpu=0, irq=Some(Source(FdtInterrupt(FdtIrqSpec { controller: 117, cells: [47, 4] }))), polling=false[m[m
+[37m[  8.437495 0:4294967296 [37max_runtime::bootstrap:221] [32mruntime console active: serial0, ttyS0[m[m
+Boot at 1970-01-01 00:00:08.437526960 UTC
+
+[37m[  8.442966 0:4294967306 [37msdmmc_protocol::sdio::init::state_machine:102] [32msdio: submit bus op ResetAll[m[m
+[37m[  8.444718 0:4294967306 [37max_block::block::runtime::hctx:236] [32mprepared block hctx 0 on CPU 0 with hardware depth 1[m[m
+[37m[  8.444896 0:4294967306 [37max_block::block::runtime::lifecycle::device:344] [32mblock device cvsd IRQ source 0 (IrqId { domain: IrqDomainId(7), hwirq: HwIrq(36) }) fixed to CPU 0 for queue mask 0x1[m[m
+[37m[  8.446856 0:4294967307 [37msdmmc_protocol::sdio::init::state_machine:102] [32msdio: submit bus op PowerOn[m[m
+[37m[  8.457315 0:4294967307 [37msdmmc_protocol::sdio::init::state_machine:102] [32msdio: submit bus op SwitchVoltage(V330)[m[m
+[37m[  8.465740 0:4294967307 [37msdmmc_protocol::sdio::init::state_machine:63] [32msdio: submit bus op SetBusWidth(Bit1)[m[m
+[37m[  8.466164 0:4294967307 [37msdmmc_protocol::sdio::init::state_machine:63] [32msdio: submit bus op SetClock(Identification)[m[m
+[37m[  8.491233 0:4294967307 [37msdmmc_protocol::sdio::init::state_machine::identify:204] [32msdio: detected Sd ocr=0xc1ff8000[m[m
+[37m[  8.493361 0:4294967307 [37msdmmc_protocol::sdio::init::state_machine::identify:406] [32msdio: CSD capacity_blocks=Some(62333952)[m[m
+[37m[  8.494134 0:4294967307 [37msdmmc_protocol::sdio::init::state_machine::identify:420] [32msdio: switch SD bus width to 4-bit[m[m
+[37m[  8.495585 0:4294967307 [37msdmmc_protocol::sdio::init::state_machine:63] [32msdio: submit bus op SetBusWidth(Bit4)[m[m
+[37m[  8.496646 0:4294967307 [37msdmmc_protocol::sdio::init::state_machine:63] [32msdio: submit bus op SetClock(Default)[m[m
+[37m[  8.502052 0:4294967307 [37msdmmc_protocol::sdio::init::state_machine::sd:182] [32msdio: SD speed selected HighSpeed[m[m
+[37m[  8.503120 0:4294967307 [37msdmmc_protocol::sdio::init::state_machine:243] [32msdio: init done kind=Sd sd_v2=true high_capacity=true rca=0xaaaa ocr=0xc1ff8000 host_bus_width=Bit4 ext_csd_bus_width=None ext_csd_timing=None[m[m
+[37m[  8.509079 0:4294967296 [37max_fs_ng::root::probe:134] [32m    partition 2 name=None fs=Some(BlockFilesystemType("ext4")) lba 32769..62333952[m[m
+[37m[  8.509196 0:4294967296 [37max_fs_ng::root::probe:155] [32m  block device 0 (cvsd) has Mbr partition table with 2 partitions[m[m
+[37m[  8.509928 0:4294967296 [37max_fs_ng::root::selector:53] [32mmatched root Device { device_name: "mmcblk0", partition_index: Some(1) } on disk0 partition 2 (<unnamed>, fs=ext4, lba 32769..62333952)[m[m
+[37m[  8.513998 0:4294967296 [37max_fs_ng::root::probe:134] [32m    partition 1 name=None fs=Some(BlockFilesystemType("vfat")) lba 1..32769[m[m
+[37m[  8.515118 0:4294967296 [37max_fs_ng::root::probe:134] [32m    partition 2 name=None fs=Some(BlockFilesystemType("ext4")) lba 32769..62333952[m[m
+[37m[  8.515266 0:4294967296 [37max_fs_ng::root::selector:53] [32mmatched root Device { device_name: "mmcblk0", partition_index: Some(1) } on disk0 partition 2 (<unnamed>, fs=ext4, lba 32769..62333952)[m[m
+STARRY_TASK1_START[37m[  8.516110 0:4294967296 [37max_fs_ng::root::probe:134] [32m    partition 1 name=None fs=Some(BlockFilesystemType("vfat")) lba 1..32769[m[m
+
+[37m[  8.516239 0:4294967296 [37max_fs_ng::root::probe:134] [32m    partition 2 name=None fs=Some(BlockFilesystemType("ext4")) lba 32769..62333952[m[m
+[37m[  8.516307 0:4294967296 [37max_fs_ng::root::selector:53] [32mmatched root Device { device_name: "mmcblk0", partition_index: Some(1) } on disk0 partition 2 (<unnamed>, fs=ext4, lba 32769..62333952)[m[m
+[37m[  8.591798 0:4294967296 [37max_fs_ng::root::probe:134] [32m    partition 1 name=None fs=Some(BlockFilesystemType("vfat")) lba 1..32769[m[m
+[37m[  8.591938 0:4294967296 [37max_fs_ng::root::probe:134] [32m    partition 2 name=None fs=Some(BlockFilesystemType("ext4")) lba 32769..62333952[m[m
+[37m[  8.594956 0:4294967296 [37maxfs_backends::ext4::rsext4::fs::writeback:272] [32mext4 background page and journal writeback enabled, interval 5 seconds[m[m
+[37m[  8.595069 0:4294967296 [37max_fs_ng::root:446] [32mpreparing disk root: disk0 partition 2 (<unnamed>, fs=ext4, lba 32769..62333952)[m[m
+[37m[  8.624827 0:4294967296 [37max_fs_ng::root:295] [32mhost root switched to /dev/mmcblk0p2; old root detached[m[m
+[37m[  8.624988 0:4294967296 [37max_runtime::fs::block:402] [32mhost root selected: Block[m[m
+[37m[  8.625051 0:4294967296 [37max_input:25] [32mInitialize input subsystem...[m[m
+[37m[  8.625449 0:4294967296 [37max_net:414] [32mInitialize network subsystem...[m[m
+[37m[  8.626643 0:4294967296 [37max_net:426] [33m  No network device found![m[m
+[37m[  8.626759 0:4294967296 [37max_net:556] [32mDevice: lo[m[m
+[37m[  8.628780 0:4294967296 [37max_net:718] [32mInitialize vsock subsystem...[m[m
+[37m[  8.628858 0:4294967296 [37max_net:720] [33m  No vsock device found![m[m
+[37m[  8.628893 0:4294967296 [37max_runtime::bootstrap:258] [32mPrimary CPU 0 init OK.[m[m
+[37m[  8.629402 0:4294967296 [37max_block::block::runtime::lifecycle::device:442] [32mblock device cvsd online with 1 hctxs across 1 CPUs[m[m
+[37m[  8.631609 0:4294967296 [37max_tracepoint:327] [32mtracepoint_data_start: 0xffffffff80823e08, tracepoint_data_end: 0xffffffff80823f40[m[m
+[37m[  8.631731 0:4294967296 [37max_tracepoint:370] [32mtracepoint_data_len: 13[m[m
+[37m[  8.631770 0:4294967296 [37max_tracepoint:389] [32mtracepoint registered: net:proto_yield[m[m
+[37m[  8.631800 0:4294967296 [37max_tracepoint:389] [32mtracepoint registered: net:queue_backpressure[m[m
+[37m[  8.631830 0:4294967296 [37max_tracepoint:389] [32mtracepoint registered: net:queue_poll_round[m[m
+[37m[  8.631859 0:4294967296 [37max_tracepoint:389] [32mtracepoint registered: net:queue_rearm[m[m
+[37m[  8.631888 0:4294967296 [37max_tracepoint:389] [32mtracepoint registered: net:rx_publish[m[m
+[37m[  8.631916 0:4294967296 [37max_tracepoint:389] [32mtracepoint registered: sched:sched_process_exit[m[m
+[37m[  8.631945 0:4294967296 [37max_tracepoint:389] [32mtracepoint registered: sched:sched_process_fork[m[m
+[37m[  8.631974 0:4294967296 [37max_tracepoint:389] [32mtracepoint registered: sched:sched_switch[m[m
+[37m[  8.632023 0:4294967296 [37max_tracepoint:389] [32mtracepoint registered: syscalls:sys_clone[m[m
+[37m[  8.632056 0:4294967296 [37max_tracepoint:389] [32mtracepoint registered: raw_syscalls:sys_enter[m[m
+[37m[  8.632085 0:4294967296 [37max_tracepoint:389] [32mtracepoint registered: syscalls:sys_enter_openat[m[m
+[37m[  8.632115 0:4294967296 [37max_tracepoint:389] [32mtracepoint registered: syscalls:sys_mkdirat[m[m
+[37m[  8.632149 0:4294967296 [37max_tracepoint:389] [32mtracepoint registered: net:tx_submit[m[m
+Initialized 13 tracepoints
+kmod subsystem initialized
+[37m[  8.638185 0:4294967296 [37mstarry_kernel::pseudofs:49] [32mInitialize pseudofs...[m[m
+[37m[  8.638246 0:4294967296 [37mstarry_kernel::pseudofs::usbfs:46] [32musbfs: initializing manager[m[m
+[37m[  8.638281 0:4294967296 [37mstarry_kernel::pseudofs::usbfs::manager:1980] [32musbfs: discovered 0 USB host(s)[m[m
+[37m[  8.638304 0:4294967296 [37mstarry_kernel::pseudofs::usbfs:49] [32musbfs: no USB hosts found[m[m
+[37m[  8.640943 0:4294967296 [37mstarry_kernel::pseudofs::dev::tty::serial:235] [32mttyS0 registered: path=/serial@04140000, alias=Some(0), paddr=0x4140000, irq=Some(Source(FdtInterrupt(FdtIrqSpec { controller: 117, cells: [44, 4] })))[m[m
+[37m[  8.643116 0:4294967296 [37mstarry_kernel::pseudofs::dev::tty::serial:235] [32mttyS1 registered: path=/serial@04150000, alias=Some(1), paddr=0x4150000, irq=Some(Source(FdtInterrupt(FdtIrqSpec { controller: 117, cells: [45, 4] })))[m[m
+[37m[  8.644983 0:4294967296 [37mstarry_kernel::pseudofs::dev::tty::serial:235] [32mttyS2 registered: path=/serial@04160000, alias=Some(2), paddr=0x4160000, irq=Some(Source(FdtInterrupt(FdtIrqSpec { controller: 117, cells: [46, 4] })))[m[m
+[37m[  8.646900 0:4294967296 [37mstarry_kernel::pseudofs::dev::tty::serial:235] [32mttyS3 registered: path=/serial@04170000, alias=Some(3), paddr=0x4170000, irq=Some(Source(FdtInterrupt(FdtIrqSpec { controller: 117, cells: [47, 4] })))[m[m
+[37m[  8.647006 0:4294967296 [37mstarry_kernel::pseudofs::dev::tty::serial:178] [32m/dev/console bound to runtime console ttyS0[m[m
+[37m[  8.649720 0:4294967296 [37msg2002_tpu::tpu::device:181] [32mTPU device initialized[m[m
+[37m[  8.649802 0:4294967296 [37mstarry_kernel::pseudofs::dev::tpu::device:247] [32m[TPU] TDMA IRQ IrqId { domain: IrqDomainId(7), hwirq: HwIrq(76) } registered and enabled[m[m
+[37m[  8.649842 0:4294967296 [37mstarry_kernel::pseudofs::dev::tpu::device:359] [32m[TPU] resource tdma=[0xc100000, +0x1000) tiu=[0xc101000, +0x1000) irq=Some(IrqId { domain: IrqDomainId(7), hwirq: HwIrq(76) }) irq_wait=true source=fdt[m[m
+[37m[  8.652447 0:4294967318 [37mstarry_kernel::pseudofs::dev::tpu::device:305] [32m[TPU] worker thread started[m[m
+[37m[  8.655607 0:4294967296 [37mstarry_kernel::pseudofs:43] [32mMounted devtmpfs at /dev[m[m
+[37m[  8.655904 0:4294967296 [37mstarry_kernel::pseudofs:43] [32mMounted tmpfs at /dev/shm[m[m
+[37m[  8.659321 0:4294967296 [37mstarry_kernel::pseudofs:43] [32mMounted tmpfs at /tmp[m[m
+[37m[  8.659563 0:4294967296 [37mstarry_kernel::pseudofs:43] [32mMounted mqueue at /dev/mqueue[m[m
+[37m[  8.660378 0:4294967296 [37mstarry_kernel::dyn_debug:63] [32mdebug_init: initializing dynamic debug sites[m[m
+[37m[  8.662647 0:4294967296 [37mstarry_kernel::dyn_debug:66] [32mdebug_init: found 220 dynamic debug sites[m[m
+[37m[  8.662763 0:4294967296 [37mstarry_kernel::pseudofs::proc:143] [33mTarget AXBT/AXKS map is not installed; /proc/kallsyms is empty[m[m
+[37m[  8.665977 0:4294967296 [37mstarry_kernel::pseudofs:43] [32mMounted proc at /proc[m[m
+[37m[  8.669340 0:4294967296 [37mstarry_kernel::pseudofs:43] [32mMounted sysfs at /sys[m[m
+[37m[  8.671284 0:4294967296 [37mstarry_kernel::pseudofs:43] [32mMounted debugfs at /sys/kernel/debug[m[m
+[37m[  8.675075 0:4294967296 [37mstarry_kernel::task::timer::alarm:75] [32mInitialize alarm...[m[m
+[37m[  8.697473 0:4294967323 [37mstarry_kernel::task::user:83] [32mEnter user space: ip=0x106d0, sp=0x3fffffeb0[m[m
+[37m[  8.794892 0:4294967324 [37mstarry_kernel::task::user:83] [32mEnter user space: ip=0x221a4, sp=0x3fffffa60[m[m
+Cvitek Runtime (1.4.0)t4.1.0-23-gb920beb@20230910
+[37m[  8.795298 0:4294967323 [37mstarry_kernel::syscall::task::wait:380] [32msys_waitpid <= pid: 2, options: WaitPidOptions(0x0)[m[m
+[37m[  9.620924 0:4294967324 [37mstarry_kernel::pseudofs::dev::ion::device:239] [32mAdded heap 0: type=0, heap_id=0, name=system[m[m
+[37m[  9.621020 0:4294967324 [37mstarry_kernel::pseudofs::dev::ion::device:239] [32mAdded heap 1: type=1, heap_id=1, name=dma_coherent[m[m
+[37m[  9.621051 0:4294967324 [37mstarry_kernel::pseudofs::dev::ion::device:239] [32mAdded heap 2: type=2, heap_id=2, name=carveout[m[m
+[37m[  9.621077 0:4294967324 [37mstarry_kernel::pseudofs::dev::ion::device:252] [32mHeap query completed: 3 heaps available, 3 requested[m[m
+version: 1.4.0
+act4d Build at 2026-12-13 06:59:59 For platform cv181x
+[37m[ 10.411704 0:4294967324 [37mstarry_kernel::pseudofs::dev::ion::device:101] [32mAllocated Ion buffer: fd=6, handle=1, phys_addr=0x89500000, size=98766992[m[m
+[37m[ 10.412095 0:4294967324 [37mstarry_kernel::syscall::mm::mmap:322] [32mIon buffer mmap: phys_addr=0x89500000, buffer_size=98766992, requested_length=98770944, map_length=98770944[m[m
+[37m[ 14.933901 0:4294967324 [37mstarry_kernel::syscall::mm::mmap:372] [32mIon buffer mmap success: vaddr=0x30e000, length=98770944[m[m
+[37m[ 27.568521 0:4294967324 [37mstarry_kernel::pseudofs::dev::ion::device:101] [32mAllocated Ion buffer: fd=7, handle=2, phys_addr=0x8f332000, size=959040[m[m
+[37m[ 27.568901 0:4294967324 [37mstarry_kernel::syscall::mm::mmap:322] [32mIon buffer mmap: phys_addr=0x8f332000, buffer_size=959040, requested_length=962560, map_length=962560[m[m
+Max SharedMem size:1205248
+[37m[ 27.577558 0:4294967324 [37mstarry_kernel::syscall::mm::mmap:372] [32mIon buffer mmap success: vaddr=0x6243000, length=962560[m[m
+cvimodel's version:1.4
+[37m[ 27.668364 0:4294967324 [37mstarry_kernel::pseudofs::dev::ion::device:101] [32mAllocated Ion buffer: fd=5, handle=3, phys_addr=0x8f41d000, size=1205248[m[m
+[37m[ 27.668745 0:4294967324 [37mstarry_kernel::syscall::mm::mmap:322] [32mIon buffer mmap: phys_addr=0x8f41d000, buffer_size=1205248, requested_length=1208320, map_length=1208320[m[m
+[37m[ 27.679162 0:4294967324 [37mstarry_kernel::syscall::mm::mmap:372] [32mIon buffer mmap success: vaddr=0x632e000, length=1208320[m[m
+[37m[ 27.685812 0:4294967324 [37mstarry_kernel::pseudofs::dev::ion::device:101] [32mAllocated Ion buffer: fd=8, handle=4, phys_addr=0x8f544000, size=602112[m[m
+Inputs:
+[37m[ 27.686165 0:4294967324 [37mstarry_kernel::syscall::mm::mmap:322] [32mIon buffer mmap: phys_addr=0x8f544000, buffer_size=602112, requested_length=602112, map_length=602112[m[m
+  [0] image <1,3,224,224>,fp32, qscale:1.000000, zero_point: 0
+[37m[ 27.692238 0:4294967324 [37mstarry_kernel::syscall::mm::mmap:372] [32mIon buffer mmap success: vaddr=0x617d000, length=602112[m[m
+  [1] state <1,2,1,1>,fp32, qscale:1.000000, zero_point: 0
+[37m[ 27.692726 0:4294967324 [37mstarry_kernel::pseudofs::dev::ion::device:101] [32mAllocated Ion buffer: fd=9, handle=5, phys_addr=0x8f5d7000, size=8[m[m
+Outputs:
+[37m[ 27.693059 0:4294967324 [37mstarry_kernel::syscall::mm::mmap:322] [32mIon buffer mmap: phys_addr=0x8f5d7000, buffer_size=8, requested_length=4096, map_length=4096[m[m
+  [0] action_Add_f32 <1,8,3,1>,fp32
+[37m[ 27.693634 0:4294967324 [37mstarry_kernel::syscall::mm::mmap:372] [32mIon buffer mmap success: vaddr=0x6210000, length=4096[m[m
+[37m[ 27.732124 0:4294967324 [37mstarry_kernel::pseudofs::dev::ion::device:101] [32mAllocated Ion buffer: fd=10, handle=6, phys_addr=0x8f5d8000, size=96[m[m
+[37m[ 27.732504 0:4294967324 [37mstarry_kernel::syscall::mm::mmap:322] [32mIon buffer mmap: phys_addr=0x8f5d8000, buffer_size=96, requested_length=4096, map_length=4096[m[m
+[37m[ 27.732794 0:4294967324 [37mstarry_kernel::syscall::mm::mmap:372] [32mIon buffer mmap success: vaddr=0x6463000, length=4096[m[m
+Performance result: 1 runs take 92.407 ms, each run takes 92.407000 ms, fps 10.821691
+[37m[ 28.053718 0:4294967324 [37mstarry_kernel::pseudofs::dev::ion::device:138] [32mUnregistered Ion buffer: handle=3[m[m
+[37m[ 28.067750 0:4294967324 [37mstarry_kernel::pseudofs::dev::ion::device:138] [32mUnregistered Ion buffer: handle=6[m[m
+[37m[ 28.073168 0:4294967324 [37mstarry_kernel::pseudofs::dev::ion::device:138] [32mUnregistered Ion buffer: handle=4[m[m
+[37m[ 28.074111 0:4294967324 [37mstarry_kernel::pseudofs::dev::ion::device:138] [32mUnregistered Ion buffer: handle=5[m[m
+[37m[ 28.695922 0:4294967324 [37mstarry_kernel::pseudofs::dev::ion::device:138] [32mUnregistered Ion buffer: handle=1[m[m
+[37m[ 28.703257 0:4294967324 [37mstarry_kernel::pseudofs::dev::ion::device:138] [32mUnregistered Ion buffer: handle=2[m[m
+[37m[ 28.726285 0:4294967324 [37mstarry_kernel::task::ops:563] [32mTask(4294967324, "model_runner") exit with code: 0[m[m
+[37m[ 28.727187 0:4294967324 [37mstarry_kernel::task::signal:763] [32mSend signal SIGCHLD to process 1[m[m
+STARRY_TASK1_STEP infer_000000 rc=0
+[37m[ 28.758119 0:4294967323 [37mstarry_kernel::syscall::task::wait:380] [32msys_waitpid <= pid: 3, options: WaitPidOptions(0x0)[m[m
+[37m[ 28.758597 0:8589934620 [37mstarry_kernel::task::user:83] [32mEnter user space: ip=0x221a4, sp=0x3fffffa60[m[m
+tensor action_Add_f32.npy shape (1, 8, 3, 1)
+first_step_denorm left=-0.000684 right=0.007422
+DIRECTION left
+[37m[ 33.190625 0:8589934620 [37mstarry_kernel::task::ops:563] [32mTask(8589934620, "python3.11") exit with code: 0[m[m
+STARRY_TASK1_STEP npz_000000 rc=0
+[37m[ 33.191595 0:8589934620 [37mstarry_kernel::task::signal:763] [32mSend signal SIGCHLD to process 1[m[m
+[37m[ 33.207888 0:4294967323 [37mstarry_kernel::syscall::task::wait:380] [32msys_waitpid <= pid: 4, options: WaitPidOptions(0x0)[m[m
+[37m[ 33.208298 0:12884901916 [37mstarry_kernel::task::user:83] [32mEnter user space: ip=0x221a4, sp=0x3fffffa60[m[m
+Cvitek Runtime (1.4.0)t4.1.0-23-gb920beb@20230910
+[37m[ 33.365383 0:12884901916 [37mstarry_kernel::pseudofs::dev::ion::device:239] [32mAdded heap 0: type=0, heap_id=0, name=system[m[m
+[37m[ 33.365487 0:12884901916 [37mstarry_kernel::pseudofs::dev::ion::device:239] [32mAdded heap 1: type=1, heap_id=1, name=dma_coherent[m[m
+version: 1.4.0
+[37m[ 33.365520 0:12884901916 [37mstarry_kernel::pseudofs::dev::ion::device:239] [32mAdded heap 2: type=2, heap_id=2, name=carveout[m[m
+act4d Build at 2026-12-13 06:59:59 For platform cv181x
+[37m[ 33.365546 0:12884901916 [37mstarry_kernel::pseudofs::dev::ion::device:252] [32mHeap query completed: 3 heaps available, 3 requested[m[m
+[37m[ 34.332414 0:12884901916 [37mstarry_kernel::pseudofs::dev::ion::device:101] [32mAllocated Ion buffer: fd=6, handle=7, phys_addr=0x89500000, size=98766992[m[m
+[37m[ 34.332808 0:12884901916 [37mstarry_kernel::syscall::mm::mmap:322] [32mIon buffer mmap: phys_addr=0x89500000, buffer_size=98766992, requested_length=98770944, map_length=98770944[m[m
+[37m[ 38.827385 0:12884901916 [37mstarry_kernel::syscall::mm::mmap:372] [32mIon buffer mmap success: vaddr=0x30e000, length=98770944[m[m
+[37m[ 51.576676 0:12884901916 [37mstarry_kernel::pseudofs::dev::ion::device:101] [32mAllocated Ion buffer: fd=7, handle=8, phys_addr=0x8f332000, size=959040[m[m
+[37m[ 51.577056 0:12884901916 [37mstarry_kernel::syscall::mm::mmap:322] [32mIon buffer mmap: phys_addr=0x8f332000, buffer_size=959040, requested_length=962560, map_length=962560[m[m
+Max SharedMem size:1205248
+[37m[ 51.584913 0:12884901916 [37mstarry_kernel::syscall::mm::mmap:372] [32mIon buffer mmap success: vaddr=0x6243000, length=962560[m[m
+cvimodel's version:1.4
+[37m[ 51.670404 0:12884901916 [37mstarry_kernel::pseudofs::dev::ion::device:101] [32mAllocated Ion buffer: fd=5, handle=9, phys_addr=0x8f41d000, size=1205248[m[m
+[37m[ 51.670825 0:12884901916 [37mstarry_kernel::syscall::mm::mmap:322] [32mIon buffer mmap: phys_addr=0x8f41d000, buffer_size=1205248, requested_length=1208320, map_length=1208320[m[m
+[37m[ 51.681469 0:12884901916 [37mstarry_kernel::syscall::mm::mmap:372] [32mIon buffer mmap success: vaddr=0x632e000, length=1208320[m[m
+[37m[ 51.687820 0:12884901916 [37mstarry_kernel::pseudofs::dev::ion::device:101] [32mAllocated Ion buffer: fd=8, handle=10, phys_addr=0x8f544000, size=602112[m[m
+Inputs:
+[37m[ 51.688220 0:12884901916 [37mstarry_kernel::syscall::mm::mmap:322] [32mIon buffer mmap: phys_addr=0x8f544000, buffer_size=602112, requested_length=602112, map_length=602112[m[m
+  [0] image <1,3,224,224>,fp32, qscale:1.000000, zero_point: 0
+[37m[ 51.693840 0:12884901916 [37mstarry_kernel::syscall::mm::mmap:372] [32mIon buffer mmap success: vaddr=0x617d000, length=602112[m[m
+  [1] state <1,2,1,1>,fp32, qscale:1.000000, zero_point: 0
+[37m[ 51.694286 0:12884901916 [37mstarry_kernel::pseudofs::dev::ion::device:101] [32mAllocated Ion buffer: fd=9, handle=11, phys_addr=0x8f5d7000, size=8[m[m
+Outputs:
+[37m[ 51.694645 0:12884901916 [37mstarry_kernel::syscall::mm::mmap:322] [32mIon buffer mmap: phys_addr=0x8f5d7000, buffer_size=8, requested_length=4096, map_length=4096[m[m
+  [0] action_Add_f32 <1,8,3,1>,fp32
+[37m[ 51.695197 0:12884901916 [37mstarry_kernel::syscall::mm::mmap:372] [32mIon buffer mmap success: vaddr=0x6210000, length=4096[m[m
+[37m[ 51.734091 0:12884901916 [37mstarry_kernel::pseudofs::dev::ion::device:101] [32mAllocated Ion buffer: fd=10, handle=12, phys_addr=0x8f5d8000, size=96[m[m
+[37m[ 51.734440 0:12884901916 [37mstarry_kernel::syscall::mm::mmap:322] [32mIon buffer mmap: phys_addr=0x8f5d8000, buffer_size=96, requested_length=4096, map_length=4096[m[m
+[37m[ 51.734754 0:12884901916 [37mstarry_kernel::syscall::mm::mmap:372] [32mIon buffer mmap success: vaddr=0x6463000, length=4096[m[m
+Performance result: 1 runs take 91.168 ms, each run takes 91.168000 ms, fps 10.968761
+[37m[ 51.991196 0:12884901916 [37mstarry_kernel::pseudofs::dev::ion::device:138] [32mUnregistered Ion buffer: handle=9[m[m
+[37m[ 52.003479 0:12884901916 [37mstarry_kernel::pseudofs::dev::ion::device:138] [32mUnregistered Ion buffer: handle=12[m[m
+[37m[ 52.009242 0:12884901916 [37mstarry_kernel::pseudofs::dev::ion::device:138] [32mUnregistered Ion buffer: handle=10[m[m
+[37m[ 52.009888 0:12884901916 [37mstarry_kernel::pseudofs::dev::ion::device:138] [32mUnregistered Ion buffer: handle=11[m[m
+[37m[ 52.655013 0:12884901916 [37mstarry_kernel::pseudofs::dev::ion::device:138] [32mUnregistered Ion buffer: handle=7[m[m
+[37m[ 52.662416 0:12884901916 [37mstarry_kernel::pseudofs::dev::ion::device:138] [32mUnregistered Ion buffer: handle=8[m[m
+[37m[ 52.683078 0:12884901916 [37mstarry_kernel::task::ops:563] [32mTask(12884901916, "model_runner") exit with code: 0[m[m
+STARRY_TASK1_STEP infer_000227 rc=0
+[37m[ 52.683991 0:12884901916 [37mstarry_kernel::task::signal:763] [32mSend signal SIGCHLD to process 1[m[m
+[37m[ 52.700110 0:17179869212 [37mstarry_kernel::task::user:83] [32mEnter user space: ip=0x221a4, sp=0x3fffffa60[m[m
+[37m[ 52.700711 0:4294967323 [37mstarry_kernel::syscall::task::wait:380] [32msys_waitpid <= pid: 5, options: WaitPidOptions(0x0)[m[m
+tensor action_Add_f32.npy shape (1, 8, 3, 1)
+first_step_denorm left=0.006641 right=-0.000781
+DIRECTION right
+[37m[ 56.704171 0:17179869212 [37mstarry_kernel::task::ops:563] [32mTask(17179869212, "python3.11") exit with code: 0[m[m
+STARRY_TASK1_STEP npz_000227 rc=0
+[37m[ 56.705636 0:17179869212 [37mstarry_kernel::task::signal:763] [32mSend signal SIGCHLD to process 1[m[m
+STARRY_TASK1_ALL_DONE
