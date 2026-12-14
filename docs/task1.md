@@ -8,7 +8,7 @@
 | ONNX → MLIR | ✅ TPU-MLIR 1.31（x86_64 容器），MLIR 中保留 9 个 `top.GELU` |
 | BF16 量化 → cvimodel | ✅ `act_bf16.cvimodel`，**96 MB**，chip `cv181x` |
 | **SG2002 Linux 板端推理** | ✅ **86.2 ms/次（11.6 FPS）**，两帧黄金向量方向全对 |
-| SG2002 StarryOS 板端推理 | ❌ 启动成功、`/dev/cvi-tpu0` 可见；模型 94 MB ION 分配受 carveout 限制（§6） |
+| **SG2002 StarryOS 板端推理** | ✅ **两帧方向全对，92.4 / 91.2 ms**（carveout 补齐，§6） |
 
 开发机是鲁班猫 5 V2（RK3588）+ LicheeRV Nano（SG2002，256 MB）。
 转换在 x86_64 容器里完成，`.cvimodel` 在 SG2002 板上运行——这是 TPU-MLIR 的正常用法。
@@ -151,68 +151,72 @@ StarryOS 侧的内存预留机制不同，见 §6。
 
 ## 6. StarryOS 集成
 
-**启动成功，TPU 推理受 ION carveout 阻塞。** 2026-12-13 在 LicheeRV Nano 上的实测：
+**已跑通（2026-12-14）。** 两帧方向全对，`rc=0`，数值与 Linux 逐位一致：
 
-| 项 | 结果 |
-|---|---|
-| 内核启动 | ✅ SMP=16，riscv64，8.6 MB |
-| rootfs | ✅ 挂载 SD 卡上的 Buildroot ext4 |
-| TPU 设备 | ✅ `/dev/cvi-tpu0`（240:0）存在 |
-| 内存 | ✅ MemTotal 244656 kB |
-| ACT 模型加载 | ✅ model_runner 打开 96 MB cvimodel |
+| 帧 | 期望 | StarryOS + carveout | Linux | StarryOS 耗时 |
+|---|---|---|---|---|
+| `frame_000000` | left | `-0.000684 / +0.007422` | 同值 | 92.4 ms |
+| `frame_000227` | right | `+0.006641 / -0.000781` | 同值 | 91.2 ms |
 
-失败点：
+关键日志：
 
 ```
-ion alloc failed, size = 98766992, ret=ffffffff
-Assertion failed: mem_alloc_raw (cvi_device_mem.cpp:451)
-STARRY_ACT_DONE rc=134
+Rsv 0x89500000 - 0x8fe00000 (105 MiB)
+Allocated Ion buffer: fd=6, handle=1, phys_addr=0x89500000, size=98766992
+Ion buffer mmap: phys_addr=0x89500000, buffer_size=98766992, map_length=98770944
 ```
 
-`cviruntime` 需要为 96 MB 模型申请 **98,766,992 字节连续内存**。StarryOS 的 ION
-驱动把请求交给 `dma_alloc_pages`（内核连续页分配器），94 MB 的连续块分配失败；
-`IonHeapType::Carveout` 在上游驱动里仍是 `warn!` + 回退 DMA，没有预留物理内存。
-参考实现在 `0x89500000` 预留 105 MB carveout 后解决。
+第二帧在同一地址复用（`handle=7, phys_addr=0x89500000`）。
+证据：[assets/logs/task1_starryos_carveout.log](../assets/logs/task1_starryos_carveout.log)。
 
-已排除：不是 ioctl ABI（请求已到达分配器）、不是设备节点缺失、不是内存总量不足。
+### 6.1 根因
 
-### 6.1 启动过程（已跑通）
+94.2 MiB 的请求被 buddy 取整到 **order 15 = 128 MiB 对齐块**；256 MB 内存被内核
+（`0x80200000`）和 initramfs（`0x87c76000`）切成 113.66 + 125.08 MiB 两块，
+**都不含 128 MiB 对齐块**。而 `IonHeapType::Carveout` 在上游驱动里是
+`warn!` + 回退 DMA，请求落到 buddy 必然失败。不是策略上限、不是 CMA/dtb 配置、
+不是模型或数据问题。
 
-```bash
-sg dialout -c 'cargo starry quick-start licheerv-nano-sg2002 run --serial /dev/ttyUSB0'
-# 日志出现 "Waiting for board on power or reset..." 后重启板子：
-ssh root@10.249.98.1 'sync; reboot'
+### 6.2 修复
+
+1. **DT 预留**：`reserved-memory` 加 `tpu_carveout@89500000`（105 MiB，正好在
+   `cvifb` 预留之上），启动内存图确认被平台排除。
+2. **驱动**：`IonHeapManager` 增加第二个 `DeviceDma`，实现 `CarveoutOp: DmaOp`：
+   bump 分配 + `ax_hal::mem::phys_to_virt`（走内核线性映射）+ 写零；
+   所有 buffer 释放后重置指针（`live` 计数），支持连续两次模型加载。
+   **不要用 `axklib::mem::iomap`**：为预留区新建映射会失败。
+3. **路由**：分配长度 ≥ 64 MiB 或 heap mask 含 carveout 时走 carveout，小 buffer
+   仍走 DMA 堆（20 MiB 空闲区足够）。
+
+### 6.3 启动流程（手动，无需 ostool 的 25 分钟 YMODEM）
+
+FIT 只含 kernel + dtb（**不带 initramfs**），放到 `/root/starry.fit`：
+
+```
+ext4load mmc 0:2 0x82000000 /root/starry.fit
+setenv bootargs "root=/dev/mmcblk0p2 rw console=ttyS0,115200 init=/root/act/starry_init"
+bootm 0x82000000
 ```
 
-rootfs 侧改动（与 Linux 共用 SD 卡）：
+`init=/root/act/starry_init` 是静态 riscv64 程序：跑两帧、解析 npz、打印方向、
+`reboot`（源码 [`tools/licheerv/starry_init.c`](../tools/licheerv/starry_init.c)）。
+不带 initramfs 时 `init=` 才生效——initramfs 的 `/init` 会 `switch_root` 并忽略它。
 
-- 禁用 `/etc/init.d/S08usbdev`：它在 `/sys/class/udc` 上 `while true` 死循环，
-  是默认 init 卡住的唯一原因
-- 新增 `/etc/init.d/S01act_tpu`：开机第一个执行，列 `/dev`、读 meminfo、
-  跑 `model_runner`，打印 `STARRY_ACT_DONE rc=$?`，最后 `reboot -f`
-
-实测踩过的坑：
+### 6.4 踩过的坑
 
 | 坑 | 现象 | 处理 |
 |---|---|---|
 | quick-start 配置副本 | 改板级模板后 `cmdline` 不生效 | 同步覆盖 `tmp/axbuild/.../quick-start/*.toml` |
-| `init=/bin/sh` | initramfs 的 `/init` 忽略它，无提示符 | 改用 S01 init 脚本，不依赖交互 |
 | `SMP=1` | 内核在 banner 后硬挂，串口无响应 | 保持默认 `SMP=16` |
-| 日志级别 `Info` | 串口被 syscall 日志刷屏，模型加载极慢 | 仅诊断时使用；正式启动可降 `Warn` |
-| `reboot -f` | StarryOS 下不生效，板子停在 init | 每次迭代仍需物理复位 |
-| **S01 影响 Linux** | rootfs 共用，Linux 启动也执行 S01，且 `reboot -f` 生效 → **重启循环** | **测试后必须删除 S01；拔 SD 卡在别的 Linux 上修** |
-| `S08usbdev` 改名 | Linux 下 RNDIS 网络起不来（usb0/usb1 消失） | 恢复 `/etc/init.d/S08usbdev` 原名与执行位 |
-| Sipeed `rec` 文件 | 触发的是 `uptime/iostat` 监控循环，不是交互 shell | 从 FAT 分区删除 `rec` |
+| 日志级别 `Info` | 串口被 syscall 日志刷屏 | 仅诊断用；正式启动可降 `Warn` |
+| `reboot -f` | StarryOS 下不生效 | 每次迭代需物理复位 |
+| **共享 rootfs 放 S01** | Linux 启动也执行 S01，且 `reboot` 生效 → 重启循环 | 测试后必须删除；拔 SD 卡在别的 Linux 上修 |
+| Sipeed `rec` 文件 | 触发 `uptime/iostat` 监控循环，非交互 shell | 从 FAT 分区删除 `rec` |
 
-> **恢复步骤（实测）**：断电 → 取下 microSD → 插入另一台 Linux（鲁班猫的
-> `/dev/mmcblk1`）→ 挂载 `p2`，删除 `/etc/init.d/S01act_tpu`、恢复
-> `S08usbdev` 原名与执行位；挂载 `p1` 删除 `rec` → `sync` 卸载 → 插回上电。
+### 6.5 结论
 
-### 6.2 结论
-
-StarryOS 侧已经完成到「内核启动 + TPU 设备可见 + 模型加载」；最后一步需要实现
-ION carveout（驱动里预留连续物理内存并优先用于大分配）。这是内核侧移植工作，
-不在本次交付范围内，Linux 侧的 TPU 结果（§1）不受影响。
+StarryOS 侧与 Linux 侧的 ACT 推理**数值完全一致**，方向全对。SG2002 的
+二值化/量化/内存适配到此闭环；Linux 与 StarryOS 两条路径均可交付。
 
 ## 7. 复现清单
 
@@ -223,5 +227,5 @@ ION carveout（驱动里预留连续物理内存并优先用于大分配）。�
 - [x] StarryOS 内核启动 + `/dev/cvi-tpu0` 可见（§6）
 - [x] 干净克隆：构建 + `GOLDEN PASS` + `SELFTEST PASS (56 checks)`
 - [x] Docker 重建 cvimodel：与手工版输出一致（`-0.000684 / +0.007422`，86.2 ms）
-- [ ] StarryOS 上跑 ACT：受 ION carveout 限制（§6.2）
+- [x] StarryOS 上跑 ACT：**两帧方向全对，92.4 / 91.2 ms**（§6）
 - [ ] 666 帧全量回归（需要数据集；当前只有两帧黄金向量）

@@ -1,0 +1,37 @@
+/dts-v1/;
+
+/ {
+    description = "StarryOS for LicheeRV Nano (SG2002, carveout)";
+    #address-cells = <1>;
+
+    images {
+        kernel {
+            description = "StarryOS riscv64 kernel";
+            data = /incbin/("starryos.bin");
+            type = "kernel";
+            arch = "riscv";
+            os = "linux";
+            compression = "none";
+            load = <0x80200000>;
+            entry = <0x80200000>;
+            hash { algo = "sha256"; };
+        };
+        fdt {
+            description = "LicheeRV Nano SG2002 device tree";
+            data = /incbin/("licheerv-nano-sg2002.dtb");
+            type = "flat_dt";
+            arch = "riscv";
+            compression = "none";
+            hash { algo = "sha256"; };
+        };
+    };
+
+    configurations {
+        default = "config";
+        config {
+            description = "StarryOS on LicheeRV Nano";
+            kernel = "kernel";
+            fdt = "fdt";
+        };
+    };
+};
