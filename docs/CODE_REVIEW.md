@@ -145,5 +145,27 @@ high 由 critical 校准而来）。与核心 C 相比，tools/scripts 的问题
 
 ---
 
-> 本报告仅基于静态精读，未改动任何运行逻辑；核心 C 代码经 `run_tests.sh` 验证
-> （core / cli / regress 均通过，`inject_rootfs` 在 macOS 上有预存的 UTF-8 解码平台问题，与本次无关）。
+> 核心 C 代码经 `run_tests.sh` 验证（core / cli / regress 均通过，`inject_rootfs` 在 macOS 上有预存的 UTF-8 解码平台问题，与本次无关）。
+
+## 六、本次修复记录（2026-12-17）
+
+以下 high 级问题已修复并推送，均通过 `run_tests.sh` / `py_compile` / `bash -n` 验证：
+
+| 问题 | 修复内容 | commit |
+|---|---|---|
+| H0a checkpoint 反序列化 | `common.py` 加 SHA-256 校验（`ACT_CHECKPOINT_SHA256` 强制）+ `weights_only=True` 优先 | `04b0382` |
+| H0b 回归空集/子集假绿 | `regress.py` 非空/唯一/合法 direction 校验 + `--require-full` 全集门禁 | `04b0382` |
+| H1 ONNX assert+NaN 绕过 | `export_onnx`/`4d` 改 `if...raise` + 显式 `isfinite` 检查 | `04b0382` |
+| H2 freeze_reference 空目录成功 | `--all` 完整性校验 + 有限性检查 + 原子写 | `04b0382` |
+| H3 黄金门禁只比方向 | `check_golden.sh` 改 `--json` + 严格 `first_step` 校验 | `04b0382` |
+| H4 部署自检失效 | `run_guest.sh` 失败非零退出 + `deploy_board` 校验真实 verdict | `04b0382` |
+| H5 镜像原地改无备份 | `inject_rootfs.sh` 副本注入 + 校验后原子替换 | `81c11b9` |
+| H6 镜像验收只比大小 | `verify_file` 改 dump + SHA-256 逐字节比对 | `81c11b9` |
+| H7 curl 缺 `--fail` | `fetch_assets.sh` 加 `--fail` + `.part` 原子写 | `04b0382` |
+| H8 部署覆盖全局库 | `deploy_board` 库装 `$DEST/lib` 私有目录 + `run_guest` LD_LIBRARY_PATH | `81c11b9` |
+| H9 补丁失败仍完成 | `setup_starryos.sh` `set -e` + Python 补丁 `|| die` | `04b0382` |
+| M12 CI 与基线口径冲突 | `ci.sh` `--require-full` + 与基线比较（新增 mismatch 才失败） | `04b0382` |
+| M2 NaN 误判 left | `common.direction_of` 拒绝 NaN/Inf | `04b0382` |
+
+> 说明：镜像/部署类改动（H5/H6/H8）语法已验证，其运行时逻辑建议在板端实测复核；
+> 其余修复均通过主机端测试（`run_tests.sh` core/cli/regress 全过，`test_regress` 小参考集未受影响）。
