@@ -63,8 +63,11 @@ install -m 0644 "$GOLDEN/frame_000227.jpg" "$DEST/frame_000227.jpg"
 install -D -m 0755 "$GUEST/act_golden.sh" /etc/profile.d/act_golden.sh
 
 # act_infer 双后端编译，两个 .so 都是 NEEDED，缺一即无法启动。
-install -m 0644 "$RKNN_LIB" /usr/lib/librknnrt.so
-install -m 0644 "$ORT_LIB"  /usr/lib/libonnxruntime.so.1
+# 运行库安装到应用私有目录 $DEST/lib，不覆盖 /usr/lib 全局共享库；
+# 由 run_guest.sh 通过 LD_LIBRARY_PATH 加载，避免污染系统其他程序。
+mkdir -p "$DEST/lib"
+install -m 0644 "$RKNN_LIB" "$DEST/lib/librknnrt.so"
+install -m 0644 "$ORT_LIB"  "$DEST/lib/libonnxruntime.so.1"
 ldconfig 2>/dev/null || true
 
 # 本机先自检（与 StarryOS 内跑的是同一份程序、同一批输入）
