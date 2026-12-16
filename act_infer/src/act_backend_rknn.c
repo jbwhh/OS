@@ -176,6 +176,12 @@ static int check_output_attr(const rknn_tensor_attr *attr)
     char got_dims[128];
     format_dims(attr, got_dims, sizeof(got_dims));
 
+    if (strncmp(attr->name, "action", RKNN_MAX_NAME_LEN) != 0) {
+        fprintf(stderr,
+                "[rknn] output[0] name mismatch: expected \"action\", got \"%.*s\"\n",
+                RKNN_MAX_NAME_LEN, attr->name);
+        return -1;
+    }
     if (!dims_equal(attr, want_dims, 3) || !format_allowed(attr->fmt)) {
         fprintf(stderr,
                 "[rknn] output[0] shape/layout mismatch: expected "
