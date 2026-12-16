@@ -165,6 +165,8 @@ def main() -> int:
 
     ref = json.loads(Path(args.reference).read_text())
     frames = ref["frames"]
+    # NOTE(test, CODE_REVIEW H0b): 未强制校验 666 帧完整集合时，空/子集/重复帧
+    # 会因 mismatched=0 而返回 0（假绿）。CI 全量模式应校验帧数与唯一性。
     if args.limit:
         frames = frames[: args.limit]
 

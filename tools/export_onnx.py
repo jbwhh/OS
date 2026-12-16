@@ -66,6 +66,8 @@ def main():
         max_diff = max(max_diff, diff)
         print(f"{name}: max_abs_diff={diff:.3e}")
         assert name in ref_by_frame, f"reference.json 缺少 {name}"
+    # NOTE(test, CODE_REVIEW H1): assert 在 python -O 下被删除；且 diff 为 NaN 时
+    # max() 保留旧值，均可导致误判 PASS。应改 if...raise 并显式检查 np.isfinite。
     assert max_diff < 1e-3, f"ONNX 与 PyTorch 差异过大: {max_diff}"
     print("ONNX VERIFY PASS")
 

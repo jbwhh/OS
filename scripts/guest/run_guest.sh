@@ -67,6 +67,8 @@ for pair in frame_000000:left frame_000227:right; do
 done
 
 echo "ACT_GOLDEN_RESULT pass=$pass fail=$fail backend=$BACKEND"
+# NOTE(test, CODE_REVIEW H4): this script always exits 0 even when fail>0.
+# Callers must check the ACT_GOLDEN_RESULT / BOOT_* markers, NOT the exit code.
 # Distinct markers so an ORT run is never mistaken for an NPU pass.
 if [ "$fail" -eq 0 ]; then
     if [ "$BACKEND" = "rknn" ]; then
