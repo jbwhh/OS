@@ -31,6 +31,8 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--frames", nargs="*", help="指定帧文件；默认两个黄金帧")
     ap.add_argument("--all", action="store_true", help="处理数据集全部帧")
+    ap.add_argument("--out", default="",
+                    help="输出路径；--all 默认 assets/reference_all.json，否则 build/reference.json")
     args = ap.parse_args()
 
     model, config = load_checkpoint(MODEL_PATH)
@@ -87,7 +89,15 @@ def main():
         if not all(math.isfinite(v) for v in r["action_chunk"]):
             raise SystemExit(f"{r['frame']}: action_chunk 含 NaN/Inf")
 
-    BUILD_DIR.mkdir(parents=True, exist_ok=True)
+    # 统一参考路径（M3）：--all 默认写回归读取的 assets/reference_all.json，
+    # 黄金帧参考写 build/reference.json（export_onnx 用），避免重新生成后回归误用旧基线。
+    if args.out:
+        out_path = Path(args.out)
+    elif args.all:
+        out_path = BUILD_DIR.parent / "apps/act_infer/assets/reference_all.json"
+    else:
+        out_path = OUT
+    out_path.parent.mkdir(parents=True, exist_ok=True)
     # 原子写：先写临时文件再替换，allow_nan=False 兜底拒绝非有限值
     payload = {
         "torch": torch.__version__,
@@ -96,10 +106,10 @@ def main():
         "stats": stats,
         "frames": records,
     }
-    tmp = OUT.with_suffix(".json.part")
+    tmp = out_path.with_suffix(".json.part")
     tmp.write_text(json.dumps(payload, indent=2, allow_nan=False))
-    os.replace(tmp, OUT)
-    print(f"written {OUT}")
+    os.replace(tmp, out_path)
+    print(f"written {out_path}")
     if not ok:
         raise SystemExit("黄金向量不一致")
     print("GOLDEN PASS")

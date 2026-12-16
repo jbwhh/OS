@@ -103,7 +103,7 @@ else
     echo "datadir: (using QEMU defaults)"
 fi
 
-LOG="${TMPDIR:-/tmp}/act_task3_qemu_$(date +%s).log"
+LOG="$(mktemp "${TMPDIR:-/tmp}/act_task3_qemu_XXXXXXXX.log")"
 echo "kernel : $KERNEL"
 echo "rootfs : $ROOTFS"
 echo "log    : $LOG"

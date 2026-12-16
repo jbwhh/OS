@@ -22,6 +22,7 @@ STATS="${STATS:-$ROOT/apps/act_infer/assets/stats.json}"
 ASSETS="${ASSETS:-$ROOT/apps/act_infer/assets}"
 CORE="${CORE:-3}"
 ITERS="${ITERS:-3}"
+TIMEOUT="${TIMEOUT:-120}"   # 单帧推理超时秒数，超时计为 fail 而非卡死 CI
 
 # 早失败并给出可执行指引，而不是等到逐帧推理才报错
 if [ ! -f "$BIN" ]; then
@@ -56,7 +57,7 @@ fail=0
 check() {
     frame="$1"
     expected="$2"
-    out="$("$BIN" --backend "$BACKEND" --model "$MODEL" --stats "$STATS" \
+    out="$(timeout "$TIMEOUT" "$BIN" --backend "$BACKEND" --model "$MODEL" --stats "$STATS" \
         --image "$ASSETS/${frame}.jpg" --core "$CORE" --iters "$ITERS" --json 2>&1)"
     rc=$?
     if [ $rc -ne 0 ]; then

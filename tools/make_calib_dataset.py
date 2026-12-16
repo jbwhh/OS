@@ -21,6 +21,10 @@ def main() -> int:
     ap.add_argument("--count", type=int, default=128)
     ap.add_argument("--stride", type=int, default=5)
     args = ap.parse_args()
+    if args.count <= 0:
+        ap.error("--count 必须 > 0")
+    if args.stride <= 0:
+        ap.error("--stride 必须 > 0")
 
     out = Path(args.out)
     out.mkdir(parents=True, exist_ok=True)
@@ -32,7 +36,12 @@ def main() -> int:
 
     frames_dir = DATASET_DIR / "videos/observation.images.fpv/chunk-000"
     names = sorted(p.name for p in frames_dir.glob("frame_*.jpg"))
+    if not names:
+        raise SystemExit(f"数据目录没有 frame_*.jpg: {frames_dir}")
     picked = names[:: args.stride][: args.count]
+    # 拒绝空抽样，避免生成空校准集被当作有效输入（M5）
+    if not picked:
+        raise SystemExit(f"抽样结果为空（count={args.count} stride={args.stride}）")
     lines = []
     for i, name in enumerate(picked):
         image = process_image(frame_path(name)).squeeze(1).numpy().astype(np.float32)  # [1,3,224,224]

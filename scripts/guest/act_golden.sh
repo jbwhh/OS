@@ -8,7 +8,8 @@
 #
 # Backend is written by inject_rootfs.sh at install time (default rknn).
 ACT_BACKEND=@ACT_BACKEND@
-if [ -x /opt/act/run_guest.sh ] && [ ! -e /tmp/.act_golden_done ]; then
+ACT_DIR="${ACT_DIR:-/opt/act}"
+if [ -x "$ACT_DIR/run_guest.sh" ] && [ ! -e /tmp/.act_golden_done ]; then
     : > /tmp/.act_golden_done
-    /opt/act/run_guest.sh "$ACT_BACKEND" 2>&1 | tee /tmp/act_golden.log
+    "$ACT_DIR/run_guest.sh" "$ACT_BACKEND" 2>&1 | tee /tmp/act_golden.log
 fi
