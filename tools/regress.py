@@ -145,6 +145,8 @@ def main() -> int:
     ap.add_argument("--ld-path", default="")
     ap.add_argument("--out", default=str(ROOT / "build/reports/regress.json"))
     ap.add_argument("--limit", type=int, default=0, help="只跑前 N 帧（调试用）")
+    ap.add_argument("--require-full", action="store_true",
+                    help="要求参考恰为 666 帧全集（CI 全量门禁用）")
     args = ap.parse_args()
 
     if args.jobs <= 0:
@@ -165,8 +167,30 @@ def main() -> int:
 
     ref = json.loads(Path(args.reference).read_text())
     frames = ref["frames"]
-    # NOTE(test, CODE_REVIEW H0b): 未强制校验 666 帧完整集合时，空/子集/重复帧
-    # 会因 mismatched=0 而返回 0（假绿）。CI 全量模式应校验帧数与唯一性。
+
+    # 门禁前置校验：拒绝空集 / 重复帧名 / 非法 direction，避免"空集或子集假绿"。
+    # 666 帧完整性由 --require-full 单独强制，便于 test_regress 等用小参考集。
+    if not frames:
+        print("参考帧集合为空，无法构成回归（空集会误判为通过）", file=sys.stderr)
+        return 2
+    names = [f.get("frame") for f in frames]
+    if any(not isinstance(n, str) or not n for n in names):
+        print("参考中存在缺失或非法的帧名", file=sys.stderr)
+        return 2
+    if len(set(names)) != len(names):
+        print("参考中存在重复帧名，回归结果不可信", file=sys.stderr)
+        return 2
+    valid_dirs = {"left", "right", "straight"}
+    bad_dir = [f.get("frame") for f in frames if f.get("direction") not in valid_dirs]
+    if bad_dir:
+        print(f"参考中存在非法 direction（例如 {bad_dir[0]}），期望 left/right/straight",
+              file=sys.stderr)
+        return 2
+    if args.require_full and len(frames) != 666:
+        print(f"--require-full：期望 666 帧全集，实际 {len(frames)} 帧",
+              file=sys.stderr)
+        return 2
+
     if args.limit:
         frames = frames[: args.limit]
 

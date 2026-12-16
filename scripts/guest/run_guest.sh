@@ -67,8 +67,6 @@ for pair in frame_000000:left frame_000227:right; do
 done
 
 echo "ACT_GOLDEN_RESULT pass=$pass fail=$fail backend=$BACKEND"
-# NOTE(test, CODE_REVIEW H4): this script always exits 0 even when fail>0.
-# Callers must check the ACT_GOLDEN_RESULT / BOOT_* markers, NOT the exit code.
 # Distinct markers so an ORT run is never mistaken for an NPU pass.
 if [ "$fail" -eq 0 ]; then
     if [ "$BACKEND" = "rknn" ]; then
@@ -83,3 +81,6 @@ else
         echo "STARRY_ACT_CPU_BOOT_FAIL"
     fi
 fi
+# 退出码 = fail 帧数（0 表示全部通过），便于部署端/CI 依赖退出码判定；
+# 调用方亦可解析上方 ACT_GOLDEN_RESULT / BOOT_* 标记。
+exit "$fail"

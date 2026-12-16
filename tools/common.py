@@ -6,7 +6,10 @@
 - 动作: (a+1)/2*(q99-q01)+q01
 """
 
+import hashlib
 import json
+import math
+import os
 import sys
 from pathlib import Path
 
@@ -42,9 +45,20 @@ GOLDEN = {
 
 
 def load_checkpoint(path=MODEL_PATH, device="cpu"):
-    # NOTE(security, CODE_REVIEW H0a): weights_only=False 会恢复完整 pickle，
-    # 仅用于加载官方/可信源 checkpoint。建议固定并校验 SHA-256，或改 weights_only=True。
-    ckpt = torch.load(str(path), map_location=device, weights_only=False)
+    # 计算并打印 checkpoint SHA-256；设 ACT_CHECKPOINT_SHA256 可强制校验（供应链安全）。
+    digest = hashlib.sha256(Path(path).read_bytes()).hexdigest()
+    expect = os.environ.get("ACT_CHECKPOINT_SHA256", "").strip().lower()
+    if expect and digest != expect:
+        raise RuntimeError(
+            f"checkpoint SHA-256 不匹配: 实际 {digest} != 预期 {expect}（{path}）")
+    print(f"checkpoint sha256={digest}")
+    # 优先 weights_only=True（安全）；若 checkpoint 含不兼容类型则回退并显式警告。
+    try:
+        ckpt = torch.load(str(path), map_location=device, weights_only=True)
+    except Exception:
+        print("警告：checkpoint 无法用 weights_only=True 加载，回退到 "
+              "weights_only=False（请确认来源可信并已校验哈希）", file=sys.stderr)
+        ckpt = torch.load(str(path), map_location=device, weights_only=False)
     if "model_state_dict" in ckpt:
         state_dict = ckpt["model_state_dict"]
         config_dict = ckpt.get("config", {})
@@ -111,6 +125,9 @@ def denormalize_action(action, stats, device="cpu"):
 def direction_of(first_step):
     """差速小车：左轮慢/右轮快 = 左转。返回 left/right/straight。"""
     left, right = float(first_step[0]), float(first_step[1])
+    # NaN/Inf 必须显式报错，否则两个比较均不成立会被误判为 left
+    if not (math.isfinite(left) and math.isfinite(right)):
+        raise ValueError(f"first_step 含 NaN/Inf，无法判定方向: {first_step}")
     if abs(left - right) < 1e-6:
         return "straight"
     return "right" if left > right else "left"

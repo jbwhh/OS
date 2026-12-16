@@ -21,21 +21,28 @@ fi
 
 echo "== checkpoint"
 mkdir -p "$ROOT/official_assets/train"
-curl -L --retry 3 -C - -o "$ROOT/official_assets/train/model.pt" \
+# --fail 拒绝 HTTP 错误页；先写 .part 再原子替换，避免半截文件被当作有效资产
+curl -fL --show-error --retry 3 -C - -o "$ROOT/official_assets/train/model.pt.part" \
   "$MIRROR/bobodai/proj57_model/resolve/main/model.pt"
+mv "$ROOT/official_assets/train/model.pt.part" "$ROOT/official_assets/train/model.pt"
 
 echo "== dataset meta"
 mkdir -p "$ROOT/official_assets/dataset/meta"
 for f in meta/stats.json meta/info.json; do
-  curl -sSL --retry 5 --retry-delay 3 -m 60 -o "$ROOT/official_assets/dataset/$f" \
+  curl -fsSL --show-error --retry 5 --retry-delay 3 -m 60 \
+    -o "$ROOT/official_assets/dataset/$f.part" \
     "$MIRROR/datasets/bobodai/proj57_dataset/resolve/main/$f"
+  mv "$ROOT/official_assets/dataset/$f.part" "$ROOT/official_assets/dataset/$f"
 done
 
 echo "== parquet（用于生成真实 state 的校准集）"
 mkdir -p "$ROOT/official_assets/dataset/data/chunk-000"
 for i in 000 001 002 003 004 005 006; do
-  curl -sSL -m 60 -o "$ROOT/official_assets/dataset/data/chunk-000/file-$i.parquet" \
+  curl -fsSL --show-error -m 60 \
+    -o "$ROOT/official_assets/dataset/data/chunk-000/file-$i.parquet.part" \
     "$MIRROR/datasets/bobodai/proj57_dataset/resolve/main/data/chunk-000/file-$i.parquet"
+  mv "$ROOT/official_assets/dataset/data/chunk-000/file-$i.parquet.part" \
+     "$ROOT/official_assets/dataset/data/chunk-000/file-$i.parquet"
 done
 
 ls -lh "$ROOT/official_assets/train/model.pt"

@@ -14,7 +14,7 @@
 #   - <arch>-linux-musl-gcc   (needed even for a native build; see docs/task3.md)
 #   - cargo-binutils          (provides rust-objcopy)
 #   - qemu-system-aarch64
-set -uo pipefail
+set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 WORK="${TGOSKITS_DIR:-$HOME/tgoskits}"
@@ -102,7 +102,7 @@ if [ -f "$WORK/target/axbuild/rootfs/rootfs-aarch64-debian.img" ]; then
 else
     ( cd "$WORK" && cargo xtask image pull rootfs-aarch64-debian.img ) || die "rootfs pull failed"
 fi
-ls -lh "$WORK/target/axbuild/rootfs/rootfs-aarch64-debian.img" 2>/dev/null | sed 's/^/   /'
+ls -lh "$WORK/target/axbuild/rootfs/rootfs-aarch64-debian.img" 2>/dev/null | sed 's/^/   /' || true
 
 say "patching the QEMU config"
 # Two changes are needed in practice:
@@ -111,7 +111,7 @@ say "patching the QEMU config"
 #   2. -L <datadir>: only when qemu was installed to a nonstandard prefix.
 #      A normal apt install needs nothing here.
 QT="$WORK/os/StarryOS/configs/qemu/qemu-aarch64.toml"
-python3 - "$QT" "$QEMU_BIN" <<'PY'
+python3 - "$QT" "$QEMU_BIN" <<'PY' || die "patching the QEMU config failed"
 import re, shutil, subprocess, sys
 from pathlib import Path
 
@@ -151,7 +151,7 @@ if ( cd "$WORK" && cargo starry build ); then
 else
     die "build failed -- see the error above"
 fi
-ls -lh "$WORK/target/aarch64-unknown-none-softfloat/release/starryos.bin" 2>/dev/null | sed 's/^/   /'
+ls -lh "$WORK/target/aarch64-unknown-none-softfloat/release/starryos.bin" 2>/dev/null | sed 's/^/   /' || true
 
 cat <<EOF
 

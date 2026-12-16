@@ -56,19 +56,26 @@ def main():
 
     max_diff = 0.0
     for name in GOLDEN:
+        # 参考帧缺失立即失败（原 assert 会被 python -O 删除）
+        if name not in ref_by_frame:
+            raise RuntimeError(f"reference.json 缺少 {name}")
         image = process_image(frame_path(name))
         state = normalize_state([0.0] * config["state_dim"], stats)
         out = sess.run(["action"], {
             "image": image.numpy(), "state": state.numpy()})[0]
         # reference.json 存的是反归一化后的动作
         chunk = denormalize_action(torch.from_numpy(out[0]), stats).numpy()
+        # 显式拒绝 NaN/Inf：否则 np.max/max 会静默保留旧值而误判 PASS
+        if not np.all(np.isfinite(chunk)):
+            raise RuntimeError(f"{name}: 模型输出含 NaN/Inf，数值无效")
         diff = float(np.max(np.abs(chunk - ref_by_frame[name])))
+        if not np.isfinite(diff):
+            raise RuntimeError(f"{name}: 输出与参考的差异为 NaN/Inf")
         max_diff = max(max_diff, diff)
         print(f"{name}: max_abs_diff={diff:.3e}")
-        assert name in ref_by_frame, f"reference.json 缺少 {name}"
-    # NOTE(test, CODE_REVIEW H1): assert 在 python -O 下被删除；且 diff 为 NaN 时
-    # max() 保留旧值，均可导致误判 PASS。应改 if...raise 并显式检查 np.isfinite。
-    assert max_diff < 1e-3, f"ONNX 与 PyTorch 差异过大: {max_diff}"
+    # 永久生效的阈值检查（替代 assert，python -O 不会删除）
+    if not (max_diff < 1e-3):
+        raise RuntimeError(f"ONNX 与 PyTorch 差异过大: {max_diff}")
     print("ONNX VERIFY PASS")
 
 
