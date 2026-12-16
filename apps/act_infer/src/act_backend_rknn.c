@@ -354,7 +354,9 @@ static int rknn_run_backend(ActBackend *self, const float *image,
 {
     RknnPriv *p = self->priv;
 
-    /* 输入顺序与导出时的 input_names 一致：image, state */
+    /* 输入顺序与导出时的 input_names 一致：image, state。
+     * 运行时以 NCHW 传入（act_main 的 CHW 缓冲），librknnrt 内部转换为模型
+     * 原生的 NHWC 布局；type 固定 FLOAT32，由驱动再量化到模型 fp16。 */
     rknn_input inputs[2];
     memset(inputs, 0, sizeof(inputs));
     inputs[0].index = 0;

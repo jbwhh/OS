@@ -266,6 +266,7 @@ int main(int argc, char **argv)
         return 2;
     }
 
+    /* 阶段 1：加载并严格校验 stats.json 中的归一化参数（q01/q99）。 */
     ActStats stats;
     if (act_stats_load(stats_path, &stats) != 0) {
         return 1;
@@ -275,12 +276,15 @@ int main(int argc, char **argv)
     act_normalize_state(raw_state, ACT_STATE_DIM, stats.state_q01,
                         stats.state_q99, norm_state);
 
+    /* 阶段 2：解码 JPEG/PNG 并做 PIL 兼容预处理（缩放 + ImageNet 归一化）。 */
     int w = 0, h = 0, c = 0;
     unsigned char *rgb = act_load_image(image_path, &w, &h, &c);
     if (!rgb) {
         fprintf(stderr, "无法解码图像: %s\n", image_path);
         return 1;
     }
+    /* 归一化后的 CHW 图像缓冲（约 602 KB）。放静态区而非栈上，避免大栈帧；
+     * 本程序为单线程，故该缓冲不可重入。 */
     static float image_buf[3 * ACT_IMAGE_H * ACT_IMAGE_W];
     double t_pre = now_ms();
     int pre_rc = act_preprocess(rgb, w, h, c, image_buf);
@@ -308,6 +312,8 @@ int main(int argc, char **argv)
         printf("dumped %zu floats to %s\n", n, dump_image);
     }
 
+    /* 阶段 3：按 --backend 选择并初始化推理后端（ORT 或 RKNN，编译期开关）。
+     * 约定：init 失败时由调用方负责 destroy，后端内部已分配资源由其清理。 */
     ActBackend *backend = NULL;
 #ifdef ACT_WITH_RKNN
     if (strcmp(backend_name, "rknn") == 0) {
@@ -332,6 +338,7 @@ int main(int argc, char **argv)
     }
     double load_ms = now_ms() - t0;
 
+    /* 阶段 4：先 warmup 预热，再按 --iters 计时推理（归一化动作 chunk）。 */
     float norm_action[8 * 3];
     for (int i = 0; i < warmup; ++i) {
         if (backend->run(backend, image_buf, norm_state, norm_action) != 0) {
@@ -351,6 +358,7 @@ int main(int argc, char **argv)
     }
     double run_ms = now_ms() - t1;
 
+    /* 阶段 5：动作反归一化、方向判定与结果输出（文本或 JSON）。 */
     float action[8 * 3];
     act_denormalize_action(norm_action, ACTION_ELEMS, stats.action_q01,
                            stats.action_q99, action);
