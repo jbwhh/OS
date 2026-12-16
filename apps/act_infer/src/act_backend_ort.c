@@ -170,6 +170,7 @@ static int ort_init(ActBackend *self, const char *model_path, int core_mask)
     }
     CHECK_ORT(self, p->ort->CreateEnv(ORT_LOGGING_LEVEL_WARNING, "act", &p->env));
     CHECK_ORT(self, p->ort->CreateSessionOptions(&p->opts));
+    /* CPU 算子内并行线程数固定为 4：QEMU / 板端多核场景的经验值。 */
     CHECK_ORT(self, p->ort->SetIntraOpNumThreads(p->opts, 4));
     CHECK_ORT(self, p->ort->SetSessionGraphOptimizationLevel(
                         p->opts, ORT_ENABLE_ALL));
@@ -258,6 +259,7 @@ static int ort_run(ActBackend *self, const float *image, const float *state,
     OrtStatus *st = NULL;
     void *raw = NULL;
 
+    /* 零拷贝封装调用方图像缓冲为 OrtValue（不接管其内存，ReleaseValue 不会释放它）。 */
     st = p->ort->CreateTensorWithDataAsOrtValue(
         p->mem, (void *)image, IMAGE_ELEMS * sizeof(float), img_shape, 5,
         ONNX_TENSOR_ELEMENT_DATA_TYPE_FLOAT, &in_img);
