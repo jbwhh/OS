@@ -26,7 +26,7 @@ MODEL="$BASE/model"
 STATS="$BASE/stats.json"
 DIR="$BASE"
 
-export LD_LIBRARY_PATH=/usr/lib:/usr/lib/aarch64-linux-gnu:$BASE${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}
+export LD_LIBRARY_PATH=$BASE/lib:/usr/lib:/usr/lib/aarch64-linux-gnu:$BASE${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}
 
 echo "ACT_GOLDEN_START backend=$BACKEND"
 echo "kernel=$(uname -sr 2>/dev/null || echo unknown)"

@@ -12,6 +12,8 @@ set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 IMG="${1:?用法: inject_rootfs.sh <rootfs.img> [--backend ort|rknn] [--force]}"
+# 在副本上注入，校验通过后再原子替换，避免半更新/损坏原镜像
+WORK_IMG="${IMG}.actwork"
 shift || true
 
 BACKEND="rknn"
@@ -26,6 +28,8 @@ done
 
 [ -f "$IMG" ] || { echo "找不到 rootfs 镜像: $IMG" >&2; exit 1; }
 command -v debugfs >/dev/null || { echo "需要 e2fsprogs 的 debugfs" >&2; exit 1; }
+# 复制到工作副本，后续所有注入/校验都在副本上进行（原镜像在校验通过前不变）
+cp -- "$IMG" "$WORK_IMG"
 
 BIN="$ROOT/build/act_infer"
 STATS="$ROOT/apps/act_infer/assets/stats.json"
@@ -63,7 +67,7 @@ fi
 STAGE="$(mktemp -d)"
 CMDS="$(mktemp)"
 LOG="$(mktemp)"
-trap 'rm -rf "$STAGE" "$CMDS" "$LOG"' EXIT
+trap 'rm -rf "$STAGE" "$CMDS" "$LOG" "$WORK_IMG"' EXIT
 
 # debugfs 命令文件使用双引号包裹路径，避免主机/临时路径含空格时被拆成多个参数。
 dq() {
@@ -128,7 +132,7 @@ stage "$ORT_LIB"  /usr/lib/libonnxruntime.so.1
 echo "== 写入 $IMG（backend=$BACKEND）"
 # 保留 debugfs 的真实退出码；过滤版本提示不能吞掉失败状态。
 set +e
-debugfs -w -f "$CMDS" "$IMG" >"$LOG" 2>&1
+debugfs -w -f "$CMDS" "$WORK_IMG" >"$LOG" 2>&1
 write_rc=$?
 set -e
 grep -viE '^debugfs [0-9]' "$LOG" || true
@@ -143,30 +147,25 @@ if grep -qE '^(write|do_write_internal):' "$LOG"; then
 fi
 
 verify_file() {  # verify_file <guest-path> <host-staged-file>
-    local guest="$1" host="$2" expected out
-    expected="$(wc -c < "$host" | tr -d '[:space:]')"
-    if ! out="$(debugfs -R "stat $guest" "$IMG" 2>&1)"; then
+    local guest="$1" host="$2" dumped out
+    dumped="$STAGE/verify_$(basename "$guest")"
+    # 把镜像内文件导出到临时目录，与注入源逐字节比对 SHA-256（而非仅比大小）
+    if ! out="$(debugfs -R "dump $guest $dumped" "$WORK_IMG" 2>&1)"; then
         echo "校验失败: 无法读取镜像中的 $guest" >&2
         return 1
     fi
-    if printf '%s\n' "$out" | grep -qiE \
-        'file not found|no such file|not found by ext2_lookup'; then
+    if [ ! -f "$dumped" ]; then
         echo "校验失败: 镜像中缺少 $guest" >&2
         return 1
     fi
-    if ! printf '%s\n' "$out" | grep -qE 'Type:[[:space:]]*regular'; then
-        echo "校验失败: $guest 不是普通文件" >&2
+    local host_sum dumped_sum
+    host_sum="$(sha256sum "$host" | awk '{print $1}')"
+    dumped_sum="$(sha256sum "$dumped" | awk '{print $1}')"
+    if [ "$host_sum" != "$dumped_sum" ]; then
+        echo "校验失败: $guest 内容不一致（SHA-256 不匹配）" >&2
         return 1
     fi
-    if ! printf '%s\n' "$out" | grep -qE \
-        "Size:[[:space:]]*${expected}([^0-9]|$)"; then
-        local actual
-        actual="$(printf '%s\n' "$out" |
-            sed -n 's/.*Size:[[:space:]]*\([0-9][0-9]*\).*/\1/p' | head -1)"
-        echo "校验失败: $guest 大小不一致（期望 ${expected} 字节，实际 ${actual:-未知}）" >&2
-        return 1
-    fi
-    echo "  OK    $guest (${expected} bytes)"
+    echo "  OK    $guest (sha256 一致)"
 }
 
 validate_image() {
@@ -185,9 +184,11 @@ validate_image() {
 
 echo "== 校验镜像内容"
 if ! validate_image; then
-    echo "注入校验失败，中止执行。" >&2
+    echo "注入校验失败，中止执行（原镜像未改动）。" >&2
     exit 1
 fi
+# 校验通过，原子替换原镜像（此前的所有修改都在副本上）
+mv -- "$WORK_IMG" "$IMG"
 
 cat <<EOF
 
