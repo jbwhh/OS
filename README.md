@@ -1,82 +1,101 @@
-# act_infer —— ACT 模型在 StarryOS 上的部署（proj57）
+# 面向具身智能的国产操作系统 ACT 模型适配与实时推理优化
 
-2026 全国大学生计算机系统能力大赛 · 操作系统设计赛 · 中西部与华南区域赛
-功能挑战赛道 · proj1「面向具身智能的国产操作系统 ACT 模型适配与实时推理优化」
+> 在 StarryOS 上以一份 C 程序承载 ACT 模型的双后端推理与三平台部署
 
-一份 C 程序，两个推理后端。**赛题三（QEMU）已完成并实测通过**；赛题二（RK3588 NPU）
-在 Linux 与 StarryOS 上均已跑通（StarryOS：两帧方向全对，55.7 / 51.6 ms）；赛题一
-（SG2002 TPU）已在 LicheeRV Nano 上跑通 Linux 与 StarryOS 双路径（BF16，86–92 ms，两帧方向全对）。
+全国大学生计算机系统能力大赛 · 操作系统设计赛 · 功能挑战赛道（中西部与华南区域赛）
 
-## 赛题三：QEMU 中跑通 ACT（已完成）
+| 项 | 内容 |
+|---|---|
+| 赛题编号 | proj57（工程型，难度 A） |
+| 目标平台 | QEMU aarch64 / RK3588（鲁班猫5）/ SG2002（LicheeRV Nano） |
+| 参赛队伍 | <队名>（队伍 ID：<T2026...>） |
+| 参赛学校 | 华南农业大学 |
+| 队　　员 | <姓名1>、<姓名2>、<姓名3> |
+| 指导教师 | <老师姓名> |
+| 开源协议 | 源代码 Apache-2.0，文档与答辩材料 CC BY-SA 4.0 |
 
-在 QEMU aarch64 上启动 StarryOS，加载 Debian rootfs，用 CPU 跑完整推理：
+本工作面向具身智能场景下的动作生成任务，将 ACT（动作分块 Transformer）模型适配至以 Rust 实现的国产操作系统 StarryOS。模型由单帧相机图像与机器人关节状态经预处理后，在推理后端上输出一段动作序列。本工作以一份遵循 C11 的推理程序承载 ONNX Runtime 与 RKNN 两个后端，先后在 QEMU（任务三）、RK3588（任务二）与 SG2002（任务一）三条路径上跑通，预处理在板端完成，检测结果与 Linux 一致。在 RK3588 的片上 NPU 上，fp16 模型的单帧推理时延为 20.9 ms，666 帧全量回归的非临界帧一致率达 100%；在 SG2002 上，BF16 模型与 fp32 参考的余弦相似度达 0.99999。
 
-```
-ACT_GOLDEN_START backend=ort
-kernel=Linux 10.0.0
-preprocess_ms=63.4                 <- JPEG 解码 + 缩放 + 归一化，全部在客户机内
-model_load_ms=45373.1
-inference_ms=50743.4 (iters=3, avg=16914.5)
-first_step left_vel=-0.001611 right_vel=+0.007257   -> direction=left
-first_step left_vel=+0.006096 right_vel=-0.000456   -> direction=right
-ACT_GOLDEN_RESULT pass=2 fail=0 backend=ort
-```
+## 提交材料
 
-一键复现：
+初赛要求的各项材料如下，其余说明文档见后文。
 
-```bash
-bash scripts/setup_starryos.sh      # 工具链 + tgoskits + rootfs + 编译内核
-bash scripts/inject_rootfs.sh ~/tgoskits/target/axbuild/rootfs/rootfs-aarch64-debian.img --backend ort
-bash scripts/run_qemu.sh            # 启动并按 pass/fail 返回退出码
-```
+| 材料 | 入口 | 状态 |
+|---|---|---|
+| 设计方案文档 | 📄 [`docs/设计方案（区域赛）.md`](docs/设计方案（区域赛）.md) | ✅ |
+| 技术报告 | 📁 [`report/sections/`](report/sections/) | 待补 |
+| 进展汇报幻灯片 | 📑 [`slides/`](slides/) | 待补 |
+| 作品演示视频 | 🎬 [`video/演示视频说明.md`](video/演示视频说明.md) | 待录 |
 
-详见 [docs/task3.md](docs/task3.md)。
+## 基础版本
 
-## 赛题二：RK3588 NPU
+本工作在若干开源项目的基础上展开，相关依赖在首次提交中即予标注。操作系统内核基于 rcore-os/tgoskits 的 dev 分支，该仓库集成了 StarryOS 与 ArceOS 的组件并提供 Debian rootfs 与板级配置；模型定义来自官方赛题仓库 chenlongos/proj57；推理运行时采用 ONNX Runtime 官方 aarch64 预编译包，NPU 与 TPU 模型分别由 rknn-toolkit2 与 TPU-MLIR 转换。
 
-在鲁班猫5 V2（RK3588）的 Linux 上实测完成；NPU 推理 17–21 ms，666 帧回归 98.80%
-（非临界帧 100%）。
+| 基础版本 | 仓库 | 基线 |
+|---|---|---|
+| 操作系统内核 | rcore-os/tgoskits @ `dev` | 见 [`docs/THIRD_PARTY.md`](docs/THIRD_PARTY.md) |
+| 模型定义 | chenlongos/proj57 | 官方赛题仓库 |
+| 推理运行时 | ONNX Runtime 1.31.1 | 官方 aarch64 预编译包 |
+| NPU 模型转换 | airockchip/rknn-toolkit2 | 转换为 RKNN 格式 |
+| TPU 模型转换 | sophgo/tpu-mlir | 转换为 BF16 cvimodel |
 
-**StarryOS 侧也已跑通**（2026-12-13，v1.4）：两帧方向 correct（left/right），
-平均 55.7 / 51.6 ms，`rc=0`。启动需要自定义 FIT + U-Boot 手工命令（该 U-Boot
-的 FIT `bootm` 路径有缺陷，用 `booti` 绕过）。根因、补丁与完整命令见
-[docs/deploy.md](docs/deploy.md) §5。
+## 完成情况
 
-## 赛题一：SG2002 TPU（Linux 已实测）
+本工作沿"先打通参考链路、再逐平台适配、最后对齐精度与实时性"的路径推进，三条赛题路径均已实测通过。
 
-在 LicheeRV Nano（SG2002，256 MB）上跑通 ACT BF16 cvimodel：
-**86.2 ms/次（11.6 FPS）**，两帧黄金向量方向全对，与 fp32 余弦相似度 **0.99999**。
-关键结论：GELU 必须保留，改 ReLU 会把 `frame_000227` 判反。
-转换流程与板端命令见 [docs/task1.md](docs/task1.md)。**StarryOS 侧也已跑通**：
-通过 DT 预留 105 MiB carveout + 驱动固定区分配器解决 96 MB 模型的 ION 分配，
-两帧方向全对（92.4 / 91.2 ms），数值与 Linux 逐位一致——见 §6 与
-[`tools/licheerv/`](tools/licheerv/)。
+| 阶段 | 状态 | 说明 |
+|---|---|---|
+| 宿主机参考链路 | ✅ | 导出静态 ONNX，与 PyTorch 数值一致；C 程序通过黄金向量校验 |
+| 任务三 QEMU aarch64 | ✅ | StarryOS 加载 Debian rootfs，CPU 跑完整推理，两帧黄金向量 PASS |
+| 任务二 RK3588 NPU | ✅ | Linux 与 StarryOS 双路径跑通，NPU 推理 20.9 ms，回归非临界帧 100% |
+| 任务一 SG2002 TPU | ✅ | Linux 与 StarryOS 双路径跑通，BF16 推理 86–92 ms，余弦 0.99999 |
 
-## 核心结果
+初赛要求的各项提交物及其在本仓库中的位置如下。
 
-图1：官方黄金向量（`infer.ipynb` 标注，评审第一优先级）
+| 提交物 | 位置 | 状态 |
+|---|---|---|
+| 设计方案等开发文档 | [`docs/设计方案（区域赛）.md`](docs/设计方案（区域赛）.md) 及 `docs/` 下各说明 | ✅ |
+| 项目源代码 | `apps/act_infer/` 推理程序、`tools/` 与 `scripts/` | ✅ |
+| 功能、性能与创新性分析（含类似项目对比）| [`docs/metrics.md`](docs/metrics.md) 与 [`docs/与类似项目对比分析.md`](docs/与类似项目对比分析.md) | ✅ |
+| 进展汇报幻灯片（含分工、进度与 AI 使用）| [`slides/`](slides/) | 待补 |
+| 演示视频 | [`video/演示视频说明.md`](video/演示视频说明.md) | 待录 |
+| 多次真实提交记录 | 本仓库提交历史 | ✅ |
+
+## 关键结果
+
+三条路径采用同一份 C 可执行程序与同一套预处理，加载相同的模型权重，使观察到的差异尽可能归结于推理后端与操作系统本身。预处理环节复刻了 PIL 的两趟三角滤波重采样，使板上结果与 torchvision 参考的像素差异不超过 1 LSB（2.1% 像素），从源头消除预处理不一致导致的方向翻转。量化方案上，w8a8 全 int8 出现输出塌缩，混合量化余弦仅 0.979 且部分帧方向翻转，故主用 fp16；黄金向量方面，两帧期望方向在 PyTorch 参考、ORT、RKNN 与 QEMU 上均判定正确。
 
 | 帧 | 期望 | PyTorch 参考 | ORT CPU | RKNN NPU fp16 | QEMU+StarryOS |
 |---|---|---|---|---|---|
 | `frame_000000` | left | `-0.001581 / +0.007236` | `-0.001611 / +0.007257` ✅ | `-0.001599 / +0.007373` ✅ | `-0.001611 / +0.007257` ✅ |
 | `frame_000227` | right | `+0.006117 / -0.000452` | `+0.006096 / -0.000456` ✅ | `+0.006201 / -0.000391` ✅ | `+0.006096 / -0.000456` ✅ |
 
-图2：全量 666 帧回归（读 JPEG 原图，预处理全部在板上完成）
+（首步 `left_vel / right_vel`，方向与参考一致）
 
-| 后端 | 一致率 | **非临界帧一致率** | 平均推理 | 内存（稳态 / 峰值） | 模型体积 |
+全量 666 帧回归在板端读 JPEG 原图、预处理全部在板上完成，各后端一致率与实时性如下。
+
+| 后端 | 一致率 | 非临界帧一致率 | 平均推理 | 内存（稳态 / 峰值） | 模型体积 |
 |---|---|---|---|---|---|
-| ORT CPU | 98.80% (658/666) | **100%** (623/623) | 411.6 ms※ | 294 / 294 MB | 194 MB |
-| RKNN NPU fp16 | 98.80% (658/666) | **100%** (623/623) | **20.9 ms** | **110 / 207 MB** | 98 MB |
-| QEMU TCG + ORT（赛题三） | 2 帧 PASS | — | 17 s | 329 MB | 194 MB |
+| RKNN NPU fp16 | 98.80% (658/666) | 100% (623/623) | 20.9 ms | 110 / 207 MB | 98 MB |
+| ORT CPU | 98.80% (658/666) | 100% (623/623) | 72 ms（稳态） | 294 / 294 MB | 194 MB |
+| QEMU TCG + ORT（任务三） | 2 帧 PASS | — | 17 s | 329 MB | 194 MB |
+| SG2002 BF16（任务一） | 两帧全对 | — | 86–92 ms | — | 96 MB |
 
-> 内存为 VmRSS / VmHWM（2026-12-13 实测）。RKNN 的 207 MB 峰值来自模型加载时的
-> 98 MB 临时缓冲，稳态 110 MB；连续 1000 次推理无增长（见 [指标表](docs/metrics.md) §8）。
+需要客观指出，两个后端的 8 个误判帧完全相同，且全部落在参考 `|left−right| < 5e-4` 的临界帧上（本质接近直行），差异来自 JPEG 解码器而非量化，故非临界帧一致率为 100%；RKNN 的 207 MB 峰值来自模型加载时的临时缓冲，稳态为 110 MB，连续 1000 次推理无增长；ORT 的 72 ms 为单次稳态推理，若含 6 路并发下每帧重载模型的开销则为 411.6 ms。上述口径均记录于 [`docs/metrics.md`](docs/metrics.md) 与 [`docs/regression.md`](docs/regression.md)。
 
-※ 该数字包含 6 路并发下每帧重新加载 194 MB 模型的开销；单次稳态推理为 **72 ms**。
+## 增量贡献
 
-> 两个后端的 8 个误判帧**完全相同**，且全部落在参考 `|left−right| < 5e-4` 的临界帧上
-> （参考值 2.6e-05 ~ 1.6e-04，本质接近直行）。差异来自 JPEG 解码器，与量化无关。
-> 详见 [预处理一致性](docs/preprocess.md)。
+本队在上述基础上的增量贡献见下表。内核与驱动层面的修改以补丁形式保留于 `tools/` 与 `patches/`，应用与工具链随本仓库一同提交，暂未上游合并。
+
+| 贡献 | 位置 | 形式 |
+|---|---|---|
+| 双后端推理程序，ORT / RKNN 可切换，零依赖 stats 解析 | `apps/act_infer/src/` | 随仓库提交 |
+| 预处理逐位对齐，复刻 PIL 两趟三角滤波 | `apps/act_infer/src/act_preprocess.c` | 随仓库提交 |
+| 量化方案选型，fp16 主用、混合量化备选的三方案对照 | `tools/build_rknn.py`、`docs/metrics.md` | 随仓库提交 |
+| rknpu 单次分配上限 64→128 MiB | `tools/lubancat/rknpu-alloc-cap.patch` | 补丁保留 |
+| ION 105 MiB carveout 与固定区分配器（SG2002） | `tools/licheerv/` | 补丁保留 |
+| U-Boot `booti` 绕过 FIT `bootm` 缺陷的启动流程 | `docs/deploy.md` | 流程与补丁保留 |
+| 黄金向量门禁、666 帧回归与主机端单元测试 | `scripts/`、`apps/act_infer/tests/` | 随仓库提交 |
 
 ## 目录结构
 
@@ -101,69 +120,59 @@ video/                    演示视频说明
 third_party/              ONNX Runtime 头文件与 aarch64 运行库
 ```
 
-## 快速开始
+## 后续工作
+
+系统层面仍有几处可推进。RK3588 的 NPU 多核可独立工作，当前的串行点在于设备锁在整个推理期间被持有，一个以每核队列与中断组织的并发完成路径是进一步提升吞吐的结构前提；混合量化尚未达标，可结合逐层精度探针定位敏感层、以更细的混合策略在体积与精度间取得平衡；ORT 在 QEMU TCG 下的推理主要受解释执行开销限制，可评估更轻量的算子实现或纯 Rust 运行时作为对照。
+
+应用层面规划了以下方向。
+
+- 将三平台已跑通的单帧推理扩展为连续动作序列输出，接入真实机械臂完成闭环控制。
+- 引入相机连续取流与流水线调度，把单帧时延转化为稳定的端到端控制频率。
+- 完善演示视频与技术报告，补齐评审所需的全部材料。
+
+## 其它文档
+
+`docs/` 目录下的说明文档如下。
+
+| 类别 | 文件 |
+|---|---|
+| 快速运行手册 | [`docs/快速运行手册.md`](docs/快速运行手册.md) |
+| 设计方案（区域赛） | [`docs/设计方案（区域赛）.md`](docs/设计方案（区域赛）.md) |
+| 指标表 | [`docs/metrics.md`](docs/metrics.md) |
+| 全量回归 | [`docs/regression.md`](docs/regression.md) |
+| 预处理一致性 | [`docs/preprocess.md`](docs/preprocess.md) |
+| 部署指南 | [`docs/deploy.md`](docs/deploy.md) |
+| 与类似项目对比分析 | [`docs/与类似项目对比分析.md`](docs/与类似项目对比分析.md) |
+| 开发问题与解决记录 | [`docs/问题与解决记录.md`](docs/问题与解决记录.md) |
+| 基础版本与增量贡献 | [`docs/基础版本与增量贡献.md`](docs/基础版本与增量贡献.md) |
+| 借鉴来源 | [`docs/attribution.md`](docs/attribution.md) |
+| 第三方组件与许可 | [`docs/THIRD_PARTY.md`](docs/THIRD_PARTY.md) |
+| AI 使用说明 | [`docs/AI使用说明.md`](docs/AI使用说明.md) |
+
+## 构建与运行
+
+完整的工具链、编译、刷板与基准运行步骤见 [`docs/快速运行手册.md`](docs/快速运行手册.md)。主机端单元测试不依赖模型与 NPU，可在普通主机上直接运行。
 
 ```bash
-# 依赖：gcc、cmake、aarch64 Linux。ORT 与 librknnrt 已随仓库附带。
+# 主机端单元测试
+bash apps/act_infer/tests/run_tests.sh
 
-# 1) 编译（可只编一个后端，缩小体积）
-cmake -S apps/act_infer -B build -DACT_BACKEND_ORT=ON -DACT_BACKEND_RKNN=ON
-cmake --build build -j8
+# 构建（ORT 与 librknnrt 已随仓库附带）
+bash apps/act_infer/scripts/build_host.sh
 
-# 2) 运行库路径
+# 黄金向量门禁（仓库自带 act_fp16.rknn，任务二开箱可用）
 export LD_LIBRARY_PATH=$PWD/third_party/onnxruntime/lib/aarch64:$PWD/apps/act_infer/third_party/rknpu2:$LD_LIBRARY_PATH
-
-# 3) 黄金向量门禁（方向不对即非 0 退出）
-#    NPU：仓库自带模型，克隆后立即可跑
 bash scripts/check_golden.sh ./build/act_infer rknn apps/act_infer/models/act_fp16.rknn
 
-#    CPU：需先生成 apps/act_infer/models/act.onnx（见下方「模型生成」，194 MB 不入库）
-bash scripts/check_golden.sh ./build/act_infer ort  apps/act_infer/models/act.onnx
-
-# 4) 全量回归（需先拉取 666 帧：bash scripts/fetch_assets.sh --frames）
-python3 tools/regress.py --binary ./build/act_infer --backend rknn \
-  --model apps/act_infer/models/act_fp16.rknn --core 3 --jobs 2
+# 一键复现：构建 + 门禁 + 666 帧回归
+bash scripts/fetch_assets.sh --frames
+bash scripts/ci.sh
 ```
 
-## 模型生成
+## 开源协议
 
-仓库**自带** `apps/act_infer/models/act_fp16.rknn`（98 MB），任务二开箱可用。
+源代码以 Apache License 2.0 授权，沿用上游 tgoskits 的协议，见 [`LICENSE`](LICENSE)。文档与答辩材料以 Creative Commons Attribution-ShareAlike 4.0 授权，涵盖 `docs/`、`report/`、`slides/` 与 `video/`，见 [`LICENSE-docs`](LICENSE-docs)。第三方组件的出处与许可逐条记录于 [`docs/THIRD_PARTY.md`](docs/THIRD_PARTY.md)。
 
-`apps/act_infer/models/act.onnx`（194 MB，任务三 CPU 路径用）不入库，按下面生成：
+## AI 使用
 
-```bash
-bash scripts/fetch_assets.sh        # 官方 checkpoint + 数据集 + 666 帧
-python3 tools/freeze_reference.py --all
-python3 tools/export_onnx.py        # -> build/act.onnx
-python3 tools/export_onnx4d.py      # -> build/act_4d.onnx（RKNN 转换用）
-cp build/act.onnx apps/act_infer/models/act.onnx   # 供 check_golden.sh / inject_rootfs.sh 使用
-```
-
-## 文档
-
-| 文档 | 内容 |
-|---|---|
-| [赛题三](docs/task3.md) | QEMU 一键复现、实测输出、三个必须知道的坑 |
-| [赛题二](docs/task2.md) | Linux + StarryOS 实测、rknpu 64 MiB 上限根因、booti 启动流程 |
-| [指标表](docs/metrics.md) | 官方要求的 5 项指标 + 三种量化方案对照 |
-| [全量回归](docs/regression.md) | 666 帧逐帧结果、临界帧分析 |
-| [预处理一致性](docs/preprocess.md) | 与 torchvision 的逐位对齐与剩余差异来源 |
-| [部署指南](docs/deploy.md) | 真板 / QEMU StarryOS 完整步骤 |
-| [任务一](docs/task1.md) | SG2002 TPU：BF16 cvimodel、板端 86 ms、GELU 不能改 ReLU |
-| [上传到 GitHub](docs/upload.md) | 体积实测、令牌认证、推送 / LFS 方案、克隆自检 |
-| [借鉴来源与 AI 使用说明](docs/attribution.md) | 逐条来源 + AI/人工分工 |
-
-## 许可
-
-代码 Apache-2.0（`LICENSE`），文档 CC-BY-SA 4.0。
-`third_party/stb_image.h` 公有领域 / MIT；`librknnrt.so`、`rknn_api.h` 版权归 Rockchip。
-详见[借鉴来源](docs/attribution.md)。
-
-## 一键复现
-
-```bash
-bash scripts/fetch_assets.sh --frames   # 拉 666 帧（只需一次）
-bash scripts/ci.sh                       # 构建 + 门禁 + 全量回归
-```
-
-预期输出 `GOLDEN PASS (2/2)` 与 `accuracy: 0.987988`（非临界帧 100%）。
+本工作系统性地使用了 AI 工具辅助开发。所用场景、AI 成果范围、人工核验与修改，以及各部分的验证方式，见 [`docs/AI使用说明.md`](docs/AI使用说明.md) 与 [`docs/attribution.md`](docs/attribution.md)。
