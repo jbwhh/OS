@@ -167,7 +167,7 @@ Ion buffer mmap: phys_addr=0x89500000, buffer_size=98766992, map_length=98770944
 ```
 
 第二帧在同一地址复用（`handle=7, phys_addr=0x89500000`）。
-证据：[assets/logs/task1_starryos_carveout.log](../assets/logs/task1_starryos_carveout.log)。
+证据：[apps/act_infer/assets/logs/task1_starryos_carveout.log](../apps/act_infer/assets/logs/task1_starryos_carveout.log)。
 
 ### 6.1 根因
 

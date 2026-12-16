@@ -10,7 +10,7 @@ import unittest
 from pathlib import Path
 from types import SimpleNamespace
 
-ROOT = Path(__file__).resolve().parents[1]
+ROOT = Path(__file__).resolve().parents[3]
 REGRESS = ROOT / "tools" / "regress.py"
 
 
@@ -79,7 +79,7 @@ class RegressTest(unittest.TestCase):
         return SimpleNamespace(
             binary=str(self.fake),
             model="dummy",
-            stats=ROOT / "assets" / "stats.json",
+            stats=ROOT / "apps/act_infer/assets" / "stats.json",
             frames_dir=self.frames,
             backend="ort",
             core=0,

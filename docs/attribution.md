@@ -4,12 +4,12 @@
 
 | 文件 | 说明 |
 |---|---|
-| `act_infer/src/act_main.c` | 参数解析、计时、`/proc/self/status` 内存统计、JSON/文本双输出 |
-| `act_infer/src/act_preprocess.c` | stb_image 解码 + **PIL 兼容式两趟三角滤波重采样**（含抗锯齿）+ ImageNet 归一化 |
-| `act_infer/src/act_backend_ort.c` | ONNX Runtime C API 封装（零拷贝张量输入/输出、输入名解析） |
-| `act_infer/src/act_backend_rknn.c` | RKNN C API 封装（多输入 `rknn_inputs_set`、`core_mask`、SDK 版本查询） |
-| `act_infer/src/act_stats.c` | 官方 `stats.json` 的最小 JSON 解析（无第三方依赖） |
-| `act_infer/CMakeLists.txt` | 单文件双后端开关：`-DACT_BACKEND_ORT=ON/OFF`、`-DACT_BACKEND_RKNN=ON/OFF` |
+| `apps/act_infer/src/act_main.c` | 参数解析、计时、`/proc/self/status` 内存统计、JSON/文本双输出 |
+| `apps/act_infer/src/act_preprocess.c` | stb_image 解码 + **PIL 兼容式两趟三角滤波重采样**（含抗锯齿）+ ImageNet 归一化 |
+| `apps/act_infer/src/act_backend_ort.c` | ONNX Runtime C API 封装（零拷贝张量输入/输出、输入名解析） |
+| `apps/act_infer/src/act_backend_rknn.c` | RKNN C API 封装（多输入 `rknn_inputs_set`、`core_mask`、SDK 版本查询） |
+| `apps/act_infer/src/act_stats.c` | 官方 `stats.json` 的最小 JSON 解析（无第三方依赖） |
+| `apps/act_infer/CMakeLists.txt` | 单文件双后端开关：`-DACT_BACKEND_ORT=ON/OFF`、`-DACT_BACKEND_RKNN=ON/OFF` |
 | `tools/*.py` | ONNX 导出、校准集生成、RKNN 转换、666 帧回归、逐层精度探针 |
 | `scripts/check_golden.sh` | 黄金向量门禁 |
 
@@ -24,7 +24,7 @@
 | [TPU-MLIR](https://github.com/sophgo/tpu-mlir) | Apache-2.0 | 1.31 wheel（GitHub Release）用于 ONNX → MLIR → BF16 cvimodel（cv181x） |
 | [stb_image.h](https://github.com/nothings/stb) | 公有领域 / MIT | JPEG 解码单头文件库 |
 | [czwdysj/act-starryos-rk3588](https://github.com/czwdysj/act-starryos-rk3588) | **无 LICENSE** | **仅参考思路**（混合量化流程、`core_mask` 用法、板端 benchmark 设计），未复制任何代码 |
-| [czwdysj/act-starryos-deploy](https://github.com/czwdysj/act-starryos-deploy) | **无 LICENSE** | **仅参考思路**（QEMU ORT 路线、rootfs 注入方式）；其一并提供的 `stats.json` 用于**校验**归一化参数，本仓库 `assets/stats.json` 为官方数据集元数据同值副本 |
+| [czwdysj/act-starryos-deploy](https://github.com/czwdysj/act-starryos-deploy) | **无 LICENSE** | **仅参考思路**（QEMU ORT 路线、rootfs 注入方式）；其一并提供的 `stats.json` 用于**校验**归一化参数，本仓库 `apps/act_infer/assets/stats.json` 为官方数据集元数据同值副本 |
 | [manbo1234/proj57-starryos-sg2002-act](https://github.com/manbo1234/proj57-starryos-sg2002-act) | **无 LICENSE** | **仅参考思路**（BF16 cvimodel 路线、StarryOS 上运行 model_runner、ION carveout 缺口、热路径日志降级经验），未复制代码 |
 | [maekawatoshiki/altius](https://github.com/maekawatoshiki/altius) | MIT/Apache 双许可 | 备选纯 Rust ONNX 运行时，未采用 |
 | [tonyzhaozh/act](https://github.com/tonyzhaozh/act) | MIT | ACT 论文原始实现，用于理解模型结构 |
@@ -38,7 +38,7 @@
 
 ### 3.1 AI 生成
 
-- `act_infer/src/*.c` 的初版代码骨架（接口设计、CMake 双后端开关、参数解析）
+- `apps/act_infer/src/*.c` 的初版代码骨架（接口设计、CMake 双后端开关、参数解析）
 - `tools/export_onnx.py`、`export_onnx4d.py`、`make_calib_dataset.py`、`build_rknn.py`、`regress.py`
 - 文档初稿（本文件、`metrics.md`、`deploy.md`）
 

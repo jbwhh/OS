@@ -67,4 +67,4 @@ DIRECTION right
 STARRY_TASK1_ALL_DONE
 ```
 
-原始串口日志：[`assets/logs/task1_starryos_carveout.log`](../../assets/logs/task1_starryos_carveout.log)。
+原始串口日志：[`apps/act_infer/assets/logs/task1_starryos_carveout.log`](../../apps/act_infer/assets/logs/task1_starryos_carveout.log)。

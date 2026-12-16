@@ -5,7 +5,7 @@
 
 ## 1. 实现
 
-`act_infer/src/act_preprocess.c` 做了三件事：
+`apps/act_infer/src/act_preprocess.c` 做了三件事：
 
 1. **JPEG 解码**：`stb_image`（单头文件，公有领域）
 2. **缩放 320×240 → 224×224**：逐位复刻 PIL `ImagingResample` 的双线性滤波

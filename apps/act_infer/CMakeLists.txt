@@ -26,8 +26,8 @@ if(ACT_BACKEND_ORT)
     set(ORT_INC "${ACT_ORT_ROOT}/include/onnxruntime")
     find_library(ORT_LIB onnxruntime PATHS "${ACT_ORT_ROOT}/lib" "${ACT_ORT_ROOT}/lib/aarch64" NO_DEFAULT_PATH)
   else()
-    set(ORT_INC "${CMAKE_CURRENT_SOURCE_DIR}/../third_party/onnxruntime/include/onnxruntime")
-    find_library(ORT_LIB onnxruntime PATHS "${CMAKE_CURRENT_SOURCE_DIR}/../third_party/onnxruntime/lib/aarch64" NO_DEFAULT_PATH)
+    set(ORT_INC "${CMAKE_CURRENT_SOURCE_DIR}/../../third_party/onnxruntime/include/onnxruntime")
+    find_library(ORT_LIB onnxruntime PATHS "${CMAKE_CURRENT_SOURCE_DIR}/../../third_party/onnxruntime/lib/aarch64" NO_DEFAULT_PATH)
   endif()
   if(NOT ORT_LIB)
     message(FATAL_ERROR "找不到 libonnxruntime.so，请设置 -DACT_ORT_ROOT=<prefix>")
@@ -61,7 +61,7 @@ target_link_libraries(act_infer PRIVATE m ${ACT_EXTRA_LIBS})
 
 if(ACT_BACKEND_ORT)
   set_target_properties(act_infer PROPERTIES
-    BUILD_RPATH "${CMAKE_CURRENT_SOURCE_DIR}/../third_party/onnxruntime/lib/aarch64"
+    BUILD_RPATH "${CMAKE_CURRENT_SOURCE_DIR}/../../third_party/onnxruntime/lib/aarch64"
     INSTALL_RPATH "$ORIGIN/../third_party/onnxruntime/lib/aarch64")
 endif()
 

@@ -61,8 +61,8 @@ RKNN 的 `build(auto_hybrid=True)` 会逐层比较，把损失大的层回退 fl
 
 复现（需 checkpoint 与校准集）：
 ```bash
-python3 tools/build_rknn.py fp16   --onnx build/act_4d.onnx --out models/act_fp16.rknn
-python3 tools/build_rknn.py hybrid --onnx build/act_4d.onnx --out models/act_hybrid.rknn \
+python3 tools/build_rknn.py fp16   --onnx build/act_4d.onnx --out apps/act_infer/models/act_fp16.rknn
+python3 tools/build_rknn.py hybrid --onnx build/act_4d.onnx --out apps/act_infer/models/act_hybrid.rknn \
                                    --calib build/rknn/calib/dataset.txt
 ```
 
@@ -112,8 +112,8 @@ python3 tools/build_rknn.py hybrid --onnx build/act_4d.onnx --out models/act_hyb
 复现：
 
 ```bash
-./build/act_infer --backend rknn --model models/act_fp16.rknn \
-  --stats assets/stats.json --image assets/frame_000000.jpg \
+./build/act_infer --backend rknn --model apps/act_infer/models/act_fp16.rknn \
+  --stats apps/act_infer/assets/stats.json --image apps/act_infer/assets/frame_000000.jpg \
   --state 0,0 --core 3 --warmup 50 --iters 1000 --json
 ```
 
@@ -126,5 +126,5 @@ ACT_GOLDEN_RESULT pass=2 fail=0 backend=rknn
 STARRY_ACT_NPU_BOOT_OK
 ```
 
-原始日志：[`assets/logs/task2_ubuntu_freshboot.log`](../assets/logs/task2_ubuntu_freshboot.log)。
+原始日志：[`apps/act_infer/assets/logs/task2_ubuntu_freshboot.log`](../apps/act_infer/assets/logs/task2_ubuntu_freshboot.log)。
 说明修复（`ACT_BACKEND=rknn`）已持久化，且不依赖手工环境。

@@ -7,10 +7,10 @@ import sys
 import unittest
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parents[1]
+ROOT = Path(__file__).resolve().parents[3]
 BIN = Path(os.environ.get("ACT_INFER_BIN", str(ROOT / "build/act_infer")))
-STATS = ROOT / "assets" / "stats.json"
-IMAGE = ROOT / "assets" / "frame_000000.jpg"
+STATS = ROOT / "apps/act_infer/assets" / "stats.json"
+IMAGE = ROOT / "apps/act_infer/assets" / "frame_000000.jpg"
 
 
 class CLITest(unittest.TestCase):

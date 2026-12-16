@@ -1,0 +1,36 @@
+# 第三方组件与许可
+
+本仓库源码采用 Apache-2.0（`LICENSE`），文档采用 CC BY-SA 4.0（`LICENSE-docs`）。
+下列第三方组件版权归原权利人，其许可独立于本仓库。
+
+## 随仓库附带
+
+| 组件 | 路径 | 用途 | 许可 |
+|---|---|---|---|
+| ONNX Runtime（头文件 + aarch64 运行库） | `third_party/onnxruntime/` | 任务三 CPU 推理后端 | MIT（Microsoft） |
+| stb_image.h | `apps/act_infer/third_party/stb_image.h` | JPEG 解码 | 公有领域 / MIT |
+| RKNN 运行时 + 头文件 | `apps/act_infer/third_party/rknpu2/` | 任务二 NPU 推理后端 | Rockchip 专有（随 SDK 分发） |
+
+## 构建期使用（不随仓库分发）
+
+| 组件 | 用途 | 许可 |
+|---|---|---|
+| [tgoskits](https://github.com/rcore-os/tgoskits) | StarryOS 内核、rootfs、`cargo starry` 构建链、板级配置 | Apache-2.0 |
+| [官方 proj57](https://github.com/chenlongos/proj57) | `modeling_act.py` / `configuration_act.py`，加载 checkpoint 与导出 ONNX | 赛题材料 |
+| [rknn-toolkit2](https://github.com/airockchip/rknn-toolkit2) | ONNX → RKNN 转换 | Rockchip |
+| [TPU-MLIR](https://github.com/sophgo/tpu-mlir) | ONNX → MLIR → BF16 cvimodel（任务一） | Apache-2.0 |
+
+## 仅参考思路（未复制代码）
+
+以下仓库**无 LICENSE**，本团队仅阅读其思路，未复制任何代码：
+
+- `czwdysj/act-starryos-rk3588`：混合量化流程、`core_mask` 用法、板端 benchmark 设计。
+- `czwdysj/act-starryos-deploy`：QEMU ORT 路线、rootfs 注入方式；其 `stats.json` 仅用于**校验**归一化参数。
+- `manbo1234/proj57-starryos-sg2002-act`：BF16 cvimodel 路线、ION carveout 缺口、热路径日志降级经验。
+
+## 备选未采用
+
+- `maekawatoshiki/altius`（MIT/Apache）：备选纯 Rust ONNX 运行时。
+- `tonyzhaozh/act`（MIT）：ACT 论文原始实现，用于理解模型结构。
+
+详细出处见 [`attribution.md`](attribution.md) 与 [`../third_party/README.md`](../third_party/README.md)。

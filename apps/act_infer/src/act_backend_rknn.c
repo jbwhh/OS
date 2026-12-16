@@ -95,7 +95,7 @@ static int format_allowed(rknn_tensor_format fmt)
 }
 
 /*
- * 实测属性基准（models/act_fp16.rknn，RKNN API 2.5.0 / driver 0.9.8）：
+ * 实测属性基准（apps/act_infer/models/act_fp16.rknn，RKNN API 2.5.0 / driver 0.9.8）：
  *   in[0]  name=image n_dims=4 dims=[1,224,224,3] fmt=NHWC      type=FLOAT16 n_elems=150528
  *   in[1]  name=state n_dims=2 dims=[1,2]         fmt=UNDEFINED type=FLOAT16 n_elems=2
  *   out[0] name=action n_dims=3 dims=[1,8,3]      fmt=UNDEFINED type=FLOAT16 n_elems=24
