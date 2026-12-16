@@ -79,6 +79,10 @@ note "qemu: $QEMU_BIN ($($QEMU_BIN --version | head -1))"
 say "fetching tgoskits @ $REV into $WORK"
 if [ -d "$WORK/.git" ]; then
     note "existing checkout, fetching"
+    # 拒绝脏工作区，避免"固定 revision"实际携带本地未提交修改（M15）
+    if [ -n "$(git -C "$WORK" status --porcelain)" ]; then
+        die "work dir $WORK 有未提交修改，请先清理（固定 revision 需要干净工作区）"
+    fi
     git -C "$WORK" fetch --quiet origin || die "git fetch failed"
     git -C "$WORK" checkout --quiet "$REV" || die "cannot checkout $REV"
 else
@@ -126,9 +130,11 @@ if '"1024M"' not in src:
 
 # Resolve QEMU's data directory; add -L only if it is outside the default prefix
 try:
-    datadir = subprocess.run(
+    raw = subprocess.run(
         [qemu, "-L", "help"], capture_output=True, text=True, timeout=10
-    ).stdout.strip()
+    ).stdout
+    # 逐行取第一个绝对路径，避免多行输出被插入同一 TOML 字符串（M14）
+    datadir = next((l.strip() for l in raw.splitlines() if l.strip().startswith("/")), "")
 except Exception:
     datadir = ""
 if datadir and datadir.startswith("/") and not datadir.startswith("/usr/share/qemu") \

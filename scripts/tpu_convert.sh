@@ -58,13 +58,15 @@ case "$OUT_DIR" in "$ROOT"/*) ;; *) die "输出目录必须位于仓库内（只
 rel_onnx="$(python3 -c 'import os,sys; print(os.path.relpath(sys.argv[1], sys.argv[2]))' "$ONNX" "$ROOT")"
 rel_out="$(python3 -c 'import os,sys; print(os.path.relpath(sys.argv[1], sys.argv[2]))' "$OUT_DIR" "$ROOT")"
 
+# 路径通过环境变量传入，避免把 rel_onnx 直接拼进容器内 shell 源码（M17）
 docker run --rm --platform "$PLATFORM" \
-    -v "$ROOT":/proj -w "/proj/$rel_out" "$IMAGE" bash -lc "
+    -e REL_ONNX="$rel_onnx" \
+    -v "$ROOT":/proj -w "/proj/$rel_out" "$IMAGE" bash -lc '
         set -e
         model_transform.py \
             --model_name act4d \
-            --model_def /proj/$rel_onnx \
-            --input_shapes '[[1,3,224,224],[1,2]]' \
+            --model_def "/proj/$REL_ONNX" \
+            --input_shapes '"'"'[[1,3,224,224],[1,2]]'"'"' \
             --output_names action \
             --mlir act4d.mlir
         model_deploy.py \
@@ -73,6 +75,6 @@ docker run --rm --platform "$PLATFORM" \
             --chip cv181x \
             --model act_bf16.cvimodel
         ls -lh act_bf16.cvimodel
-    "
+    '
 
 echo "OK: $OUT_DIR/act_bf16.cvimodel"
