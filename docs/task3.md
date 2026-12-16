@@ -19,7 +19,7 @@
 
 ## 2. 实测输出
 
-原始日志：[`assets/logs/task3_qemu_pass.log`](../assets/logs/task3_qemu_pass.log)
+原始日志：[`apps/act_infer/assets/logs/task3_qemu_pass.log`](../apps/act_infer/assets/logs/task3_qemu_pass.log)
 （由 `scripts/run_qemu.sh` 于 2026-12-05 产生，退出码 0）
 
 ```
@@ -70,7 +70,7 @@ bash scripts/setup_starryos.sh          # 克隆 tgoskits、装工具链、拉 r
 ### 3.2 构建并注入
 
 ```bash
-cmake -S act_infer -B build -DACT_BACKEND_ORT=ON -DACT_BACKEND_RKNN=ON
+cmake -S apps/act_infer -B build -DACT_BACKEND_ORT=ON -DACT_BACKEND_RKNN=ON
 cmake --build build -j$(nproc)
 
 bash scripts/inject_rootfs.sh \

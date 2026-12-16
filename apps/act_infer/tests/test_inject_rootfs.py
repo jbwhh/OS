@@ -8,7 +8,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parents[1]
+ROOT = Path(__file__).resolve().parents[3]
 SCRIPT = ROOT / "scripts" / "inject_rootfs.sh"
 
 MOCK_DEBUGFS = r'''#!/usr/bin/env python3
@@ -79,11 +79,11 @@ sys.exit(0)
 
 FILES = {
     "build/act_infer": b"binary-content",
-    "assets/stats.json": b"{}",
-    "assets/frame_000000.jpg": b"jpg0",
-    "assets/frame_000227.jpg": b"jpg227",
-    "models/act_fp16.rknn": b"rknn-model",
-    "act_infer/third_party/rknpu2/librknnrt.so": b"rknn-lib",
+    "apps/act_infer/assets/stats.json": b"{}",
+    "apps/act_infer/assets/frame_000000.jpg": b"jpg0",
+    "apps/act_infer/assets/frame_000227.jpg": b"jpg227",
+    "apps/act_infer/models/act_fp16.rknn": b"rknn-model",
+    "apps/act_infer/third_party/rknpu2/librknnrt.so": b"rknn-lib",
     "third_party/onnxruntime/lib/aarch64/libonnxruntime.so.1.31.1": b"ort-lib",
     "scripts/guest/run_guest.sh": b"#!/bin/sh\n",
     "scripts/guest/act_golden.sh": b"ACT_BACKEND=@ACT_BACKEND@\n",

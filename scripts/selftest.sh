@@ -2,7 +2,7 @@
 # 自检：在干净克隆里应能直接跑通的路径，逐条验证。
 #
 # 用于防止文档写着可跑、实际在干净克隆中失败的回归
-# （例如 README 曾让用户对未入库的 models/act.onnx 跑门禁）。
+# （例如 README 曾让用户对未入库的 apps/act_infer/models/act.onnx 跑门禁）。
 #
 # 用法: scripts/selftest.sh [build_dir]
 set -uo pipefail
@@ -11,7 +11,7 @@ ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 BUILD="${1:-$ROOT/build}"
 cd "$ROOT"
 
-export LD_LIBRARY_PATH="$ROOT/third_party/onnxruntime/lib/aarch64:$ROOT/act_infer/third_party/rknpu2:${LD_LIBRARY_PATH:-}"
+export LD_LIBRARY_PATH="$ROOT/third_party/onnxruntime/lib/aarch64:$ROOT/apps/act_infer/third_party/rknpu2:${LD_LIBRARY_PATH:-}"
 
 pass=0
 fail=0
@@ -21,14 +21,14 @@ bad()  { printf '  FAIL  %s\n' "$1"; fail=$((fail+1)); }
 echo "== 仓库自检 (ROOT=$ROOT)"
 
 echo "-- 必需文件"
-for f in README.md LICENSE act_infer/CMakeLists.txt \
-         act_infer/src/act_main.c act_infer/src/act_preprocess.c \
-         act_infer/src/act_backend_ort.c act_infer/src/act_backend_rknn.c \
-         act_infer/src/act_stats.c \
-         act_infer/third_party/stb_image.h \
-         act_infer/third_party/rknpu2/librknnrt.so \
-         models/act_fp16.rknn assets/stats.json assets/reference_all.json \
-         assets/frame_000000.jpg assets/frame_000227.jpg \
+for f in README.md LICENSE apps/act_infer/CMakeLists.txt \
+         apps/act_infer/src/act_main.c apps/act_infer/src/act_preprocess.c \
+         apps/act_infer/src/act_backend_ort.c apps/act_infer/src/act_backend_rknn.c \
+         apps/act_infer/src/act_stats.c \
+         apps/act_infer/third_party/stb_image.h \
+         apps/act_infer/third_party/rknpu2/librknnrt.so \
+         apps/act_infer/models/act_fp16.rknn apps/act_infer/assets/stats.json apps/act_infer/assets/reference_all.json \
+         apps/act_infer/assets/frame_000000.jpg apps/act_infer/assets/frame_000227.jpg \
          scripts/check_golden.sh scripts/fetch_assets.sh \
          scripts/inject_rootfs.sh scripts/deploy_board.sh \
          scripts/setup_starryos.sh scripts/run_qemu.sh \
@@ -61,16 +61,16 @@ echo "-- 可执行文件"
 if [ -x "$BUILD/act_infer" ]; then
     echo "-- 黄金向量（NPU，仓库自带模型）"
     if bash scripts/check_golden.sh "$BUILD/act_infer" rknn \
-            models/act_fp16.rknn > /tmp/.selftest_rknn.log 2>&1; then
+            apps/act_infer/models/act_fp16.rknn > /tmp/.selftest_rknn.log 2>&1; then
         ok "rknn GOLDEN PASS"
     else
         bad "rknn 门禁（见 /tmp/.selftest_rknn.log）"
     fi
 
     echo "-- 黄金向量（CPU，模型需自行生成）"
-    if [ -f models/act.onnx ]; then
+    if [ -f apps/act_infer/models/act.onnx ]; then
         if bash scripts/check_golden.sh "$BUILD/act_infer" ort \
-                models/act.onnx > /tmp/.selftest_ort.log 2>&1; then
+                apps/act_infer/models/act.onnx > /tmp/.selftest_ort.log 2>&1; then
             ok "ort GOLDEN PASS"
         else
             bad "ort 门禁（见 /tmp/.selftest_ort.log）"
@@ -78,7 +78,7 @@ if [ -x "$BUILD/act_infer" ]; then
     else
         # 缺模型时应给出可执行指引而非笼统失败
         # 注意：check_golden.sh 此处刻意返回 2，pipefail 下需单独取输出
-        out=$(bash scripts/check_golden.sh "$BUILD/act_infer" ort models/act.onnx 2>&1 || true)
+        out=$(bash scripts/check_golden.sh "$BUILD/act_infer" ort apps/act_infer/models/act.onnx 2>&1 || true)
         if printf '%s\n' "$out" | grep -q '模型生成'; then
             ok "缺 act.onnx 时给出生成指引"
         else
