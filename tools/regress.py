@@ -10,6 +10,7 @@
 """
 import argparse
 import json
+import math
 import os
 import subprocess
 import sys
@@ -19,8 +20,20 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 
 
+FIRST_STEP_DIM = 3
+
+
 def _frame_error(frame: str, expected: str, message: str):
     return {"frame": frame, "expected": expected, "error": message}
+
+
+def _is_finite_number(value) -> bool:
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        return False
+    try:
+        return math.isfinite(float(value))
+    except (OverflowError, ValueError):
+        return False
 
 
 def _run_one(args, frame: str, expected: str):
@@ -80,6 +93,22 @@ def _run_one(args, frame: str, expected: str):
     if not isinstance(first_step, list):
         return _frame_error(frame, expected,
                             f"invalid first_step type: {type(first_step).__name__}")
+    if len(first_step) != FIRST_STEP_DIM:
+        return _frame_error(
+            frame, expected,
+            f"invalid first_step length: expected {FIRST_STEP_DIM}, "
+            f"got {len(first_step)}")
+    for idx, value in enumerate(first_step):
+        if not _is_finite_number(value):
+            return _frame_error(
+                frame, expected,
+                f"invalid first_step[{idx}]: expected finite number, "
+                f"got {value!r}")
+    for key in ("inference_ms", "preprocess_ms"):
+        if key in payload and not _is_finite_number(payload[key]):
+            return _frame_error(
+                frame, expected,
+                f"invalid {key}: expected finite number, got {payload[key]!r}")
     return {
         "frame": frame,
         "expected": expected,

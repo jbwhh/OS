@@ -156,6 +156,30 @@ static void test_stats(const char *official_stats)
                 "\"action\":{\"q01\":[-0.1,0.0,0.0],\"q99\":[0.2,0.2,0.0]}}",
                 0, "negative/inverted q99<q01", NULL);
     load_expect("{\"observation.state\":{\"q01\":[-0.079,0.0],"
+                "\"q99\":[-0.2,0.2]},"
+                "\"action\":{\"q01\":[-0.1,0.0,0.0],\"q99\":[0.2,0.2,0.0]}}",
+                0, "negative/inverted q99<q01", NULL);
+    load_expect("{\"observation.state\":{\"q01\":[-0.079,0.0],"
+                "\"q99\":[0.2,0.0]},"
+                "\"action\":{\"q01\":[-0.1,0.0,0.0],\"q99\":[0.2,0.2,0.0]}}",
+                0, "state zero-width 0/0 at index 1 rejected", NULL);
+    load_expect("{\"observation.state\":{\"q01\":[0.0,0.0],"
+                "\"q99\":[0.0,0.2]},"
+                "\"action\":{\"q01\":[-0.1,0.0,0.0],\"q99\":[0.2,0.2,0.0]}}",
+                0, "state zero-width 0/0 at index 0 rejected", NULL);
+    load_expect("{\"observation.state\":{\"q01\":[-0.079,0.0],"
+                "\"q99\":[0.2,0.2]},"
+                "\"action\":{\"q01\":[0.0,0.0,0.0],\"q99\":[0.0,0.2,0.0]}}",
+                0, "action zero-width 0/0 at index 0 rejected", NULL);
+    load_expect("{\"observation.state\":{\"q01\":[-0.079,0.0],"
+                "\"q99\":[0.2,0.2]},"
+                "\"action\":{\"q01\":[-0.1,0.0,0.0],\"q99\":[0.2,0.0,0.0]}}",
+                0, "action zero-width 0/0 at index 1 rejected", NULL);
+    load_expect("{\"observation.state\":{\"q01\":[-0.079,0.0],"
+                "\"q99\":[0.2,0.2]},"
+                "\"action\":{\"q01\":[-0.1,0.0,0.1],\"q99\":[0.2,0.2,0.1]}}",
+                0, "action index 2 nonzero zero-width rejected", NULL);
+    load_expect("{\"observation.state\":{\"q01\":[-0.079,0.0],"
                 "\"q99\":[0.2,0.2]},"
                 "\"action\":{\"q01\":[-0.1,0.1,0.0],\"q99\":[0.2,0.1,0.0]}}",
                 0, "degenerate nonzero q01==q99", NULL);
