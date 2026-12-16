@@ -19,7 +19,11 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 
 
-def run_one(args, frame: str, expected: str):
+def _frame_error(frame: str, expected: str, message: str):
+    return {"frame": frame, "expected": expected, "error": message}
+
+
+def _run_one(args, frame: str, expected: str):
     cmd = [
         args.binary,
         "--model", args.model,
@@ -35,32 +39,66 @@ def run_one(args, frame: str, expected: str):
     if args.ld_path:
         env["LD_LIBRARY_PATH"] = args.ld_path
     try:
-        p = subprocess.run(cmd, capture_output=True, text=True, timeout=args.timeout,
-                           env=env)
+        p = subprocess.run(cmd, capture_output=True, text=True,
+                           timeout=args.timeout, env=env)
     except subprocess.TimeoutExpired:
-        return {"frame": frame, "expected": expected, "error": "timeout"}
+        return _frame_error(frame, expected, "timeout")
+    except OSError as exc:
+        return _frame_error(frame, expected, f"run failed: {exc}")
     if p.returncode != 0:
-        return {"frame": frame, "expected": expected, "error": p.stderr.strip()[-400:]}
+        msg = p.stderr.strip()[-400:] or f"exit status {p.returncode}"
+        return _frame_error(frame, expected, msg)
+
     # --json 输出混在 stderr 的框架日志之后，取最后一个 { 开头的行
     payload = None
+    decode_error = None
     for line in p.stdout.splitlines()[::-1]:
         line = line.strip()
         if line.startswith("{"):
-            payload = json.loads(line)
+            try:
+                payload = json.loads(line)
+            except json.JSONDecodeError as exc:
+                decode_error = (f"invalid json: {exc.msg} "
+                                f"(line {exc.lineno} col {exc.colno})")
             break
+    if decode_error is not None:
+        return _frame_error(frame, expected, decode_error)
     if payload is None:
-        return {"frame": frame, "expected": expected, "error": "no json output"}
+        return _frame_error(frame, expected, "no json output")
+    if not isinstance(payload, dict):
+        return _frame_error(frame, expected, "json output is not an object")
+
+    missing = [key for key in ("direction", "first_step") if key not in payload]
+    if missing:
+        return _frame_error(frame, expected,
+                            "missing field(s): " + ", ".join(missing))
     got = payload["direction"]
+    if not isinstance(got, str):
+        return _frame_error(frame, expected,
+                            f"invalid direction type: {type(got).__name__}")
+    first_step = payload["first_step"]
+    if not isinstance(first_step, list):
+        return _frame_error(frame, expected,
+                            f"invalid first_step type: {type(first_step).__name__}")
     return {
         "frame": frame,
         "expected": expected,
         "got": got,
         "ok": got == expected,
-        "first_step": payload["first_step"],
+        "first_step": first_step,
         "inference_ms": payload.get("inference_ms"),
         "preprocess_ms": payload.get("preprocess_ms"),
         "vmhwm_kb": payload.get("vmhwm_kb"),
     }
+
+
+def run_one(args, frame: str, expected: str):
+    """单帧执行入口：任何异常都转为该帧的错误结果，不中断整批回归。"""
+    try:
+        return _run_one(args, frame, expected)
+    except Exception as exc:  # noqa: BLE001 - 单帧异常必须落入报告
+        return _frame_error(frame, expected,
+                            f"{type(exc).__name__}: {exc}")
 
 
 def main() -> int:
@@ -79,6 +117,13 @@ def main() -> int:
     ap.add_argument("--out", default=str(ROOT / "build/reports/regress.json"))
     ap.add_argument("--limit", type=int, default=0, help="只跑前 N 帧（调试用）")
     args = ap.parse_args()
+
+    if args.jobs <= 0:
+        ap.error("--jobs 必须 > 0")
+    if args.timeout <= 0:
+        ap.error("--timeout 必须 > 0")
+    if args.limit < 0:
+        ap.error("--limit 必须 >= 0")
 
     if args.frames_dir:
         args.frames_dir = Path(args.frames_dir)

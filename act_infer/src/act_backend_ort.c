@@ -2,6 +2,7 @@
 
 #include "act_backend.h"
 
+#include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -11,6 +12,7 @@
 #define IMAGE_ELEMS (1 * 1 * 3 * 224 * 224)
 #define STATE_DIM 2
 #define ACTION_ELEMS (1 * 8 * 3)
+#define MAX_DIMS 16
 
 typedef struct {
     const OrtApi *ort;
@@ -24,15 +26,138 @@ typedef struct {
     char *output_name;
 } OrtPriv;
 
+static int ort_report_status(OrtPriv *p, const char *where, OrtStatus *st)
+{
+    if (st) {
+        fprintf(stderr, "[ort] %s: %s\n", where, p->ort->GetErrorMessage(st));
+        p->ort->ReleaseStatus(st);
+    }
+    return -1;
+}
+
 #define CHECK_ORT(self, expr)                                                   \
     do {                                                                        \
         OrtStatus *_s = (expr);                                                 \
         if (_s) {                                                               \
             fprintf(stderr, "[ort] %s\n",                                       \
-                    ((OrtPriv *)(self)->priv)->ort->GetErrorMessage(_s));       \
+                    ((OrtPriv *)(self)->priv)->ort->GetErrorMessage(_s));      \
+            ((OrtPriv *)(self)->priv)->ort->ReleaseStatus(_s);                 \
             return -1;                                                          \
         }                                                                       \
     } while (0)
+
+static const char *ort_dtype_name(ONNXTensorElementDataType type)
+{
+    switch (type) {
+        case ONNX_TENSOR_ELEMENT_DATA_TYPE_FLOAT: return "FLOAT";
+        case ONNX_TENSOR_ELEMENT_DATA_TYPE_DOUBLE: return "DOUBLE";
+        case ONNX_TENSOR_ELEMENT_DATA_TYPE_FLOAT16: return "FLOAT16";
+        case ONNX_TENSOR_ELEMENT_DATA_TYPE_INT8: return "INT8";
+        case ONNX_TENSOR_ELEMENT_DATA_TYPE_UINT8: return "UINT8";
+        case ONNX_TENSOR_ELEMENT_DATA_TYPE_INT16: return "INT16";
+        case ONNX_TENSOR_ELEMENT_DATA_TYPE_UINT16: return "UINT16";
+        case ONNX_TENSOR_ELEMENT_DATA_TYPE_INT32: return "INT32";
+        case ONNX_TENSOR_ELEMENT_DATA_TYPE_UINT32: return "UINT32";
+        case ONNX_TENSOR_ELEMENT_DATA_TYPE_INT64: return "INT64";
+        case ONNX_TENSOR_ELEMENT_DATA_TYPE_BOOL: return "BOOL";
+        case ONNX_TENSOR_ELEMENT_DATA_TYPE_STRING: return "STRING";
+        default: return "UNKNOWN";
+    }
+}
+
+static void format_shape(const int64_t *dims, size_t rank, char *buf, size_t cap)
+{
+    if (!cap) return;
+    size_t pos = 0;
+    buf[pos++] = '[';
+    for (size_t i = 0; i < rank; ++i) {
+        int n = snprintf(buf + pos, cap - pos, "%s%lld", i ? "," : "",
+                         (long long)dims[i]);
+        if (n < 0) break;
+        if ((size_t)n >= cap - pos) {
+            pos = cap - 1;
+            break;
+        }
+        pos += (size_t)n;
+    }
+    if (pos + 2 <= cap) {
+        buf[pos++] = ']';
+        buf[pos] = '\0';
+    } else {
+        buf[cap - 1] = '\0';
+    }
+}
+
+static int ort_check_tensor_type(ActBackend *self, const char *role,
+                                 const OrtTypeInfo *type_info,
+                                 const int64_t *want_dims, size_t want_rank)
+{
+    OrtPriv *p = self->priv;
+    const OrtTensorTypeAndShapeInfo *info = NULL;
+    OrtStatus *st = p->ort->CastTypeInfoToTensorInfo(type_info, &info);
+    if (st) {
+        return ort_report_status(p, "CastTypeInfoToTensorInfo", st);
+    }
+    if (!info) {
+        fprintf(stderr, "[ort] %s is not a tensor type\n", role);
+        return -1;
+    }
+
+    ONNXTensorElementDataType elem = ONNX_TENSOR_ELEMENT_DATA_TYPE_UNDEFINED;
+    st = p->ort->GetTensorElementType(info, &elem);
+    if (st) {
+        return ort_report_status(p, "GetTensorElementType", st);
+    }
+    if (elem != ONNX_TENSOR_ELEMENT_DATA_TYPE_FLOAT) {
+        fprintf(stderr,
+                "[ort] %s dtype mismatch: expected FLOAT (%d), got %s (%d)\n",
+                role, (int)ONNX_TENSOR_ELEMENT_DATA_TYPE_FLOAT,
+                ort_dtype_name(elem), (int)elem);
+        return -1;
+    }
+
+    size_t rank = 0;
+    st = p->ort->GetDimensionsCount(info, &rank);
+    if (st) {
+        return ort_report_status(p, "GetDimensionsCount", st);
+    }
+    if (rank > MAX_DIMS) {
+        char wantbuf[128];
+        format_shape(want_dims, want_rank, wantbuf, sizeof(wantbuf));
+        fprintf(stderr,
+                "[ort] %s shape mismatch: expected %s (rank %zu), got rank %zu\n",
+                role, wantbuf, want_rank, rank);
+        return -1;
+    }
+    int64_t got[MAX_DIMS] = {0};
+    if (rank > 0) {
+        st = p->ort->GetDimensions(info, got, rank);
+        if (st) {
+            return ort_report_status(p, "GetDimensions", st);
+        }
+    }
+
+    int dims_ok = rank == want_rank;
+    if (dims_ok) {
+        for (size_t i = 0; i < want_rank; ++i) {
+            if (got[i] != want_dims[i]) {
+                dims_ok = 0;
+                break;
+            }
+        }
+    }
+    if (!dims_ok) {
+        char wantbuf[128], gotbuf[128];
+        format_shape(want_dims, want_rank, wantbuf, sizeof(wantbuf));
+        format_shape(got, rank, gotbuf, sizeof(gotbuf));
+        fprintf(stderr,
+                "[ort] %s shape mismatch: expected %s (rank %zu), got %s "
+                "(rank %zu)\n",
+                role, wantbuf, want_rank, gotbuf, rank);
+        return -1;
+    }
+    return 0;
+}
 
 static int ort_init(ActBackend *self, const char *model_path, int core_mask)
 {
@@ -61,28 +186,61 @@ static int ort_init(ActBackend *self, const char *model_path, int core_mask)
                 n_in, n_out);
         return -1;
     }
-    const char *names[2] = {"image", "state"};
+    const char *want_names[2] = {"image", "state"};
     CHECK_ORT(self, p->ort->GetAllocatorWithDefaultOptions(&p->alloc));
     for (size_t i = 0; i < 2; ++i) {
         char *got = NULL;
         CHECK_ORT(self, p->ort->SessionGetInputName(p->session, i, p->alloc,
                                                    &got));
-        if (strcmp(got, names[0]) == 0) {
-            p->input_image_name = got;
-        } else if (strcmp(got, names[1]) == 0) {
-            p->input_state_name = got;
-        } else {
-            fprintf(stderr, "[ort] unknown input %s\n", got);
+        if (strcmp(got, want_names[i]) != 0) {
+            fprintf(stderr,
+                    "[ort] input[%zu] name/order mismatch: expected \"%s\", "
+                    "got \"%s\"\n",
+                    i, want_names[i], got);
             p->alloc->Free(p->alloc, got);
             return -1;
         }
-    }
-    if (!p->input_image_name || !p->input_state_name) {
-        fprintf(stderr, "[ort] model must have both 'image' and 'state' inputs\n");
-        return -1;
+        if (i == 0) {
+            p->input_image_name = got;
+        } else {
+            p->input_state_name = got;
+        }
     }
     CHECK_ORT(self, p->ort->SessionGetOutputName(p->session, 0, p->alloc,
                                                 &p->output_name));
+
+    /* 输入/输出张量的完整类型与维度校验；任何必需查询失败都终止初始化 */
+    static const int64_t image_shape[5] = {1, 1, 3, 224, 224};
+    static const int64_t state_shape[2] = {1, STATE_DIM};
+    static const int64_t action_shape[3] = {1, 8, 3};
+    for (size_t i = 0; i < 2; ++i) {
+        OrtTypeInfo *ti = NULL;
+        OrtStatus *st = p->ort->SessionGetInputTypeInfo(p->session, i, &ti);
+        if (st) {
+            return ort_report_status(p, "SessionGetInputTypeInfo", st);
+        }
+        char role[64];
+        snprintf(role, sizeof(role), "input[%zu] (%s)", i, want_names[i]);
+        int rc = ort_check_tensor_type(
+            self, role, ti, i == 0 ? image_shape : state_shape,
+            i == 0 ? 5 : 2);
+        p->ort->ReleaseTypeInfo(ti);
+        if (rc != 0) {
+            return -1;
+        }
+    }
+    {
+        OrtTypeInfo *ti = NULL;
+        OrtStatus *st = p->ort->SessionGetOutputTypeInfo(p->session, 0, &ti);
+        if (st) {
+            return ort_report_status(p, "SessionGetOutputTypeInfo", st);
+        }
+        int rc = ort_check_tensor_type(self, "output[0]", ti, action_shape, 3);
+        p->ort->ReleaseTypeInfo(ti);
+        if (rc != 0) {
+            return -1;
+        }
+    }
     return 0;
 }
 
@@ -92,50 +250,126 @@ static int ort_run(ActBackend *self, const float *image, const float *state,
     OrtPriv *p = self->priv;
     int64_t img_shape[5] = {1, 1, 3, 224, 224};
     int64_t st_shape[2] = {1, STATE_DIM};
-    int64_t out_shape[3] = {1, 8, 3};
+    static const int64_t out_dims[3] = {1, 8, 3};
 
+    int rc = -1;
     OrtValue *in_img = NULL, *in_st = NULL, *out = NULL;
-    CHECK_ORT(self, p->ort->CreateTensorWithDataAsOrtValue(
-                        p->mem, (void *)image, IMAGE_ELEMS * sizeof(float),
-                        img_shape, 5, ONNX_TENSOR_ELEMENT_DATA_TYPE_FLOAT,
-                        &in_img));
-    CHECK_ORT(self, p->ort->CreateTensorWithDataAsOrtValue(
-                        p->mem, (void *)state, STATE_DIM * sizeof(float),
-                        st_shape, 2, ONNX_TENSOR_ELEMENT_DATA_TYPE_FLOAT,
-                        &in_st));
+    OrtTensorTypeAndShapeInfo *info = NULL;
+    OrtStatus *st = NULL;
+    void *raw = NULL;
+
+    st = p->ort->CreateTensorWithDataAsOrtValue(
+        p->mem, (void *)image, IMAGE_ELEMS * sizeof(float), img_shape, 5,
+        ONNX_TENSOR_ELEMENT_DATA_TYPE_FLOAT, &in_img);
+    if (st) {
+        ort_report_status(p, "create image tensor", st);
+        goto cleanup;
+    }
+    st = p->ort->CreateTensorWithDataAsOrtValue(
+        p->mem, (void *)state, STATE_DIM * sizeof(float), st_shape, 2,
+        ONNX_TENSOR_ELEMENT_DATA_TYPE_FLOAT, &in_st);
+    if (st) {
+        ort_report_status(p, "create state tensor", st);
+        goto cleanup;
+    }
 
     const char *in_names[2] = {p->input_image_name, p->input_state_name};
     const OrtValue *in_vals[2] = {in_img, in_st};
     const char *out_names[1] = {p->output_name};
 
-    OrtStatus *st = p->ort->Run(p->session, NULL, in_names, in_vals, 2,
-                                out_names, 1, &out);
-    p->ort->ReleaseValue(in_img);
-    p->ort->ReleaseValue(in_st);
+    st = p->ort->Run(p->session, NULL, in_names, in_vals, 2, out_names, 1,
+                     &out);
     if (st) {
-        fprintf(stderr, "[ort] run: %s\n", p->ort->GetErrorMessage(st));
-        p->ort->ReleaseStatus(st);
-        return -1;
+        ort_report_status(p, "run", st);
+        goto cleanup;
     }
 
-    /* 零拷贝读输出 */
-    void *raw = NULL;
-    CHECK_ORT(self, p->ort->GetTensorMutableData(out, &raw));
-    OrtTensorTypeAndShapeInfo *info = NULL;
-    CHECK_ORT(self, p->ort->GetTensorTypeAndShape(out, &info));
+    /* 零拷贝读输出，校验 dtype / 完整形状 / 元素数 */
+    st = p->ort->GetTensorMutableData(out, &raw);
+    if (st) {
+        ort_report_status(p, "GetTensorMutableData", st);
+        goto cleanup;
+    }
+    st = p->ort->GetTensorTypeAndShape(out, &info);
+    if (st) {
+        ort_report_status(p, "GetTensorTypeAndShape", st);
+        goto cleanup;
+    }
+
+    ONNXTensorElementDataType elem = ONNX_TENSOR_ELEMENT_DATA_TYPE_UNDEFINED;
+    st = p->ort->GetTensorElementType(info, &elem);
+    if (st) {
+        ort_report_status(p, "GetTensorElementType", st);
+        goto cleanup;
+    }
+    if (elem != ONNX_TENSOR_ELEMENT_DATA_TYPE_FLOAT) {
+        fprintf(stderr,
+                "[ort] output[0] dtype mismatch: expected FLOAT (%d), got %s "
+                "(%d)\n",
+                (int)ONNX_TENSOR_ELEMENT_DATA_TYPE_FLOAT,
+                ort_dtype_name(elem), (int)elem);
+        goto cleanup;
+    }
+
+    size_t rank = 0;
+    st = p->ort->GetDimensionsCount(info, &rank);
+    if (st) {
+        ort_report_status(p, "GetDimensionsCount", st);
+        goto cleanup;
+    }
+    if (rank > MAX_DIMS) {
+        fprintf(stderr,
+                "[ort] output[0] shape mismatch: expected [1,8,3], got rank %zu\n",
+                rank);
+        goto cleanup;
+    }
+    int64_t got_dims[MAX_DIMS] = {0};
+    if (rank > 0) {
+        st = p->ort->GetDimensions(info, got_dims, rank);
+        if (st) {
+            ort_report_status(p, "GetDimensions", st);
+            goto cleanup;
+        }
+    }
+    int shape_ok = rank == 3;
+    if (shape_ok) {
+        for (size_t i = 0; i < 3; ++i) {
+            if (got_dims[i] != out_dims[i]) {
+                shape_ok = 0;
+                break;
+            }
+        }
+    }
+    if (!shape_ok) {
+        char gotbuf[128];
+        format_shape(got_dims, rank, gotbuf, sizeof(gotbuf));
+        fprintf(stderr,
+                "[ort] output[0] shape mismatch: expected [1,8,3], got %s "
+                "(rank %zu)\n",
+                gotbuf, rank);
+        goto cleanup;
+    }
+
     size_t count = 0;
-    CHECK_ORT(self, p->ort->GetTensorShapeElementCount(info, &count));
+    st = p->ort->GetTensorShapeElementCount(info, &count);
+    if (st) {
+        ort_report_status(p, "GetTensorShapeElementCount", st);
+        goto cleanup;
+    }
     if (count != ACTION_ELEMS) {
-        fprintf(stderr, "[ort] output count %zu != %d\n", count, ACTION_ELEMS);
-        p->ort->ReleaseTensorTypeAndShapeInfo(info);
-        p->ort->ReleaseValue(out);
-        return -1;
+        fprintf(stderr, "[ort] output element count mismatch: expected %d, got %zu\n",
+                ACTION_ELEMS, count);
+        goto cleanup;
     }
     memcpy(action_out, raw, ACTION_ELEMS * sizeof(float));
-    p->ort->ReleaseTensorTypeAndShapeInfo(info);
-    p->ort->ReleaseValue(out);
-    (void)out_shape;
-    return 0;
+    rc = 0;
+
+cleanup:
+    if (info) p->ort->ReleaseTensorTypeAndShapeInfo(info);
+    if (out) p->ort->ReleaseValue(out);
+    if (in_st) p->ort->ReleaseValue(in_st);
+    if (in_img) p->ort->ReleaseValue(in_img);
+    return rc;
 }
 
 static void ort_reset(ActBackend *self) { (void)self; }

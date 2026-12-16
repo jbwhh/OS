@@ -1,0 +1,43 @@
+#!/usr/bin/env bash
+# 轻量主机端单元测试：不依赖 ORT/RKNN 模型或 NPU 设备。
+set -euo pipefail
+
+ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+BUILD="$(mktemp -d)"
+trap 'rm -rf "$BUILD"' EXIT
+
+CC="${CC:-cc}"
+CFLAGS=(-std=c11 -O2 -Wall -Wextra -I"$ROOT/act_infer/src"
+        -I"$ROOT/act_infer/third_party")
+
+echo "== 编译并运行 C 核心测试"
+"$CC" "${CFLAGS[@]}" \
+    "$ROOT/tests/test_core.c" \
+    "$ROOT/act_infer/src/act_stats.c" \
+    "$ROOT/act_infer/src/act_preprocess.c" \
+    -lm -o "$BUILD/test_core"
+"$BUILD/test_core" "$ROOT/assets/stats.json"
+
+echo "== 编译 CLI stub 测试程序"
+"$CC" "${CFLAGS[@]}" -DACT_WITH_ORT=1 \
+    "$ROOT/act_infer/src/act_main.c" \
+    "$ROOT/act_infer/src/act_preprocess.c" \
+    "$ROOT/act_infer/src/act_stats.c" \
+    "$ROOT/tests/stub_backend.c" \
+    -lm -o "$BUILD/act_infer_stub"
+
+export ACT_INFER_BIN="$BUILD/act_infer_stub"
+
+echo "== CLI 参数测试"
+python3 "$ROOT/tests/test_cli.py" -v
+
+echo "== regress.py 测试"
+python3 "$ROOT/tests/test_regress.py" -v
+
+echo "== inject_rootfs.sh 测试"
+python3 "$ROOT/tests/test_inject_rootfs.py" -v
+
+echo "== build_rknn.py 测试"
+python3 "$ROOT/tests/test_build_rknn.py" -v
+
+echo "ALL HOST TESTS PASS"
