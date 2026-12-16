@@ -39,10 +39,10 @@
 | `frame_000221` | +1.56e-04 | -3.37e-05 | right | left |
 | `frame_000379` | +2.64e-05 | -5.28e-05 | right | left |
 
-原始 JSON：`assets/regress_ort.json`、`assets/regress_rknn_fp16.json`。
+原始 JSON：`apps/act_infer/assets/regress_ort.json`、`apps/act_infer/assets/regress_rknn_fp16.json`。
 
 复现：
 ```bash
 python tools/regress.py --binary ./build/act_infer --backend rknn \
-  --model models/act_fp16.rknn --core 3 --jobs 2
+  --model apps/act_infer/models/act_fp16.rknn --core 3 --jobs 2
 ```

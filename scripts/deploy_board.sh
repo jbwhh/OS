@@ -35,17 +35,17 @@ fi
 [ -d "$DEST" ] || mkdir -p "$DEST"
 
 BIN="$ROOT/build/act_infer"
-STATS="$ROOT/assets/stats.json"
-GOLDEN="$ROOT/assets"
+STATS="$ROOT/apps/act_infer/assets/stats.json"
+GOLDEN="$ROOT/apps/act_infer/assets"
 GUEST="$ROOT/scripts/guest"
-RKNN_LIB="$ROOT/act_infer/third_party/rknpu2/librknnrt.so"
+RKNN_LIB="$ROOT/apps/act_infer/third_party/rknpu2/librknnrt.so"
 ORT_LIB="$ROOT/third_party/onnxruntime/lib/aarch64/libonnxruntime.so.1.31.1"
 
 need=("$BIN" "$STATS" "$GOLDEN/frame_000000.jpg" "$GOLDEN/frame_000227.jpg" \
       "$GUEST/run_guest.sh" "$GUEST/act_golden.sh")
 case "$BACKEND" in
-    rknn) MODEL="$ROOT/models/act_fp16.rknn"; need+=("$MODEL" "$RKNN_LIB" "$ORT_LIB") ;;
-    ort)  MODEL="$ROOT/models/act.onnx";      need+=("$MODEL" "$RKNN_LIB" "$ORT_LIB") ;;
+    rknn) MODEL="$ROOT/apps/act_infer/models/act_fp16.rknn"; need+=("$MODEL" "$RKNN_LIB" "$ORT_LIB") ;;
+    ort)  MODEL="$ROOT/apps/act_infer/models/act.onnx";      need+=("$MODEL" "$RKNN_LIB" "$ORT_LIB") ;;
     *) echo "--backend 只支持 ort 或 rknn" >&2; exit 2 ;;
 esac
 

@@ -311,7 +311,7 @@ static void test_preprocess(void)
 int main(int argc, char **argv)
 {
     const char *stats_path =
-        argc > 1 ? argv[1] : "assets/stats.json";
+        argc > 1 ? argv[1] : "apps/act_infer/assets/stats.json";
     test_stats(stats_path);
     test_preprocess();
     if (failures) {

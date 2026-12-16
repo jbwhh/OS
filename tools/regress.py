@@ -135,10 +135,10 @@ def main() -> int:
     ap.add_argument("--binary", default=str(ROOT / "build/act_infer"))
     ap.add_argument("--model", required=True)
     ap.add_argument("--backend", default="ort", choices=["ort", "rknn"])
-    ap.add_argument("--stats", default=str(ROOT / "assets/stats.json"))
+    ap.add_argument("--stats", default=str(ROOT / "apps/act_infer/assets/stats.json"))
     ap.add_argument("--frames-dir", default="",
-                    help="JPEG 目录；留空则自动选择 official_assets/... 或 assets/")
-    ap.add_argument("--reference", default=str(ROOT / "assets/reference_all.json"))
+                    help="JPEG 目录；留空则自动选择 official_assets/... 或 apps/act_infer/assets/")
+    ap.add_argument("--reference", default=str(ROOT / "apps/act_infer/assets/reference_all.json"))
     ap.add_argument("--jobs", type=int, default=4)
     ap.add_argument("--core", type=int, default=0)
     ap.add_argument("--timeout", type=int, default=300)
@@ -159,7 +159,7 @@ def main() -> int:
     else:
         candidates = [
             ROOT / "official_assets/dataset/videos/observation.images.fpv/chunk-000",
-            ROOT / "assets",
+            ROOT / "apps/act_infer/assets",
         ]
         args.frames_dir = next((c for c in candidates if c.is_dir()), candidates[-1])
 
