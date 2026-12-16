@@ -42,6 +42,8 @@ GOLDEN = {
 
 
 def load_checkpoint(path=MODEL_PATH, device="cpu"):
+    # NOTE(security, CODE_REVIEW H0a): weights_only=False 会恢复完整 pickle，
+    # 仅用于加载官方/可信源 checkpoint。建议固定并校验 SHA-256，或改 weights_only=True。
     ckpt = torch.load(str(path), map_location=device, weights_only=False)
     if "model_state_dict" in ckpt:
         state_dict = ckpt["model_state_dict"]

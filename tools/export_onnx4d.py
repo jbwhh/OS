@@ -64,6 +64,7 @@ def main():
         diff = float(np.max(np.abs(chunk - ref_by_frame[name])))
         max_diff = max(max_diff, diff)
         print(f"{name}: max_abs_diff={diff:.3e}")
+    # NOTE(test, CODE_REVIEW H1): 同 export_onnx.py，assert 可被 -O 删除、NaN 可绕过。
     assert max_diff < 1e-3, f"4D ONNX 与参考差异过大: {max_diff}"
     print("4D ONNX VERIFY PASS")
 
