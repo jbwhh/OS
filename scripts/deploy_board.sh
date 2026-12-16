@@ -69,7 +69,16 @@ ldconfig 2>/dev/null || true
 
 # 本机先自检（与 StarryOS 内跑的是同一份程序、同一批输入）
 echo "== 本机 Linux 侧自检"
-"$DEST/run_guest.sh" "$BACKEND" 2>&1 | tail -8
+set +e
+selfcheck_out="$("$DEST/run_guest.sh" "$BACKEND" 2>&1)"
+selfcheck_rc=$?
+set -e
+printf '%s\n' "$selfcheck_out" | tail -8
+# 不能依赖管道退出码：显式校验真实退出码与黄金判定标记
+if [ "$selfcheck_rc" -ne 0 ] || ! printf '%s' "$selfcheck_out" | grep -q "ACT_GOLDEN_RESULT pass=2 fail=0"; then
+    echo "本机自检未通过（退出码 $selfcheck_rc），部署中止" >&2
+    exit 1
+fi
 
 cat <<EOF
 

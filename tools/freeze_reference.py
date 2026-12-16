@@ -5,6 +5,8 @@ latent 固定为零（infer_cvae=False），保证可复现、可导出静态 ON
 
 import argparse
 import json
+import math
+import os
 from pathlib import Path
 
 import torch
@@ -38,6 +40,14 @@ def main():
 
     if args.all:
         frames = sorted(p.name for p in frame_path("").parent.glob("*.jpg"))
+        # 拒绝空目录与不完整数据集：空集/缺黄金帧会在后续被误判为 GOLDEN PASS
+        if not frames:
+            raise SystemExit("--all：数据目录没有任何 .jpg 帧，拒绝生成空参考")
+        missing_golden = [g for g in GOLDEN if g not in frames]
+        if missing_golden:
+            raise SystemExit(f"--all：缺少必需黄金帧 {missing_golden}")
+        if len(frames) != 666:
+            print(f"警告：--all 帧数为 {len(frames)}，非预期 666，参考可能不是全集")
     elif args.frames:
         frames = args.frames
     else:
@@ -65,14 +75,30 @@ def main():
             "expected": expected,
         })
 
+    # 写前校验：非空、帧名唯一、全部数值有限，避免空/损坏参考被当作有效基线
+    if not records:
+        raise SystemExit("未生成任何参考记录")
+    names = [r["frame"] for r in records]
+    if len(set(names)) != len(names):
+        raise SystemExit("参考记录存在重复帧名")
+    for r in records:
+        if not all(math.isfinite(v) for v in r["first_step"]):
+            raise SystemExit(f"{r['frame']}: first_step 含 NaN/Inf")
+        if not all(math.isfinite(v) for v in r["action_chunk"]):
+            raise SystemExit(f"{r['frame']}: action_chunk 含 NaN/Inf")
+
     BUILD_DIR.mkdir(parents=True, exist_ok=True)
-    OUT.write_text(json.dumps({
+    # 原子写：先写临时文件再替换，allow_nan=False 兜底拒绝非有限值
+    payload = {
         "torch": torch.__version__,
         "checkpoint": str(MODEL_PATH),
         "infer_cvae": False,
         "stats": stats,
         "frames": records,
-    }, indent=2))
+    }
+    tmp = OUT.with_suffix(".json.part")
+    tmp.write_text(json.dumps(payload, indent=2, allow_nan=False))
+    os.replace(tmp, OUT)
     print(f"written {OUT}")
     if not ok:
         raise SystemExit("黄金向量不一致")

@@ -57,20 +57,38 @@ check() {
     frame="$1"
     expected="$2"
     out="$("$BIN" --backend "$BACKEND" --model "$MODEL" --stats "$STATS" \
-        --image "$ASSETS/${frame}.jpg" --core "$CORE" --iters "$ITERS" 2>&1)"
+        --image "$ASSETS/${frame}.jpg" --core "$CORE" --iters "$ITERS" --json 2>&1)"
     rc=$?
-    dir="$(printf '%s\n' "$out" | sed -n 's/^direction=//p' | head -1)"
-    first="$(printf '%s\n' "$out" | sed -n 's/^first_step //p' | head -1)"
-    ms="$(printf '%s\n' "$out" | sed -n 's/^inference_ms=//p' | head -1)"
     if [ $rc -ne 0 ]; then
         echo "FAIL $frame: 推理程序退出码 $rc"
         printf '%s\n' "$out" | tail -8
         fail=$((fail + 1))
-    elif [ "$dir" = "$expected" ]; then
-        echo "PASS $frame: $first -> $dir  ($ms)"
+        return
+    fi
+    # 严格 JSON 校验：direction 匹配且 first_step 为 3 个有限数值（拒绝 NaN/Inf）
+    verdict="$(printf '%s' "$out" | python3 - "$expected" <<'PY'
+import json, math, sys
+expected = sys.argv[1]
+raw = sys.stdin.read()
+start = raw.find('{"backend"')
+data = {}
+if start >= 0:
+    try:
+        data = json.loads(raw[start:])
+    except Exception:
+        data = {}
+fs = data.get("first_step")
+ok = (data.get("direction") == expected and isinstance(fs, list) and len(fs) == 3
+      and all(isinstance(v, (int, float)) and math.isfinite(v) for v in fs))
+print("PASS" if ok else "FAIL")
+PY
+)"
+    if [ "$verdict" = "PASS" ]; then
+        echo "PASS $frame -> $expected"
         pass=$((pass + 1))
     else
-        echo "FAIL $frame: $first -> $dir (expected $expected)"
+        echo "FAIL $frame: direction/first_step 校验未过（期望 $expected）"
+        printf '%s\n' "$out" | tail -3
         fail=$((fail + 1))
     fi
 }

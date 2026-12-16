@@ -57,15 +57,23 @@ def main():
                     for r in ref["frames"]}
     max_diff = 0.0
     for name in GOLDEN:
+        if name not in ref_by_frame:
+            raise RuntimeError(f"reference.json 缺少 {name}")
         image = process_image(frame_path(name)).squeeze(1)  # [1,3,224,224]
         state = normalize_state([0.0] * config["state_dim"], stats)
         out = sess.run(["action"], {"image": image.numpy(), "state": state.numpy()})[0]
         chunk = denormalize_action(torch.from_numpy(out[0]), stats).numpy()
+        # 显式拒绝 NaN/Inf，避免 max() 静默保留旧值误判 PASS
+        if not np.all(np.isfinite(chunk)):
+            raise RuntimeError(f"{name}: 模型输出含 NaN/Inf，数值无效")
         diff = float(np.max(np.abs(chunk - ref_by_frame[name])))
+        if not np.isfinite(diff):
+            raise RuntimeError(f"{name}: 输出与参考的差异为 NaN/Inf")
         max_diff = max(max_diff, diff)
         print(f"{name}: max_abs_diff={diff:.3e}")
-    # NOTE(test, CODE_REVIEW H1): 同 export_onnx.py，assert 可被 -O 删除、NaN 可绕过。
-    assert max_diff < 1e-3, f"4D ONNX 与参考差异过大: {max_diff}"
+    # 永久生效的阈值检查（替代 assert，python -O 不会删除）
+    if not (max_diff < 1e-3):
+        raise RuntimeError(f"4D ONNX 与参考差异过大: {max_diff}")
     print("4D ONNX VERIFY PASS")
 
 
