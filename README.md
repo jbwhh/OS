@@ -155,7 +155,7 @@ cp build/act.onnx models/act.onnx   # 供 check_golden.sh / inject_rootfs.sh 使
 | [预处理一致性](docs/preprocess.md) | 与 torchvision 的逐位对齐与剩余差异来源 |
 | [部署指南](docs/deploy.md) | 真板 / QEMU StarryOS 完整步骤 |
 | [任务一](docs/task1.md) | SG2002 TPU：BF16 cvimodel、板端 86 ms、GELU 不能改 ReLU |
-| [上传到 GitLab](docs/upload.md) | 体积实测、推送 / LFS / 分片方案、克隆自检 |
+| [上传到 GitHub](docs/upload.md) | 体积实测、令牌认证、推送 / LFS 方案、克隆自检 |
 | [借鉴来源与 AI 使用说明](docs/attribution.md) | 逐条来源 + AI/人工分工 |
 
 ## 许可
