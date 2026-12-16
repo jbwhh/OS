@@ -16,22 +16,22 @@
 
 ```bash
 # 1) 编译（两个后端一起编，得到单一可执行文件）
-cmake -S act_infer -B build -DACT_BACKEND_ORT=ON -DACT_BACKEND_RKNN=ON
+cmake -S apps/act_infer -B build -DACT_BACKEND_ORT=ON -DACT_BACKEND_RKNN=ON
 cmake --build build -j8
 
 # 2) 运行库路径
-export LD_LIBRARY_PATH=$PWD/third_party/onnxruntime/lib/aarch64:$PWD/act_infer/third_party/rknpu2:$LD_LIBRARY_PATH
+export LD_LIBRARY_PATH=$PWD/third_party/onnxruntime/lib/aarch64:$PWD/apps/act_infer/third_party/rknpu2:$LD_LIBRARY_PATH
 
 # 3) CPU 后端
-./build/act_infer --backend ort --model models/act.onnx \
-  --stats assets/stats.json --image assets/frame_000000.jpg --iters 3
+./build/act_infer --backend ort --model apps/act_infer/models/act.onnx \
+  --stats apps/act_infer/assets/stats.json --image apps/act_infer/assets/frame_000000.jpg --iters 3
 
 # 4) NPU 后端（三核）
-./build/act_infer --backend rknn --model models/act_fp16.rknn \
-  --stats assets/stats.json --image assets/frame_000000.jpg --core 3 --iters 3
+./build/act_infer --backend rknn --model apps/act_infer/models/act_fp16.rknn \
+  --stats apps/act_infer/assets/stats.json --image apps/act_infer/assets/frame_000000.jpg --core 3 --iters 3
 
 # 5) 门禁
-bash scripts/check_golden.sh ./build/act_infer rknn models/act_fp16.rknn
+bash scripts/check_golden.sh ./build/act_infer rknn apps/act_infer/models/act_fp16.rknn
 ```
 
 NPU 设备：`/dev/dri/card2`，驱动名 `RKNPU`，设备树节点 `/npu@fdab0000`
@@ -166,8 +166,8 @@ python tools/export_onnx4d.py           # -> build/act_4d.onnx
 python tools/make_calib_dataset.py --count 128
 
 # RKNN
-python tools/build_rknn.py fp16   --onnx build/act_4d.onnx --out models/act_fp16.rknn
-python3 tools/build_rknn.py hybrid --onnx build/act_4d.onnx --out models/act_hybrid.rknn \
+python tools/build_rknn.py fp16   --onnx build/act_4d.onnx --out apps/act_infer/models/act_fp16.rknn
+python3 tools/build_rknn.py hybrid --onnx build/act_4d.onnx --out apps/act_infer/models/act_hybrid.rknn \
                                   --calib build/rknn/calib/dataset.txt
 ```
 

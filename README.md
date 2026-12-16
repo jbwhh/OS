@@ -81,29 +81,24 @@ bash scripts/run_qemu.sh            # 启动并按 pass/fail 返回退出码
 ## 目录结构
 
 ```
-act_infer/                推理程序（C11）
-  src/act_main.c            参数解析、计时、/proc/self/status 内存统计、JSON/文本输出
-  src/act_preprocess.c      stb_image JPEG 解码 + PIL 逐位兼容缩放 + ImageNet 归一化
-  src/act_backend_ort.c     ONNX Runtime C API 后端（任务三）
-  src/act_backend_rknn.c    RKNN C API 后端（任务二）
-  src/act_stats.c           官方 stats.json 最小解析器（零依赖）
+apps/act_infer/           ACT 推理程序（C11，双后端）
+  src/                      act_main.c / act_preprocess.c / act_backend_ort.c
+                            / act_backend_rknn.c / act_stats.c
   third_party/              stb_image.h、rknn_api.h、librknnrt.so 2.5.0
-tools/                    主机侧工具
-  common.py / freeze_reference.py / export_onnx.py / export_onnx4d.py
-  make_calib_dataset.py     RKNN 校准集（用真实 state，非常量）
-  build_rknn.py             ONNX → RKNN（fp16 / 混合量化）
-  regress.py                666 帧全量回归
-  prepare_tpu_onnx.py       任务一 TPU-MLIR 预处理
-  fetch_frames.sh           拉取数据集 666 帧
-scripts/                  门禁与部署
-  setup_starryos.sh         赛题三：从零准备 tgoskits + rootfs + 内核
-  run_qemu.sh               赛题三：启动 StarryOS 并按 pass/fail 断言
-  inject_rootfs.sh          把程序与模型注入 rootfs（QEMU 用）
-  deploy_board.sh           真板部署（写 Linux 根分区，不走镜像）
-  check_golden.sh           黄金向量门禁
-models/                   act_fp16.rknn (98 MB，提交版；混合量化模型按 docs/metrics.md §4 生成)
-assets/                   stats.json、黄金帧、全量参考、回归原始数据
-docs/                     指标 / 回归 / 预处理 / 部署 / 任务一 / 借鉴来源与 AI 说明
+  models/                   act_fp16.rknn（98 MB，提交版；act.onnx 按需生成）
+  assets/                   stats.json、黄金帧、全量参考、回归原始数据
+  tests/                    主机端单元测试（core / cli / regress / inject_rootfs / build_rknn）
+  scripts/build_host.sh     宿主机 / 板端一键构建
+  configs/                  板级配置（基于 tgoskits）
+tools/                    主机侧工具（ONNX 导出、RKNN 转换、666 帧回归、TPU 预处理）
+scripts/                  门禁与部署（setup_starryos / run_qemu / inject_rootfs
+                            / deploy_board / check_golden / ci）
+docs/                     指标 / 回归 / 预处理 / 部署 / 任务 / 借鉴来源与 AI 说明 / 设计方案
+patches/                  对 tgoskits 等的补丁
+report/sections/          技术报告源
+slides/                   汇报幻灯片
+video/                    演示视频说明
+third_party/              ONNX Runtime 头文件与 aarch64 运行库
 ```
 
 ## 快速开始
@@ -112,36 +107,36 @@ docs/                     指标 / 回归 / 预处理 / 部署 / 任务一 / 借
 # 依赖：gcc、cmake、aarch64 Linux。ORT 与 librknnrt 已随仓库附带。
 
 # 1) 编译（可只编一个后端，缩小体积）
-cmake -S act_infer -B build -DACT_BACKEND_ORT=ON -DACT_BACKEND_RKNN=ON
+cmake -S apps/act_infer -B build -DACT_BACKEND_ORT=ON -DACT_BACKEND_RKNN=ON
 cmake --build build -j8
 
 # 2) 运行库路径
-export LD_LIBRARY_PATH=$PWD/third_party/onnxruntime/lib/aarch64:$PWD/act_infer/third_party/rknpu2:$LD_LIBRARY_PATH
+export LD_LIBRARY_PATH=$PWD/third_party/onnxruntime/lib/aarch64:$PWD/apps/act_infer/third_party/rknpu2:$LD_LIBRARY_PATH
 
 # 3) 黄金向量门禁（方向不对即非 0 退出）
 #    NPU：仓库自带模型，克隆后立即可跑
-bash scripts/check_golden.sh ./build/act_infer rknn models/act_fp16.rknn
+bash scripts/check_golden.sh ./build/act_infer rknn apps/act_infer/models/act_fp16.rknn
 
-#    CPU：需先生成 models/act.onnx（见下方「模型生成」，194 MB 不入库）
-bash scripts/check_golden.sh ./build/act_infer ort  models/act.onnx
+#    CPU：需先生成 apps/act_infer/models/act.onnx（见下方「模型生成」，194 MB 不入库）
+bash scripts/check_golden.sh ./build/act_infer ort  apps/act_infer/models/act.onnx
 
 # 4) 全量回归（需先拉取 666 帧：bash scripts/fetch_assets.sh --frames）
 python3 tools/regress.py --binary ./build/act_infer --backend rknn \
-  --model models/act_fp16.rknn --core 3 --jobs 2
+  --model apps/act_infer/models/act_fp16.rknn --core 3 --jobs 2
 ```
 
 ## 模型生成
 
-仓库**自带** `models/act_fp16.rknn`（98 MB），任务二开箱可用。
+仓库**自带** `apps/act_infer/models/act_fp16.rknn`（98 MB），任务二开箱可用。
 
-`models/act.onnx`（194 MB，任务三 CPU 路径用）不入库，按下面生成：
+`apps/act_infer/models/act.onnx`（194 MB，任务三 CPU 路径用）不入库，按下面生成：
 
 ```bash
 bash scripts/fetch_assets.sh        # 官方 checkpoint + 数据集 + 666 帧
 python3 tools/freeze_reference.py --all
 python3 tools/export_onnx.py        # -> build/act.onnx
 python3 tools/export_onnx4d.py      # -> build/act_4d.onnx（RKNN 转换用）
-cp build/act.onnx models/act.onnx   # 供 check_golden.sh / inject_rootfs.sh 使用
+cp build/act.onnx apps/act_infer/models/act.onnx   # 供 check_golden.sh / inject_rootfs.sh 使用
 ```
 
 ## 文档

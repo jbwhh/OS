@@ -28,17 +28,17 @@ done
 command -v debugfs >/dev/null || { echo "需要 e2fsprogs 的 debugfs" >&2; exit 1; }
 
 BIN="$ROOT/build/act_infer"
-STATS="$ROOT/assets/stats.json"
-GOLDEN_DIR="$ROOT/assets"
+STATS="$ROOT/apps/act_infer/assets/stats.json"
+GOLDEN_DIR="$ROOT/apps/act_infer/assets"
 HOST_DIR="$ROOT/scripts/guest"
-RKNN_LIB="$ROOT/act_infer/third_party/rknpu2/librknnrt.so"
+RKNN_LIB="$ROOT/apps/act_infer/third_party/rknpu2/librknnrt.so"
 ORT_LIB="$ROOT/third_party/onnxruntime/lib/aarch64/libonnxruntime.so.1.31.1"
 
 need=("$BIN" "$STATS" "$GOLDEN_DIR/frame_000000.jpg" "$GOLDEN_DIR/frame_000227.jpg" \
       "$HOST_DIR/run_guest.sh" "$HOST_DIR/act_golden.sh")
 case "$BACKEND" in
-    rknn) MODEL="$ROOT/models/act_fp16.rknn"; need+=("$MODEL" "$RKNN_LIB" "$ORT_LIB") ;;
-    ort)  MODEL="$ROOT/models/act.onnx";      need+=("$MODEL" "$RKNN_LIB" "$ORT_LIB") ;;
+    rknn) MODEL="$ROOT/apps/act_infer/models/act_fp16.rknn"; need+=("$MODEL" "$RKNN_LIB" "$ORT_LIB") ;;
+    ort)  MODEL="$ROOT/apps/act_infer/models/act.onnx";      need+=("$MODEL" "$RKNN_LIB" "$ORT_LIB") ;;
     *) echo "--backend 只支持 ort 或 rknn" >&2; exit 2 ;;
 esac
 
@@ -50,11 +50,11 @@ if [ ${#missing[@]} -gt 0 ]; then
     cat >&2 <<EOF
 
 先完成构建：
-  cmake -S act_infer -B build -DACT_BACKEND_ORT=ON -DACT_BACKEND_RKNN=ON
+  cmake -S apps/act_infer -B build -DACT_BACKEND_ORT=ON -DACT_BACKEND_RKNN=ON
   cmake --build build -j\$(nproc)
 
-仓库自带 models/act_fp16.rknn，任务二用 --backend rknn 即可。
-任务三的 models/act.onnx（194 MB）不入库，按 README 用
+仓库自带 apps/act_infer/models/act_fp16.rknn，任务二用 --backend rknn 即可。
+任务三的 apps/act_infer/models/act.onnx（194 MB）不入库，按 README 用
 scripts/fetch_assets.sh + tools/export_onnx.py 生成。
 EOF
     exit 1

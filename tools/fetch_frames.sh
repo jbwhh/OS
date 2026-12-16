@@ -4,11 +4,11 @@
 #
 # 输出目录优先级：
 #   1) $1 或 $ACT_FRAMES_DIR
-#   2) 仓库内 assets/（门禁与回归的默认目录）
+#   2) 仓库内 apps/act_infer/assets/（门禁与回归的默认目录）
 # 这样在交付仓库里直接跑 `bash tools/fetch_frames.sh` 即可。
 set -u
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
-DST="${1:-${ACT_FRAMES_DIR:-$ROOT/assets}}"
+DST="${1:-${ACT_FRAMES_DIR:-$ROOT/apps/act_infer/assets}}"
 BASE="https://hf-mirror.com/datasets/bobodai/proj57_dataset/resolve/main/videos/observation.images.fpv/chunk-000"
 mkdir -p "$DST"
 cd "$DST" || exit 1

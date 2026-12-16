@@ -29,7 +29,7 @@ EOF
 
 echo "== [1/2] 生成 model_runner 用的 npz 测试输入"
 "$PY" "$ROOT/tools/make_tpu_inputs.py" \
-    "$ROOT/assets/frame_000000.jpg" "$ROOT/assets/frame_000227.jpg" \
+    "$ROOT/apps/act_infer/assets/frame_000000.jpg" "$ROOT/apps/act_infer/assets/frame_000227.jpg" \
     --out-dir "$WORK"
 
 echo "== [2/2] ONNX -> BF16 cvimodel（TPU-MLIR 1.31, chip=cv181x）"

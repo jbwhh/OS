@@ -5,7 +5,7 @@
 状态按 stats.json 的 q01/q99 归一到 [-1, 1]。
 
 用法:
-    python3 tools/make_tpu_inputs.py assets/frame_000000.jpg assets/frame_000227.jpg
+    python3 tools/make_tpu_inputs.py apps/act_infer/assets/frame_000000.jpg apps/act_infer/assets/frame_000227.jpg
     # -> build/tpu/act_test_000000.npz, build/tpu/act_test_000227.npz
 
 npz 内两个数组的名字必须与 ONNX 输入名一致（image / state），
@@ -43,7 +43,7 @@ def normalize_state(state, stats) -> np.ndarray:
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("frames", nargs="+", help="JPEG paths")
-    ap.add_argument("--stats", default=str(ROOT / "assets/stats.json"))
+    ap.add_argument("--stats", default=str(ROOT / "apps/act_infer/assets/stats.json"))
     ap.add_argument("--out-dir", default=str(ROOT / "build/tpu"))
     ap.add_argument("--state", default="0,0", help="原始状态 l,r（默认 0,0，与黄金门禁一致）")
     args = ap.parse_args()
