@@ -15,6 +15,11 @@
 
 #define _POSIX_C_SOURCE 200809L
 
+#include <ctype.h>
+#include <errno.h>
+#include <float.h>
+#include <limits.h>
+#include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -61,19 +66,109 @@ static void usage(const char *argv0)
             argv0);
 }
 
-static int parse_floats(const char *s, float *out, int max)
+static int parse_int_value(const char *arg, const char *name, long *out)
 {
-    int n = 0;
-    const char *p = s;
-    while (*p && n < max) {
-        char *end = NULL;
-        double v = strtod(p, &end);
-        if (end == p) break;
-        out[n++] = (float)v;
-        p = end;
-        if (*p == ',') ++p;
+    if (!arg || *arg == '\0') {
+        fprintf(stderr, "%s 缺少整数值\n", name);
+        return -1;
     }
-    return n;
+    if (isspace((unsigned char)arg[0])) {
+        fprintf(stderr, "%s 不允许前导空白: \"%s\"\n", name, arg);
+        return -1;
+    }
+    char *end = NULL;
+    errno = 0;
+    long v = strtol(arg, &end, 10);
+    if (end == arg || *end != '\0') {
+        fprintf(stderr, "%s 需要合法整数，收到 \"%s\"\n", name, arg);
+        return -1;
+    }
+    if (errno == ERANGE) {
+        fprintf(stderr, "%s 数值超出整数范围: \"%s\"\n", name, arg);
+        return -1;
+    }
+    *out = v;
+    return 0;
+}
+
+/* 严格解析 --state：恰好 dim 个以逗号分隔的有限数值，拒绝空项/多项/尾随垃圾。 */
+static int parse_state_arg(const char *arg, float *out, int dim)
+{
+    if (!arg || *arg == '\0') {
+        fprintf(stderr, "--state 不能为空，需要 %d 个以逗号分隔的有限数值（例如 0,0）\n",
+                dim);
+        return -1;
+    }
+    const char *p = arg;
+    for (int i = 0; i < dim; ++i) {
+        if (*p == '\0' || *p == ',') {
+            fprintf(stderr, "--state 第 %d 项为空（期望恰好 %d 个数值）: \"%s\"\n",
+                    i + 1, dim, arg);
+            return -1;
+        }
+        const char *token_start = p;
+        while (*p != '\0' && *p != ',') ++p;
+        const char *token_end = p;
+        for (const char *q = token_start; q < token_end; ++q) {
+            unsigned char ch = (unsigned char)*q;
+            if (!(isdigit(ch) || ch == '+' || ch == '-' || ch == '.' ||
+                  ch == 'e' || ch == 'E')) {
+                fprintf(stderr,
+                        "--state 第 %d 项含非法字符（只允许十进制有限数值）: \"%s\"\n",
+                        i + 1, arg);
+                return -1;
+            }
+        }
+        char *end = NULL;
+        errno = 0;
+        double v = strtod(token_start, &end);
+        if (end != token_end || end == token_start) {
+            fprintf(stderr, "--state 第 %d 项不是合法数值: \"%s\"\n", i + 1,
+                    arg);
+            return -1;
+        }
+        if (!isfinite(v) || v > (double)FLT_MAX || v < -(double)FLT_MAX) {
+            fprintf(stderr,
+                    "--state 第 %d 项必须是有限数值（拒绝 NaN/Inf/溢出）: \"%s\"\n",
+                    i + 1, arg);
+            return -1;
+        }
+        out[i] = (float)v;
+
+        if (i == dim - 1) {
+            if (*token_end == '\0') {
+                return 0;
+            }
+            if (*token_end == ',') {
+                fprintf(stderr,
+                        "--state 包含多项或尾随逗号（期望恰好 %d 个数值）: \"%s\"\n",
+                        dim, arg);
+            } else {
+                fprintf(stderr, "--state 第 %d 项含尾随字符: \"%s\"\n", dim,
+                        arg);
+            }
+            return -1;
+        }
+        if (*token_end != ',') {
+            if (*token_end == '\0') {
+                fprintf(stderr,
+                        "--state 缺少数值（期望恰好 %d 个，实际仅 %d 个）: \"%s\"\n",
+                        dim, i + 1, arg);
+            } else {
+                fprintf(stderr,
+                        "--state 第 %d 项后缺少逗号或含尾随字符: \"%s\"\n",
+                        i + 1, arg);
+            }
+            return -1;
+        }
+        p = token_end + 1;
+        if (*p == '\0') {
+            fprintf(stderr, "--state 第 %d 项为空（尾随逗号）: \"%s\"\n", i + 2,
+                    arg);
+            return -1;
+        }
+    }
+    return 0;
 }
 
 /* JSON 字符串转义：路径里可能有引号/反斜杠/控制字符，直接打印会破坏 JSON */
@@ -104,16 +199,54 @@ int main(int argc, char **argv)
     int iters = 1, warmup = 0, core = 0, json = 0;
 
     for (int i = 1; i < argc; ++i) {
-        if (strcmp(argv[i], "--model") == 0 && i + 1 < argc) model = argv[++i];
-        else if (strcmp(argv[i], "--stats") == 0 && i + 1 < argc) stats_path = argv[++i];
-        else if (strcmp(argv[i], "--image") == 0 && i + 1 < argc) image_path = argv[++i];
-        else if (strcmp(argv[i], "--backend") == 0 && i + 1 < argc) backend_name = argv[++i];
-        else if (strcmp(argv[i], "--state") == 0 && i + 1 < argc) state_arg = argv[++i];
-        else if (strcmp(argv[i], "--iters") == 0 && i + 1 < argc) iters = atoi(argv[++i]);
-        else if (strcmp(argv[i], "--warmup") == 0 && i + 1 < argc) warmup = atoi(argv[++i]);
-        else if (strcmp(argv[i], "--core") == 0 && i + 1 < argc) core = atoi(argv[++i]);
-        else if (strcmp(argv[i], "--dump-image") == 0 && i + 1 < argc) dump_image = argv[++i];
-        else if (strcmp(argv[i], "--json") == 0) json = 1;
+        if (strcmp(argv[i], "--model") == 0) {
+            if (i + 1 >= argc) { fprintf(stderr, "--model 缺少参数值\n"); return 2; }
+            model = argv[++i];
+        } else if (strcmp(argv[i], "--stats") == 0) {
+            if (i + 1 >= argc) { fprintf(stderr, "--stats 缺少参数值\n"); return 2; }
+            stats_path = argv[++i];
+        } else if (strcmp(argv[i], "--image") == 0) {
+            if (i + 1 >= argc) { fprintf(stderr, "--image 缺少参数值\n"); return 2; }
+            image_path = argv[++i];
+        } else if (strcmp(argv[i], "--backend") == 0) {
+            if (i + 1 >= argc) { fprintf(stderr, "--backend 缺少参数值\n"); return 2; }
+            backend_name = argv[++i];
+        } else if (strcmp(argv[i], "--state") == 0) {
+            if (i + 1 >= argc) { fprintf(stderr, "--state 缺少参数值\n"); return 2; }
+            state_arg = argv[++i];
+        } else if (strcmp(argv[i], "--iters") == 0) {
+            if (i + 1 >= argc) { fprintf(stderr, "--iters 缺少参数值\n"); return 2; }
+            long v = 0;
+            if (parse_int_value(argv[++i], "--iters", &v) != 0) return 2;
+            if (v < 1 || v > INT_MAX) {
+                fprintf(stderr, "--iters 必须 >= 1（且 <= %d），收到 %ld\n",
+                        INT_MAX, v);
+                return 2;
+            }
+            iters = (int)v;
+        } else if (strcmp(argv[i], "--warmup") == 0) {
+            if (i + 1 >= argc) { fprintf(stderr, "--warmup 缺少参数值\n"); return 2; }
+            long v = 0;
+            if (parse_int_value(argv[++i], "--warmup", &v) != 0) return 2;
+            if (v < 0 || v > INT_MAX) {
+                fprintf(stderr, "--warmup 必须 >= 0（且 <= %d），收到 %ld\n",
+                        INT_MAX, v);
+                return 2;
+            }
+            warmup = (int)v;
+        } else if (strcmp(argv[i], "--core") == 0) {
+            if (i + 1 >= argc) { fprintf(stderr, "--core 缺少参数值\n"); return 2; }
+            long v = 0;
+            if (parse_int_value(argv[++i], "--core", &v) != 0) return 2;
+            if (v < 1 || v > 3) {
+                fprintf(stderr, "--core 必须是 1/2/3 之一，收到 %ld\n", v);
+                return 2;
+            }
+            core = (int)v;
+        } else if (strcmp(argv[i], "--dump-image") == 0) {
+            if (i + 1 >= argc) { fprintf(stderr, "--dump-image 缺少参数值\n"); return 2; }
+            dump_image = argv[++i];
+        } else if (strcmp(argv[i], "--json") == 0) json = 1;
         else if (strcmp(argv[i], "--help") == 0 || strcmp(argv[i], "-h") == 0) {
             usage(argv[0]);
             return 0;
@@ -127,18 +260,17 @@ int main(int argc, char **argv)
         usage(argv[0]);
         return 2;
     }
-    if (iters < 1) iters = 1;
+
+    float raw_state[ACT_STATE_DIM] = {0.f, 0.f};
+    if (parse_state_arg(state_arg, raw_state, ACT_STATE_DIM) != 0) {
+        return 2;
+    }
 
     ActStats stats;
     if (act_stats_load(stats_path, &stats) != 0) {
         return 1;
     }
 
-    float raw_state[ACT_STATE_DIM] = {0.f, 0.f};
-    if (parse_floats(state_arg, raw_state, ACT_STATE_DIM) != ACT_STATE_DIM) {
-        fprintf(stderr, "--state 需要 %d 个数，例如 0,0\n", ACT_STATE_DIM);
-        return 2;
-    }
     float norm_state[ACT_STATE_DIM];
     act_normalize_state(raw_state, ACT_STATE_DIM, stats.state_q01,
                         stats.state_q99, norm_state);
@@ -151,8 +283,18 @@ int main(int argc, char **argv)
     }
     static float image_buf[3 * ACT_IMAGE_H * ACT_IMAGE_W];
     double t_pre = now_ms();
-    act_preprocess(rgb, w, h, c, image_buf);
+    int pre_rc = act_preprocess(rgb, w, h, c, image_buf);
     double preprocess_ms = now_ms() - t_pre;
+    if (pre_rc != ACT_PREPROCESS_OK) {
+        const char *why = "未知错误";
+        if (pre_rc == ACT_PREPROCESS_ERR_ARG) why = "输入尺寸或通道非法";
+        else if (pre_rc == ACT_PREPROCESS_ERR_NOMEM) why = "内存分配失败";
+        else if (pre_rc == ACT_PREPROCESS_ERR_OVERFLOW) why = "尺寸计算溢出";
+        fprintf(stderr, "图像预处理失败: %s (w=%d h=%d channels=%d)\n", why,
+                w, h, c);
+        act_free_image(rgb);
+        return 1;
+    }
     act_free_image(rgb);
 
     if (dump_image) {

@@ -62,7 +62,16 @@ fi
 
 STAGE="$(mktemp -d)"
 CMDS="$(mktemp)"
-trap 'rm -rf "$STAGE" "$CMDS"' EXIT
+LOG="$(mktemp)"
+trap 'rm -rf "$STAGE" "$CMDS" "$LOG"' EXIT
+
+# debugfs 命令文件使用双引号包裹路径，避免主机/临时路径含空格时被拆成多个参数。
+dq() {
+    local s="$1"
+    s="${s//\\/\\\\}"
+    s="${s//\"/\\\"}"
+    printf '"%s"' "$s"
+}
 
 {
     cat <<'EOF'
@@ -76,11 +85,12 @@ EOF
              /opt/act/run_guest.sh /opt/act/frame_000000.jpg \
              /opt/act/frame_000227.jpg /usr/lib/librknnrt.so \
              /usr/lib/libonnxruntime.so.1 /etc/profile.d/act_golden.sh; do
-        echo "rm $g" >> "$CMDS"
+        printf 'rm %s\n' "$(dq "$g")" >> "$CMDS"
     done
     # --force 额外清理历史版本遗留的文件
     if [ -n "$FORCE" ]; then
-        { echo "rm /opt/act/act.onnx"; echo "rm /opt/act/inputs"; } >> "$CMDS"
+        { printf 'rm %s\n' "$(dq /opt/act/act.onnx)";
+          printf 'rm %s\n' "$(dq /opt/act/inputs)"; } >> "$CMDS"
     fi
 } >> "$CMDS"
 
@@ -88,11 +98,11 @@ stage() {  # stage <host-path> <guest-path> [exec]
     local name
     name="$(basename "$2")"
     cp -- "$1" "$STAGE/$name"
-    echo "write $STAGE/$name $2" >> "$CMDS"
+    printf 'write %s %s\n' "$(dq "$STAGE/$name")" "$(dq "$2")" >> "$CMDS"
     if [ "${3:-}" = "exec" ]; then
-        echo "sif $2 mode 0100755" >> "$CMDS"
+        printf 'sif %s mode 0100755\n' "$(dq "$2")" >> "$CMDS"
     else
-        echo "sif $2 mode 0100644" >> "$CMDS"
+        printf 'sif %s mode 0100644\n' "$(dq "$2")" >> "$CMDS"
     fi
 }
 
@@ -104,8 +114,9 @@ stage "$GOLDEN_DIR/frame_000000.jpg" /opt/act/frame_000000.jpg
 stage "$GOLDEN_DIR/frame_000227.jpg" /opt/act/frame_000227.jpg
 # hook 的后端在安装时确定：把模板里的 @ACT_BACKEND@ 替换掉
 sed "s/@ACT_BACKEND@/$BACKEND/" "$HOST_DIR/act_golden.sh" > "$STAGE/act_golden.sh"
-echo "write $STAGE/act_golden.sh /etc/profile.d/act_golden.sh" >> "$CMDS"
-echo "sif /etc/profile.d/act_golden.sh mode 0100755" >> "$CMDS"
+printf 'write %s %s\n' "$(dq "$STAGE/act_golden.sh")" \
+    "$(dq /etc/profile.d/act_golden.sh)" >> "$CMDS"
+printf 'sif %s mode 0100755\n' "$(dq /etc/profile.d/act_golden.sh)" >> "$CMDS"
 
 # act_infer 是双后端编译，动态链接同时依赖两个库：
 #   readelf -d 显示 NEEDED 含 libonnxruntime.so.1 与 librknnrt.so
@@ -115,10 +126,68 @@ stage "$RKNN_LIB" /usr/lib/librknnrt.so
 stage "$ORT_LIB"  /usr/lib/libonnxruntime.so.1
 
 echo "== 写入 $IMG（backend=$BACKEND）"
-debugfs -w -f "$CMDS" "$IMG" 2>&1 | grep -viE '^debugfs [0-9]' || true
+# 保留 debugfs 的真实退出码；过滤版本提示不能吞掉失败状态。
+set +e
+debugfs -w -f "$CMDS" "$IMG" >"$LOG" 2>&1
+write_rc=$?
+set -e
+grep -viE '^debugfs [0-9]' "$LOG" || true
+if [ "$write_rc" -ne 0 ]; then
+    echo "debugfs 写入失败（退出码 $write_rc）" >&2
+    exit 1
+fi
+if grep -qE '^(write|do_write_internal):' "$LOG"; then
+    echo "debugfs 写入过程中出现错误：" >&2
+    grep -E '^(write|do_write_internal):' "$LOG" | head -5 >&2
+    exit 1
+fi
 
-echo "== 校验 /opt/act"
-debugfs -R "ls -l /opt/act" "$IMG" 2>/dev/null | sed 's/^/  /' || true
+verify_file() {  # verify_file <guest-path> <host-staged-file>
+    local guest="$1" host="$2" expected out
+    expected="$(wc -c < "$host" | tr -d '[:space:]')"
+    if ! out="$(debugfs -R "stat $guest" "$IMG" 2>&1)"; then
+        echo "校验失败: 无法读取镜像中的 $guest" >&2
+        return 1
+    fi
+    if printf '%s\n' "$out" | grep -qiE \
+        'file not found|no such file|not found by ext2_lookup'; then
+        echo "校验失败: 镜像中缺少 $guest" >&2
+        return 1
+    fi
+    if ! printf '%s\n' "$out" | grep -qE 'Type:[[:space:]]*regular'; then
+        echo "校验失败: $guest 不是普通文件" >&2
+        return 1
+    fi
+    if ! printf '%s\n' "$out" | grep -qE \
+        "Size:[[:space:]]*${expected}([^0-9]|$)"; then
+        local actual
+        actual="$(printf '%s\n' "$out" |
+            sed -n 's/.*Size:[[:space:]]*\([0-9][0-9]*\).*/\1/p' | head -1)"
+        echo "校验失败: $guest 大小不一致（期望 ${expected} 字节，实际 ${actual:-未知}）" >&2
+        return 1
+    fi
+    echo "  OK    $guest (${expected} bytes)"
+}
+
+validate_image() {
+    local failed=0
+    verify_file /opt/act/act_infer "$STAGE/act_infer" || failed=1
+    verify_file /opt/act/model "$STAGE/model" || failed=1
+    verify_file /opt/act/stats.json "$STAGE/stats.json" || failed=1
+    verify_file /opt/act/run_guest.sh "$STAGE/run_guest.sh" || failed=1
+    verify_file /opt/act/frame_000000.jpg "$STAGE/frame_000000.jpg" || failed=1
+    verify_file /opt/act/frame_000227.jpg "$STAGE/frame_000227.jpg" || failed=1
+    verify_file /usr/lib/librknnrt.so "$STAGE/librknnrt.so" || failed=1
+    verify_file /usr/lib/libonnxruntime.so.1 "$STAGE/libonnxruntime.so.1" || failed=1
+    verify_file /etc/profile.d/act_golden.sh "$STAGE/act_golden.sh" || failed=1
+    return "$failed"
+}
+
+echo "== 校验镜像内容"
+if ! validate_image; then
+    echo "注入校验失败，中止执行。" >&2
+    exit 1
+fi
 
 cat <<EOF
 

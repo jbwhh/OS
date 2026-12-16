@@ -1,0 +1,102 @@
+#!/usr/bin/env python3
+"""CLI 数值参数与 --state 严格校验测试（使用 stub 后端，无需模型/ORT/NPU）。"""
+import json
+import os
+import subprocess
+import sys
+import unittest
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+BIN = Path(os.environ.get("ACT_INFER_BIN", str(ROOT / "build/act_infer")))
+STATS = ROOT / "assets" / "stats.json"
+IMAGE = ROOT / "assets" / "frame_000000.jpg"
+
+
+class CLITest(unittest.TestCase):
+    def run_cli(self, extra, with_base=True):
+        cmd = [str(BIN)]
+        if with_base:
+            cmd += [
+                "--model", "dummy-model",
+                "--stats", str(STATS),
+                "--image", str(IMAGE),
+            ]
+        cmd += extra
+        return subprocess.run(cmd, capture_output=True, text=True, timeout=30)
+
+    def assert_invalid(self, extra, option):
+        p = self.run_cli(extra)
+        self.assertNotEqual(p.returncode, 0,
+                            f"expected failure for {extra}, stdout={p.stdout}")
+        self.assertIn(option, p.stderr,
+                      f"error message should mention {option}: {p.stderr!r}")
+
+    def test_invalid_iters(self):
+        bad = ["0", "-1", "abc", "1x", "", "1.5",
+               "999999999999999999999999999999"]
+        for value in bad:
+            with self.subTest(value=value):
+                self.assert_invalid(["--iters", value], "--iters")
+        self.assert_invalid(["--iters"], "--iters")
+
+    def test_invalid_warmup(self):
+        for value in ["-1", "abc", "2x", "", "1.5", "999999999999999999999999"]:
+            with self.subTest(value=value):
+                self.assert_invalid(["--warmup", value], "--warmup")
+        self.assert_invalid(["--warmup"], "--warmup")
+
+    def test_invalid_core(self):
+        for value in ["0", "4", "-1", "abc", "1x", "", "99", "99999999999999999999"]:
+            with self.subTest(value=value):
+                self.assert_invalid(["--core", value], "--core")
+        self.assert_invalid(["--core"], "--core")
+
+    def test_invalid_state(self):
+        bad = [
+            "", "1", "1,2,3", "1,2,", ",1", "1,", "1,,2", "1,2x", "1,2 ",
+            "nan,0", "NaN,0", "inf,0", "-inf,0", "1e999,0", "0x1,2",
+            "1;2", ",", " ",
+        ]
+        for value in bad:
+            with self.subTest(value=value):
+                self.assert_invalid(["--state", value], "--state")
+        self.assert_invalid(["--state"], "--state")
+
+    def test_missing_option_values(self):
+        for option in ["--model", "--stats", "--image", "--backend",
+                       "--dump-image"]:
+            with self.subTest(option=option):
+                # 先给齐必需参数，再把选项放在末尾且不带值
+                p = self.run_cli([
+                    "--model", "m", "--stats", str(STATS),
+                    "--image", str(IMAGE), option,
+                ], with_base=False)
+                self.assertNotEqual(p.returncode, 0)
+                self.assertIn(option, p.stderr)
+
+    def test_valid_json_output(self):
+        p = self.run_cli([
+            "--state", "-0.1,0.2", "--iters", "2", "--warmup", "1",
+            "--core", "3", "--json",
+        ])
+        self.assertEqual(p.returncode, 0, p.stderr)
+        lines = [line for line in p.stdout.splitlines() if line.strip()]
+        payload = json.loads(lines[-1])
+        self.assertEqual(payload["direction"], "straight")
+        self.assertEqual(payload["iters"], 2)
+        self.assertEqual(len(payload["first_step"]), 3)
+        self.assertAlmostEqual(payload["first_step"][0], 0.2, places=5)
+        self.assertAlmostEqual(payload["first_step"][1], 0.2, places=5)
+
+    def test_valid_default(self):
+        p = self.run_cli([])
+        self.assertEqual(p.returncode, 0, p.stderr)
+        self.assertIn("direction=straight", p.stdout)
+        self.assertIn("inference_ms=", p.stdout)
+        p = self.run_cli(["--help"], with_base=False)
+        self.assertEqual(p.returncode, 0)
+
+
+if __name__ == "__main__":
+    unittest.main()

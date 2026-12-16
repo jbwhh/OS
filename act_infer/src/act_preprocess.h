@@ -15,6 +15,14 @@
 #define ACT_IMAGE_W 224
 #define ACT_IMAGE_C 3
 
+#define ACT_PREPROCESS_OK 0
+#define ACT_PREPROCESS_ERR_ARG (-1)
+#define ACT_PREPROCESS_ERR_NOMEM (-2)
+#define ACT_PREPROCESS_ERR_OVERFLOW (-3)
+
+typedef void *(*act_alloc_fn)(size_t size);
+typedef void (*act_free_fn)(void *ptr);
+
 /* 解 JPEG/PNG 到 RGB8，返回 malloc 的缓冲区，失败返回 NULL。
  * width/height/channels 可为 NULL。 */
 unsigned char *act_load_image(const char *path, int *width, int *height, int *channels);
@@ -23,9 +31,15 @@ unsigned char *act_load_image(const char *path, int *width, int *height, int *ch
 void act_free_image(unsigned char *data);
 
 /* 缩放 + 归一化：src RGB8 HWC (w x h) -> dst CHW float32 [3][224][224]。
- * 使用双线性插值并在缩小时做抗锯齿（与 torchvision Resize 相近）。 */
-void act_preprocess(const unsigned char *src, int w, int h, int channels,
-                    float *dst);
+ * 使用双线性插值并在缩小时做抗锯齿（与 torchvision Resize 相近）。
+ * 成功返回 ACT_PREPROCESS_OK，失败返回负状态码且不保留已分配缓冲区。 */
+int act_preprocess(const unsigned char *src, int w, int h, int channels,
+                   float *dst);
+
+/* 同 act_preprocess，但使用可注入的分配器（用于单测分配失败路径）。 */
+int act_preprocess_with_alloc(const unsigned char *src, int w, int h,
+                              int channels, float *dst,
+                              act_alloc_fn alloc_fn, act_free_fn free_fn);
 
 /* 状态归一化：2*(x-q01)/(q99-q01) - 1，q01/q99 为 stats.json 的 observation.state */
 void act_normalize_state(const float *raw, int dim,
