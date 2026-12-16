@@ -2,7 +2,9 @@
 
 #include "act_preprocess.h"
 
+#include <limits.h>
 #include <math.h>
+#include <stdint.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -10,6 +12,9 @@
 #define STBI_ONLY_JPEG
 #define STBI_ONLY_PNG
 #include "stb_image.h"
+
+/* 正常帧为 320x240；对异常超大尺寸设上限，避免超大中间缓冲/乘法溢出。 */
+#define ACT_MAX_INPUT_DIM 65536
 
 static const float MEAN[3] = {0.485f, 0.456f, 0.406f};
 static const float STD[3] = {0.229f, 0.224f, 0.225f};
@@ -29,6 +34,15 @@ unsigned char *act_load_image(const char *path, int *width, int *height,
 }
 
 void act_free_image(unsigned char *data) { stbi_image_free(data); }
+
+static int mul_size(size_t a, size_t b, size_t *out)
+{
+    if (a != 0 && b > SIZE_MAX / a) {
+        return -1;
+    }
+    *out = a * b;
+    return 0;
+}
 
 /*
  * PIL (libImaging/Resample.c) 逐位兼容的双线性重采样。
@@ -56,20 +70,44 @@ static unsigned char clip8_fixed(int in)
 }
 
 /* 生成定点系数与每个输出像素的起始下标 */
-static void precompute_coeffs(int in_len, int out_len, int *ksize_out,
-                              int **bounds_out, int **kk_out)
+static int precompute_coeffs(int in_len, int out_len, int *ksize_out,
+                             int **bounds_out, int **kk_out,
+                             act_alloc_fn alloc_fn, act_free_fn free_fn)
 {
+    if (in_len <= 0 || out_len <= 0 || !ksize_out || !bounds_out ||
+        !kk_out) {
+        return ACT_PREPROCESS_ERR_ARG;
+    }
     const double scale = (double)in_len / (double)out_len;
     double filterscale = scale < 1.0 ? 1.0 : scale;
     const double support = 1.0 * filterscale; /* bilinear 的 support = 1 */
     const double inv_filterscale = 1.0 / filterscale;
 
-    const int ksize = (int)ceil(support) * 2 + 1;
-    int *bounds = malloc((size_t)out_len * 2 * sizeof(int));
-    double *kdf = malloc((size_t)out_len * (size_t)ksize * sizeof(double));
-    int *kk = malloc((size_t)out_len * (size_t)ksize * sizeof(int));
+    const double ksize_d = ceil(support);
+    if (!isfinite(ksize_d) || ksize_d < 1.0 ||
+        ksize_d > (double)((INT_MAX - 1) / 2)) {
+        return ACT_PREPROCESS_ERR_OVERFLOW;
+    }
+    const int ksize = (int)ksize_d * 2 + 1;
+
+    size_t bounds_count = 0, bounds_bytes = 0;
+    size_t kdf_count = 0, kdf_bytes = 0, kk_bytes = 0;
+    if (mul_size((size_t)out_len, 2, &bounds_count) != 0 ||
+        mul_size(bounds_count, sizeof(int), &bounds_bytes) != 0 ||
+        mul_size((size_t)out_len, (size_t)ksize, &kdf_count) != 0 ||
+        mul_size(kdf_count, sizeof(double), &kdf_bytes) != 0 ||
+        mul_size(kdf_count, sizeof(int), &kk_bytes) != 0) {
+        return ACT_PREPROCESS_ERR_OVERFLOW;
+    }
+
+    int *bounds = alloc_fn(bounds_bytes);
+    double *kdf = alloc_fn(kdf_bytes);
+    int *kk = alloc_fn(kk_bytes);
     if (!bounds || !kdf || !kk) {
-        abort();
+        if (bounds) free_fn(bounds);
+        if (kdf) free_fn(kdf);
+        if (kk) free_fn(kk);
+        return ACT_PREPROCESS_ERR_NOMEM;
     }
 
     for (int o = 0; o < out_len; ++o) {
@@ -83,7 +121,12 @@ static void precompute_coeffs(int in_len, int out_len, int *ksize_out,
             /* 防御：理论上 out_len <= in_len*2 时不会发生 */
             xmin = 0;
             xmax = 1;
-            if (in_len == 0) abort();
+        }
+        if (xmax > ksize) {
+            free_fn(bounds);
+            free_fn(kdf);
+            free_fn(kk);
+            return ACT_PREPROCESS_ERR_OVERFLOW;
         }
         double *kd = kdf + (size_t)o * ksize;
         double ww = 0.0;
@@ -109,14 +152,16 @@ static void precompute_coeffs(int in_len, int out_len, int *ksize_out,
         bounds[o * 2 + 1] = xmax;
     }
 
-    free(kdf);
+    free_fn(kdf);
     *ksize_out = ksize;
     *bounds_out = bounds;
     *kk_out = kk;
+    return ACT_PREPROCESS_OK;
 }
 
-static void resample_pass(const unsigned char *src, int sw, int sh, int ch,
-                          unsigned char *dst, int dw, int dh, int horizontal)
+static int resample_pass(const unsigned char *src, int sw, int sh, int ch,
+                         unsigned char *dst, int dw, int dh, int horizontal,
+                         act_alloc_fn alloc_fn, act_free_fn free_fn)
 {
     const int in_len = horizontal ? sw : sh;
     const int out_len = horizontal ? dw : dh;
@@ -125,7 +170,11 @@ static void resample_pass(const unsigned char *src, int sw, int sh, int ch,
     int ksize = 0;
     int *bounds = NULL;
     int *kk = NULL;
-    precompute_coeffs(in_len, out_len, &ksize, &bounds, &kk);
+    int rc = precompute_coeffs(in_len, out_len, &ksize, &bounds, &kk,
+                               alloc_fn, free_fn);
+    if (rc != ACT_PREPROCESS_OK) {
+        return rc;
+    }
 
     for (int o = 0; o < out_len; ++o) {
         const int xmin = bounds[o * 2 + 0];
@@ -149,34 +198,66 @@ static void resample_pass(const unsigned char *src, int sw, int sh, int ch,
         }
     }
 
-    free(bounds);
-    free(kk);
+    free_fn(bounds);
+    free_fn(kk);
+    return ACT_PREPROCESS_OK;
 }
 
-static void resize_bilinear(const unsigned char *src, int sw, int sh, int ch,
-                            unsigned char *dst, int dw, int dh)
+static int resize_bilinear(const unsigned char *src, int sw, int sh, int ch,
+                           unsigned char *dst, int dw, int dh,
+                           act_alloc_fn alloc_fn, act_free_fn free_fn)
 {
-    unsigned char *tmp = malloc((size_t)dw * sh * ch);
+    if (!src || !dst || sw <= 0 || sh <= 0 || ch <= 0 || dw <= 0 || dh <= 0) {
+        return ACT_PREPROCESS_ERR_ARG;
+    }
+    size_t tmp_elems = 0, tmp_bytes = 0;
+    if (mul_size((size_t)dw, (size_t)sh, &tmp_elems) != 0 ||
+        mul_size(tmp_elems, (size_t)ch, &tmp_bytes) != 0) {
+        return ACT_PREPROCESS_ERR_OVERFLOW;
+    }
+    unsigned char *tmp = alloc_fn(tmp_bytes);
     if (!tmp) {
-        abort();
+        return ACT_PREPROCESS_ERR_NOMEM;
     }
-    resample_pass(src, sw, sh, ch, tmp, dw, sh, 1);
-    resample_pass(tmp, dw, sh, ch, dst, dw, dh, 0);
-    free(tmp);
+    int rc = resample_pass(src, sw, sh, ch, tmp, dw, sh, 1, alloc_fn, free_fn);
+    if (rc == ACT_PREPROCESS_OK) {
+        rc = resample_pass(tmp, dw, sh, ch, dst, dw, dh, 0, alloc_fn, free_fn);
+    }
+    free_fn(tmp);
+    return rc;
 }
 
-void act_preprocess(const unsigned char *src, int w, int h, int channels,
-                    float *dst)
+int act_preprocess_with_alloc(const unsigned char *src, int w, int h,
+                              int channels, float *dst,
+                              act_alloc_fn alloc_fn, act_free_fn free_fn)
 {
-    (void)channels; /* stb 已统一转成 3 通道 */
-    unsigned char *resized = malloc((size_t)ACT_IMAGE_W * ACT_IMAGE_H * 3);
-    if (!resized) {
-        abort();
+    if (!src || !dst || w <= 0 || h <= 0 || channels != ACT_IMAGE_C ||
+        !alloc_fn || !free_fn) {
+        return ACT_PREPROCESS_ERR_ARG;
     }
+    if (w > ACT_MAX_INPUT_DIM || h > ACT_MAX_INPUT_DIM) {
+        return ACT_PREPROCESS_ERR_OVERFLOW;
+    }
+    size_t resized_bytes = 0;
+    size_t pixels = 0;
+    if (mul_size((size_t)ACT_IMAGE_W, (size_t)ACT_IMAGE_H, &pixels) != 0 ||
+        mul_size(pixels, (size_t)ACT_IMAGE_C, &resized_bytes) != 0) {
+        return ACT_PREPROCESS_ERR_OVERFLOW;
+    }
+    unsigned char *resized = alloc_fn(resized_bytes);
+    if (!resized) {
+        return ACT_PREPROCESS_ERR_NOMEM;
+    }
+    int rc = ACT_PREPROCESS_OK;
     if (w == ACT_IMAGE_W && h == ACT_IMAGE_H) {
-        memcpy(resized, src, (size_t)ACT_IMAGE_W * ACT_IMAGE_H * 3);
+        memcpy(resized, src, resized_bytes);
     } else {
-        resize_bilinear(src, w, h, 3, resized, ACT_IMAGE_W, ACT_IMAGE_H);
+        rc = resize_bilinear(src, w, h, ACT_IMAGE_C, resized, ACT_IMAGE_W,
+                             ACT_IMAGE_H, alloc_fn, free_fn);
+    }
+    if (rc != ACT_PREPROCESS_OK) {
+        free_fn(resized);
+        return rc;
     }
 
     for (int y = 0; y < ACT_IMAGE_H; ++y) {
@@ -189,7 +270,14 @@ void act_preprocess(const unsigned char *src, int w, int h, int channels,
             }
         }
     }
-    free(resized);
+    free_fn(resized);
+    return ACT_PREPROCESS_OK;
+}
+
+int act_preprocess(const unsigned char *src, int w, int h, int channels,
+                   float *dst)
+{
+    return act_preprocess_with_alloc(src, w, h, channels, dst, malloc, free);
 }
 
 static float safe_denom(float d) { return d == 0.f ? 1e-8f : d; }
