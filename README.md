@@ -15,6 +15,8 @@
 | 详细地址 | 华南农业大学数学与软件学院 |
 | 开源协议 | 源代码 Apache-2.0，文档与答辩材料 CC BY-SA 4.0 |
 
+> **提交说明**：本仓库为代码与文档提交版。模型（`act_fp16.rknn`，约 98 MB）、ONNX Runtime 与 RKNN 推理运行库等大二进制未随仓库分发（受托管平台推送体积限制），请按 `docs/快速运行手册.md` 用 `scripts/fetch_assets.sh` 与 `tools/build_rknn.py` 生成后再执行推理与门禁。完整含二进制的备份见 GitHub `jbwhh/OS`。
+
 本工作面向具身智能场景下的动作生成任务，将 ACT（动作分块 Transformer）模型适配至以 Rust 实现的国产操作系统 StarryOS。模型由单帧相机图像与机器人关节状态经预处理后，在推理后端上输出一段动作序列。本工作以一份遵循 C11 的推理程序承载 ONNX Runtime 与 RKNN 两个后端，先后在 QEMU（任务三）、RK3588（任务二）与 SG2002（任务一）三条路径上跑通，预处理在板端完成，检测结果与 Linux 一致。在 RK3588 的片上 NPU 上，fp16 模型的单帧推理时延为 20.9 ms，666 帧全量回归的非临界帧一致率达 100%；在 SG2002 上，BF16 模型与 fp32 参考的余弦相似度达 0.99999。
 
 ## 提交材料
@@ -104,8 +106,8 @@
 apps/act_infer/           ACT 推理程序（C11，双后端）
   src/                      act_main.c / act_preprocess.c / act_backend_ort.c
                             / act_backend_rknn.c / act_stats.c
-  third_party/              stb_image.h、rknn_api.h、librknnrt.so 2.5.0
-  models/                   act_fp16.rknn（98 MB，提交版；act.onnx 按需生成）
+  third_party/              stb_image.h、rknn_api.h（librknnrt.so 按 scripts/fetch_assets.sh 获取）
+  models/                   act_fp16.rknn（98 MB，按 tools/build_rknn.py 生成，不入库）
   assets/                   stats.json、黄金帧、全量参考、回归原始数据
   tests/                    主机端单元测试（core / cli / regress / inject_rootfs / build_rknn）
   scripts/build_host.sh     宿主机 / 板端一键构建
@@ -118,7 +120,7 @@ patches/                  对 tgoskits 等的补丁
 report/sections/          技术报告源
 slides/                   汇报幻灯片
 video/                    演示视频说明
-third_party/              ONNX Runtime 头文件与 aarch64 运行库
+third_party/              ONNX Runtime 头文件（aarch64 运行库按 scripts/fetch_assets.sh 获取）
 ```
 
 ## 后续工作
@@ -158,10 +160,10 @@ third_party/              ONNX Runtime 头文件与 aarch64 运行库
 # 主机端单元测试
 bash apps/act_infer/tests/run_tests.sh
 
-# 构建（ORT 与 librknnrt 已随仓库附带）
+# 构建（ORT 与 librknnrt 运行库先按 scripts/fetch_assets.sh 获取）
 bash apps/act_infer/scripts/build_host.sh
 
-# 黄金向量门禁（仓库自带 act_fp16.rknn，任务二开箱可用）
+# 黄金向量门禁（act_fp16.rknn 先按 tools/build_rknn.py 生成）
 export LD_LIBRARY_PATH=$PWD/third_party/onnxruntime/lib/aarch64:$PWD/apps/act_infer/third_party/rknpu2:$LD_LIBRARY_PATH
 bash scripts/check_golden.sh ./build/act_infer rknn apps/act_infer/models/act_fp16.rknn
 
