@@ -60,7 +60,11 @@ install -m 0644 "$STATS" "$DEST/stats.json"
 install -m 0755 "$GUEST/run_guest.sh" "$DEST/run_guest.sh"
 install -m 0644 "$GOLDEN/frame_000000.jpg" "$DEST/frame_000000.jpg"
 install -m 0644 "$GOLDEN/frame_000227.jpg" "$DEST/frame_000227.jpg"
-install -D -m 0755 "$GUEST/act_golden.sh" /etc/profile.d/act_golden.sh
+# 渲染开机 hook 的后端与实际安装目录，兼容自定义 DEST（M16），
+# 同时替换 @ACT_BACKEND@ 占位（此前直接 install 会残留占位符）。
+sed "s|@ACT_BACKEND@|$BACKEND|g; s|/opt/act|$DEST|g" \
+    "$GUEST/act_golden.sh" > /etc/profile.d/act_golden.sh
+chmod 0755 /etc/profile.d/act_golden.sh
 
 # act_infer 双后端编译，两个 .so 都是 NEEDED，缺一即无法启动。
 # 运行库安装到应用私有目录 $DEST/lib，不覆盖 /usr/lib 全局共享库；

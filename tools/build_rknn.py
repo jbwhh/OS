@@ -69,11 +69,14 @@ def cmd_fp16(args) -> int:
             return _fail(f"build 失败: ret={ret}", 4)
         out = Path(args.out)
         out.parent.mkdir(parents=True, exist_ok=True)
-        ret = rknn.export_rknn(str(out))
+        # 导出到临时文件，验证有效后原子替换，避免旧模型被误判为本次产物（M4）
+        tmp = out.with_name(out.name + ".part")
+        ret = rknn.export_rknn(str(tmp))
         if ret != 0:
             return _fail(f"export_rknn 失败: ret={ret}", 5)
-        if not out.is_file() or out.stat().st_size <= 0:
-            return _fail(f"export_rknn 未生成有效文件: {out}", 5)
+        if not tmp.is_file() or tmp.stat().st_size <= 0:
+            return _fail(f"export_rknn 未生成有效文件: {tmp}", 5)
+        os.replace(tmp, out)
         size = out.stat().st_size
         print(json.dumps({"status": "ok", "out": args.out, "size": size}, indent=2))
         return 0
@@ -144,7 +147,10 @@ def cmd_hybrid(args) -> int:
                 return _fail(f"export_rknn 失败: ret={ret}", 7, run_dir)
             if not final.is_file() or final.stat().st_size <= 0:
                 return _fail(f"export_rknn 未生成有效文件: {final}", 7, run_dir)
-            shutil.copyfile(final, out)
+            # 原子发布：先复制到临时文件再 os.replace，避免破坏上一版可用模型（M4）
+            tmp = out.with_name(out.name + ".part")
+            shutil.copyfile(final, tmp)
+            os.replace(tmp, out)
             print(json.dumps({"status": "ok", "out": str(out),
                               "size": out.stat().st_size}, indent=2))
             return 0

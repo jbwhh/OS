@@ -37,7 +37,16 @@ def normalize_state(state, stats) -> np.ndarray:
     q01 = np.asarray(s["q01"], dtype=np.float32)
     q99 = np.asarray(s["q99"], dtype=np.float32)
     x = np.asarray(state, dtype=np.float32)
-    return (2 * (x - q01) / (q99 - q01) - 1)[None]
+    # 状态维度必须与 stats 一致，拒绝单值广播（M10）
+    if x.shape != q01.shape:
+        raise ValueError(f"state 维度 {x.shape} 与 stats {q01.shape} 不一致")
+    # 零宽保护：常量维分母用 1e-8，避免除零产生 NaN/Inf（M10）
+    d = q99 - q01
+    d = np.where(d == 0, np.float32(1e-8), d)
+    out = (2 * (x - q01) / d - 1)[None]
+    if not np.all(np.isfinite(out)):
+        raise ValueError("归一化状态含 NaN/Inf")
+    return out
 
 
 def main() -> int:
@@ -55,7 +64,7 @@ def main() -> int:
 
     for frame in args.frames:
         p = Path(frame)
-        tag = p.stem.split("_")[-1]
+        tag = p.stem  # 用完整 stem，避免不同前缀的同名帧互相覆盖（L3）
         img = preprocess_image(p)
         st = normalize_state(state, stats)
         out = out_dir / f"act_test_{tag}.npz"

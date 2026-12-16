@@ -78,23 +78,30 @@ def load_checkpoint(path=MODEL_PATH, device="cpu"):
 
 
 def load_stats(stats_path=None):
-    """读取 stats.json；不存在时读取 build/stats_computed.json。"""
+    """读取 stats.json；未显式指定时回退到数据集/计算得到的统计量。"""
     candidates = [stats_path] if stats_path else []
     candidates += [DATASET_DIR / "meta" / "stats.json",
                    BUILD_DIR / "stats_computed.json"]
-    for p in candidates:
-        if p and Path(p).exists() and Path(p).stat().st_size > 0:
-            try:
-                with open(p) as f:
-                    raw = json.load(f)
-            except json.JSONDecodeError:
-                continue
-            return {
-                "state_q01": raw["observation.state"]["q01"],
-                "state_q99": raw["observation.state"]["q99"],
-                "action_q01": raw["action"]["q01"],
-                "action_q99": raw["action"]["q99"],
-            }
+    for i, p in enumerate(candidates):
+        if not p:
+            continue
+        p = Path(p)
+        if not p.exists() or p.stat().st_size == 0:
+            continue
+        try:
+            with open(p) as f:
+                raw = json.load(f)
+        except json.JSONDecodeError as exc:
+            # 显式指定的文件损坏必须报错，不能静默换用其他统计量（M1）
+            if i == 0 and stats_path:
+                raise ValueError(f"显式指定的 stats 已损坏: {p}: {exc}") from exc
+            continue
+        return {
+            "state_q01": raw["observation.state"]["q01"],
+            "state_q99": raw["observation.state"]["q99"],
+            "action_q01": raw["action"]["q01"],
+            "action_q99": raw["action"]["q99"],
+        }
     raise FileNotFoundError(
         "找不到 stats.json，请先运行 tools/make_stats.py 从 parquet 计算")
 

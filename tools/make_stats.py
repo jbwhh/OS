@@ -21,7 +21,13 @@ def column_array(files, column):
         table = pq.read_table(f, columns=[column])
         col = table.column(column).to_pylist()
         chunks.extend(col)
-    return np.asarray(chunks, dtype=np.float32)
+    arr = np.asarray(chunks, dtype=np.float32)
+    # 校验二维、非零行、数值有限，避免异常形状/NaN 静默进入统计量（M6）
+    if arr.ndim != 2 or arr.shape[0] == 0:
+        raise SystemExit(f"{column}: 期望非空二维数组，实际 shape={arr.shape}")
+    if not np.all(np.isfinite(arr)):
+        raise SystemExit(f"{column}: 含 NaN/Inf，拒绝生成统计量")
+    return arr
 
 
 def main():
@@ -31,6 +37,8 @@ def main():
 
     state = column_array(files, "observation.state")
     action = column_array(files, "action")
+    if state.shape[0] != action.shape[0]:
+        raise SystemExit(f"state 与 action 行数不一致: {state.shape[0]} vs {action.shape[0]}")
     print(f"frames={state.shape[0]} state_dim={state.shape[1]} action_dim={action.shape[1]}")
 
     def stats(x):
@@ -51,7 +59,7 @@ def main():
         "_frames": int(state.shape[0]),
     }
     OUT.parent.mkdir(parents=True, exist_ok=True)
-    OUT.write_text(json.dumps(result, indent=2))
+    OUT.write_text(json.dumps(result, indent=2, allow_nan=False))
     print(f"written {OUT}")
     print("state q01/q99:", result["observation.state"]["q01"], result["observation.state"]["q99"])
     print("action q01/q99:", result["action"]["q01"], result["action"]["q99"])
