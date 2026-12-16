@@ -63,9 +63,10 @@ def fix_conv_attrs(model, consts):
 def gelu_to_relu(model):
     """Erf 属于 TPU 不支持算子；把 GELU 的 Erf 链替换为 ReLU 语义。
 
-    实际做法：把 Erf 节点的输出接到一个 Relu，并把下游的 Mul/Add 归一化常量折叠。
-    这里采用最保守的替换：Erf -> Sigmoid 的近似会改变量纲，
-    因此直接把 Erf 替换成 Relu（0.5*x*(1+erf(x/sqrt2)) ≈ relu(x) 的单调替代）。
+    ⚠️ 已知缺陷（M7）：标准 GELU 为 0.5*x*(1+erf(x/sqrt2))，本函数仅把 Erf
+    替换为 Relu，外围 Add/Mul 仍保留，结果既非 GELU 也非 ReLU，数值语义未定义。
+    该路径为旧版 TPU-MLIR 的应急兼容方案，提交路径不使用（见文件头警告）；
+    如需真正的 GELU→ReLU，应识别并替换完整 GELU 子图，并在转换后跑黄金帧校验。
     """
     n = 0
     for node in model.graph.node:

@@ -15,11 +15,17 @@
         --match encoder_cam_feat_pos_embed
 """
 import argparse
+import os
 from pathlib import Path
 
 import numpy as np
 import onnx
 from onnx import helper, numpy_helper
+
+
+# 非确定算子：无输入但输出不可预测，不应被当作"常量驱动"（M8）
+NON_DETERMINISTIC = {"RandomNormal", "RandomUniform", "RandomNormalLike",
+                     "RandomUniformLike", "Dropout"}
 
 
 def const_names(graph) -> set:
@@ -41,6 +47,8 @@ def constant_closure(graph, match: str):
         for node in graph.node:
             if node.op_type == "Constant":
                 continue
+            if node.op_type in NON_DETERMINISTIC:
+                continue  # 非确定算子不纳入常量驱动闭包（M8）
             if all(i in driven for i in node.input if i):
                 if any(o not in driven for o in node.output):
                     driven.update(node.output)
@@ -48,6 +56,7 @@ def constant_closure(graph, match: str):
 
     sub = [n for n in graph.node
            if n.op_type != "Constant"
+           and n.op_type not in NON_DETERMINISTIC
            and match in (n.name or "") + "".join(n.output)
            and all(i in const_names(graph) or i in driven for i in n.input if i)]
     # 只保留真正全部输入可用的
@@ -122,11 +131,12 @@ def fold(src: Path, dst: Path, match: str) -> dict:
         name=f"folded_{t.split('/')[-1]}",
         value=numpy_helper.from_array(np.asarray(arr)))
         for t, arr in values.items()]
+    # 只删除不再被存活节点引用的 Constant，避免误删共享生产者（M9）
+    remaining = [n for n in graph.node if id(n) not in sub_ids]
+    live_inputs = {i for n in remaining for i in n.input}
     new_nodes = folded_nodes + [
-        n for n in graph.node
-        if id(n) not in sub_ids
-        and not (n.op_type == "Constant" and n.output[0] in {
-            i for m in nodes for i in m.input})]
+        n for n in remaining
+        if n.op_type != "Constant" or n.output[0] in live_inputs]
 
     # 移除悬空 initializer
     live = {i for n in new_nodes for i in n.input}
@@ -137,9 +147,12 @@ def fold(src: Path, dst: Path, match: str) -> dict:
     del graph.initializer[:]
     graph.initializer.extend(kept_init)
 
+    # 先内存校验，再写临时文件并原子替换，避免失败时留下损坏输出（M9）
+    onnx.checker.check_model(model)
     dst.parent.mkdir(parents=True, exist_ok=True)
-    onnx.save(model, str(dst))
-    onnx.checker.check_model(str(dst))
+    tmp = dst.with_name(dst.name + ".part")
+    onnx.save(model, str(tmp))
+    os.replace(tmp, dst)
 
     ops = sorted({n.op_type for n in graph.node})
     return {
