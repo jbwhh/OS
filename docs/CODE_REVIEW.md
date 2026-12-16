@@ -169,3 +169,28 @@ high 由 critical 校准而来）。与核心 C 相比，tools/scripts 的问题
 
 > 说明：镜像/部署类改动（H5/H6/H8）语法已验证，其运行时逻辑建议在板端实测复核；
 > 其余修复均通过主机端测试（`run_tests.sh` core/cli/regress 全过，`test_regress` 小参考集未受影响）。
+
+## 七、medium 级修复记录（2026-12-17）
+
+| 问题 | 修复内容 | commit |
+|---|---|---|
+| M1 stats 静默回退 | `common.py` 显式 stats 损坏必须报错，不静默换用 | `43fe032` |
+| M3 参考路径不一致 | `freeze_reference --out` 统一（`--all` 默认 `assets/reference_all.json`） | `43fe032` |
+| M4 RKNN 覆盖正式文件 | `build_rknn` fp16/hybrid 原子发布（`.part` + `os.replace`） | `43fe032` |
+| M5 校准集空输入/非法参数 | `make_calib_dataset` count/stride/空集校验 | `43fe032` |
+| M6 stats NaN/异常形状 | `make_stats` 二维/有限性/行数校验 + `allow_nan=False` | `43fe032` |
+| M7 GELU 替换不完整 | `prepare_tpu_onnx` 标注语义缺陷（旧路径，不建议使用） | `a434669` |
+| M8 随机算子误纳常量闭包 | `fold_const_subgraph` 排除 `NON_DETERMINISTIC` | `a434669` |
+| M9 共享 Constant 误删/先 save 后 checker | `fold_const_subgraph` 只删不被引用的 + 先校验后原子写 | `a434669` |
+| M10 TPU 归一化缺零宽保护 | `make_tpu_inputs` 零宽保护 + 维度/有限性校验 + tag 完整（L3） | `43fe032` |
+| M11 门禁无超时 | `check_golden.sh` 加 `TIMEOUT` 单帧超时 | `43fe032` |
+| M13 共享可预测临时日志 | `run_qemu.sh`/`selftest.sh` 改 `mktemp` | `43fe032` |
+| M14 datadir 多行插入 TOML | `setup_starryos` 逐行取首个绝对路径 | `a434669` |
+| M15 固定 revision 携带脏树 | `setup_starryos` 拒绝脏工作区 | `a434669` |
+| M16 DEST 与 hook 不兼容 | `act_golden.sh` `ACT_DIR` + `deploy_board` 渲染 DEST 与后端 | `43fe032` |
+| M17 ONNX 路径拼进容器 shell | `tpu_convert.sh` 改环境变量传路径 | `a434669` |
+| M18 不验证 666 帧齐全 | `fetch_frames.sh` 帧完整性校验，缺帧非零退出 | `43fe032` |
+
+> M2（NaN 误判 left）与 M12（CI 与基线口径冲突）已并入 high 批次修复（`04b0382`）。
+> 至此，评审发现的 **high（11 项）与 medium（18 项）问题已全部处理并推送**。
+> 剩余 3 项 low（`hybrid_work` 清理、`keep-log` 语义、TPU 输入文件名）为低优先级，可后续按需处理。
