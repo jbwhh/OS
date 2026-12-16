@@ -36,6 +36,23 @@ elif "non_dict" in name:
     print("[1,2,3]")
 elif "wrong_direction_type" in name:
     print(json.dumps({"direction": 123, "first_step": [0, 0, 0]}))
+elif "bad_first_len" in name:
+    print(json.dumps({"direction": "left", "first_step": [0, 0]}))
+elif "bad_first_elem" in name:
+    print(json.dumps({"direction": "left", "first_step": [0, "x", 0]}))
+elif "bad_first_nan" in name:
+    print(json.dumps({"direction": "left", "first_step": [0, float("nan"), 0]}))
+elif "bad_inference" in name:
+    print(json.dumps({"direction": "left", "first_step": [0, 0, 0],
+                      "inference_ms": "bad", "preprocess_ms": 0.2}))
+elif "bad_preprocess" in name:
+    print(json.dumps({"direction": "left", "first_step": [0, 0, 0],
+                      "inference_ms": 1.0, "preprocess_ms": []}))
+elif "bad_metric_inf" in name:
+    print(json.dumps({"direction": "left", "first_step": [0, 0, 0],
+                      "inference_ms": float("inf"), "preprocess_ms": 0.2}))
+elif "valid_minimal" in name:
+    print(json.dumps({"direction": "left", "first_step": [1, 2, 3]}))
 else:
     print(json.dumps({"direction": "left", "first_step": [0, 0, 0],
                       "inference_ms": 1.5, "preprocess_ms": 0.2}))
@@ -78,6 +95,12 @@ class RegressTest(unittest.TestCase):
             ("x_no_first", "first_step"),
             ("x_non_dict", "json"),
             ("x_wrong_direction_type", "direction type"),
+            ("x_bad_first_len", "first_step length"),
+            ("x_bad_first_elem", "first_step[1]"),
+            ("x_bad_first_nan", "first_step[1]"),
+            ("x_bad_inference", "inference_ms"),
+            ("x_bad_preprocess", "preprocess_ms"),
+            ("x_bad_metric_inf", "inference_ms"),
         ]:
             with self.subTest(frame=frame):
                 result = self.mod.run_one(args, frame, "left")
@@ -92,16 +115,19 @@ class RegressTest(unittest.TestCase):
         self.assertTrue(result["ok"])
         self.assertEqual(result["got"], "left")
         self.assertEqual(result["first_step"], [0, 0, 0])
+        result = self.mod.run_one(self.make_args(), "x_valid_minimal", "left")
+        self.assertTrue(result["ok"])
+        self.assertEqual(result["first_step"], [1, 2, 3])
 
     def test_batch_reports_errors_and_continues(self):
-        for name in ["bad_json", "no_direction", "no_first", "valid"]:
+        names = ["bad_json", "no_direction", "no_first", "bad_inference",
+                 "valid"]
+        for name in names:
             (self.frames / f"frame_{name}.jpg").write_bytes(b"")
         ref = {
             "frames": [
-                {"frame": "frame_bad_json.jpg", "direction": "left"},
-                {"frame": "frame_no_direction.jpg", "direction": "left"},
-                {"frame": "frame_no_first.jpg", "direction": "left"},
-                {"frame": "frame_valid.jpg", "direction": "left"},
+                {"frame": f"frame_{name}.jpg", "direction": "left"}
+                for name in names
             ]
         }
         ref_path = self.tmpdir / "ref.json"
@@ -119,13 +145,14 @@ class RegressTest(unittest.TestCase):
         self.assertEqual(p.returncode, 1, p.stderr)
         self.assertTrue(out.is_file(), "report must still be written")
         report = json.loads(out.read_text())
-        self.assertEqual(report["total"], 4)
+        self.assertEqual(report["total"], 5)
         self.assertEqual(report["ok"], 1)
         self.assertEqual(report["mismatched"], 0)
-        self.assertEqual(report["errors"], 3)
+        self.assertEqual(report["errors"], 4)
         err_frames = {e["frame"]: e for e in report["error_frames"]}
-        self.assertEqual(len(err_frames), 3)
-        for frame in ["frame_bad_json", "frame_no_direction", "frame_no_first"]:
+        self.assertEqual(len(err_frames), 4)
+        for frame in ["frame_bad_json", "frame_no_direction",
+                      "frame_no_first", "frame_bad_inference"]:
             self.assertIn(frame, err_frames)
             self.assertIn("expected", err_frames[frame])
             self.assertTrue(err_frames[frame]["error"])

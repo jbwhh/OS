@@ -514,8 +514,12 @@ static char *read_all(const char *path, size_t *len_out, char *err,
     return buf;
 }
 
+/* allow_zero_index：仅该索引允许 q01=q99=0 的常量零通道，-1 表示不允许。
+ * 官方 stats.json 只有 action[2] (gripper) 存在此特性；状态维度和其他动作
+ * 维度即使值为 0 也不得放行，避免静默使用极小分母。 */
 static int validate_ranges(const char *path, const char *name,
-                           const float *q01, const float *q99, size_t dim)
+                           const float *q01, const float *q99, size_t dim,
+                           int allow_zero_index)
 {
     for (size_t i = 0; i < dim; ++i) {
         if (!isfinite(q01[i]) || !isfinite(q99[i])) {
@@ -530,14 +534,18 @@ static int validate_ranges(const char *path, const char *name,
                     path, name, i, (double)q99[i], i, (double)q01[i]);
             return -1;
         }
-        if (q99[i] == q01[i] && q01[i] != 0.0f) {
-            fprintf(stderr,
-                    "stats 字段非法 (%s): %s 零宽度区间 q01[%zu]=q99[%zu]=%.9g\n",
-                    path, name, i, i, (double)q01[i]);
-            return -1;
+        if (q99[i] == q01[i]) {
+            const int allowed = allow_zero_index >= 0 &&
+                                i == (size_t)allow_zero_index &&
+                                q01[i] == 0.0f;
+            if (!allowed) {
+                fprintf(stderr,
+                        "stats 字段非法 (%s): %s 零宽度区间 "
+                        "q01[%zu]=q99[%zu]=%.9g（仅允许 action[2] gripper=0）\n",
+                        path, name, i, i, (double)q01[i]);
+                return -1;
+            }
         }
-        /* 官方 stats.json 的 action[2] (gripper) q01=q99=0 是常量零通道，
-         * 保留该唯一例外；其余零宽度/负区间均视为非法。 */
     }
     return 0;
 }
@@ -659,11 +667,12 @@ done:
         return -1;
     }
     if (validate_ranges(path, ELEM_SECTION_STATE, out->state_q01,
-                        out->state_q99, ACT_STATE_DIM) != 0) {
+                        out->state_q99, ACT_STATE_DIM, -1) != 0) {
         return -1;
     }
+    /* action 维度顺序为 [left, right, gripper]，仅 gripper (index 2) 允许 0/0 */
     if (validate_ranges(path, ELEM_SECTION_ACTION, out->action_q01,
-                        out->action_q99, ACT_ACTION_DIM) != 0) {
+                        out->action_q99, ACT_ACTION_DIM, 2) != 0) {
         return -1;
     }
     return 0;
