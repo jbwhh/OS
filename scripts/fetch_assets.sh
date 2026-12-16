@@ -11,8 +11,8 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 MIRROR="${HF_MIRROR:-https://hf-mirror.com}"
 
-echo "== 666 帧 JPEG -> $ROOT/assets"
-bash "$ROOT/tools/fetch_frames.sh" "$ROOT/assets"
+echo "== 666 帧 JPEG -> $ROOT/apps/act_infer/assets"
+bash "$ROOT/tools/fetch_frames.sh" "$ROOT/apps/act_infer/assets"
 
 if [ "${1:-}" = "--frames" ]; then
     echo "跳过 checkpoint 与 parquet（--frames）"

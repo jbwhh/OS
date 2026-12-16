@@ -164,7 +164,7 @@ Setup complete.
 Next:
 
   # build the inference program and inject it into the rootfs
-  cmake -S act_infer -B build -DACT_BACKEND_ORT=ON -DACT_BACKEND_RKNN=ON
+  cmake -S apps/act_infer -B build -DACT_BACKEND_ORT=ON -DACT_BACKEND_RKNN=ON
   cmake --build build -j\$(nproc)
   bash scripts/inject_rootfs.sh \\
       $WORK/target/axbuild/rootfs/rootfs-aarch64-debian.img --backend ort

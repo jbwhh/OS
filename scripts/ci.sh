@@ -4,18 +4,18 @@
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$ROOT"
-export LD_LIBRARY_PATH="$ROOT/third_party/onnxruntime/lib/aarch64:$ROOT/act_infer/third_party/rknpu2:${LD_LIBRARY_PATH:-}"
+export LD_LIBRARY_PATH="$ROOT/third_party/onnxruntime/lib/aarch64:$ROOT/apps/act_infer/third_party/rknpu2:${LD_LIBRARY_PATH:-}"
 
 echo "=== [1/3] 构建 ==="
-cmake -S act_infer -B build -DACT_BACKEND_ORT=ON -DACT_BACKEND_RKNN=ON
+cmake -S apps/act_infer -B build -DACT_BACKEND_ORT=ON -DACT_BACKEND_RKNN=ON
 cmake --build build -j"$(nproc)"
 
 echo "=== [2/3] 黄金向量门禁 ==="
-bash scripts/check_golden.sh ./build/act_infer rknn models/act_fp16.rknn
+bash scripts/check_golden.sh ./build/act_infer rknn apps/act_infer/models/act_fp16.rknn
 
 echo "=== [3/3] 全量 666 帧回归 ==="
 python3 tools/regress.py --binary ./build/act_infer --backend rknn \
-  --model models/act_fp16.rknn --core 3 --jobs 2 \
+  --model apps/act_infer/models/act_fp16.rknn --core 3 --jobs 2 \
   --out build/reports/regress_ci.json
 
 echo

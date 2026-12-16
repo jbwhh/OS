@@ -5,11 +5,11 @@
 | 项 | 值 |
 |---|---|
 | `git count-objects -vH` → `size-pack`（克隆要下载的量） | **98.68 MiB** |
-| 最大单文件 `models/act_fp16.rknn` | 101,865,934 B = **97.15 MiB** |
+| 最大单文件 `apps/act_infer/models/act_fp16.rknn` | 101,865,934 B = **97.15 MiB** |
 | 已跟踪文件合计（`git ls-files` + `stat`） | 132.2 MiB |
 
 GitHub 单文件硬上限 100 MiB（104,857,600 B），模型文件在限内，**直接推送即可**。
-`models/*.onnx`、`build/` 等已在 `.gitignore` 中，不会把 194 MB 的 ONNX 推上去。
+`apps/act_infer/models/*.onnx`、`build/` 等已在 `.gitignore` 中，不会把 194 MB 的 ONNX 推上去。
 
 > 注意：GitHub 自 2021 年起**不再支持用账户密码做 Git 认证**。
 > 推送需要使用 Personal Access Token（PAT）或 SSH key，不能用登录密码。
@@ -45,22 +45,22 @@ GitHub 免费账户含 1 GB LFS 存储与 1 GB/月流量，本仓库模型约 98
 
 ```bash
 git lfs install
-git lfs migrate import --include="models/*.rknn" --everything
+git lfs migrate import --include="apps/act_infer/models/*.rknn" --everything
 git remote add origin https://github.com/jbwhh/OS.git
 git push -u origin main
 ```
 
 > LFS 的真实代价：评审机器若没装 `git-lfs`，克隆下来拿到的是 130 字节的指针文件，
 > 模型不可用。除非远端拒绝普通推送，否则不要用。使用前需恢复 `.gitattributes`
-> 中的 `models/*.rknn filter=lfs diff=lfs merge=lfs -text`。
+> 中的 `apps/act_infer/models/*.rknn filter=lfs diff=lfs merge=lfs -text`。
 
 ## 方式 C：不提交模型文件
 
 如果评审核验不要求仓库内含模型，只提交代码与文档，模型由脚本生成：
 
 ```bash
-git rm --cached models/act_fp16.rknn
-echo "models/*.rknn" >> .gitignore
+git rm --cached apps/act_infer/models/act_fp16.rknn
+echo "apps/act_infer/models/*.rknn" >> .gitignore
 git commit -m "models: 改为脚本生成，不入库"
 ```
 
@@ -72,9 +72,9 @@ git commit -m "models: 改为脚本生成，不入库"
 
 ```bash
 git clone https://github.com/jbwhh/OS.git /tmp/check && cd /tmp/check
-cmake -S act_infer -B build -DACT_BACKEND_RKNN=ON && cmake --build build -j8
-export LD_LIBRARY_PATH=$PWD/act_infer/third_party/rknpu2:$LD_LIBRARY_PATH
-bash scripts/check_golden.sh ./build/act_infer rknn models/act_fp16.rknn
+cmake -S apps/act_infer -B build -DACT_BACKEND_RKNN=ON && cmake --build build -j8
+export LD_LIBRARY_PATH=$PWD/apps/act_infer/third_party/rknpu2:$LD_LIBRARY_PATH
+bash scripts/check_golden.sh ./build/act_infer rknn apps/act_infer/models/act_fp16.rknn
 bash scripts/selftest.sh
 ```
 
@@ -86,4 +86,4 @@ SELFTEST PASS (56 checks)
 ```
 
 只在 `rknn` 单后端下构建即可验证上传完整性；CPU 路径需要另行生成 194 MB 的
-`models/act.onnx`（不入库），见 `README.md`。
+`apps/act_infer/models/act.onnx`（不入库），见 `README.md`。
