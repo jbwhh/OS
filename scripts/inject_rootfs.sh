@@ -149,8 +149,10 @@ fi
 verify_file() {  # verify_file <guest-path> <host-staged-file>
     local guest="$1" host="$2" dumped out
     dumped="$STAGE/verify_$(basename "$guest")"
+    rm -f -- "$dumped"
     # 把镜像内文件导出到临时目录，与注入源逐字节比对 SHA-256（而非仅比大小）
-    if ! out="$(debugfs -R "dump $guest $dumped" "$WORK_IMG" 2>&1)"; then
+    # debugfs 命令内部路径同样需要引用，避免 TMPDIR 含空格时被拆成多个参数。
+    if ! out="$(debugfs -R "dump $(dq "$guest") $(dq "$dumped")" "$WORK_IMG" 2>&1)"; then
         echo "校验失败: 无法读取镜像中的 $guest" >&2
         return 1
     fi

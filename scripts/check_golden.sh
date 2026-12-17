@@ -24,6 +24,48 @@ CORE="${CORE:-3}"
 ITERS="${ITERS:-3}"
 TIMEOUT="${TIMEOUT:-120}"   # 单帧推理超时秒数，超时计为 fail 而非卡死 CI
 
+# 校验程序与待解析输出分开传递：用 -c 传程序、stdin 传 JSON，避免 here-doc 覆盖管道。
+PYCHECK="$(cat <<'PY'
+import json
+import math
+import sys
+
+expected = sys.argv[1]
+raw = sys.stdin.read()
+lines = [line.strip() for line in raw.splitlines() if line.strip().startswith("{")]
+if not lines:
+    print("FAIL")
+    sys.exit(0)
+try:
+    data = json.loads(
+        lines[-1],
+        parse_constant=lambda s: (_ for _ in ()).throw(ValueError("non-finite constant")),
+    )
+except Exception:
+    print("FAIL")
+    sys.exit(0)
+if not isinstance(data, dict) or data.get("direction") != expected:
+    print("FAIL")
+    sys.exit(0)
+fs = data.get("first_step")
+if not isinstance(fs, list) or len(fs) != 3:
+    print("FAIL")
+    sys.exit(0)
+for value in fs:
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        print("FAIL")
+        sys.exit(0)
+    try:
+        if not math.isfinite(float(value)):
+            print("FAIL")
+            sys.exit(0)
+    except (OverflowError, ValueError):
+        print("FAIL")
+        sys.exit(0)
+print("PASS")
+PY
+)"
+
 # 早失败并给出可执行指引，而不是等到逐帧推理才报错
 if [ ! -f "$BIN" ]; then
     echo "找不到可执行文件: $BIN" >&2
@@ -66,24 +108,8 @@ check() {
         fail=$((fail + 1))
         return
     fi
-    # 严格 JSON 校验：direction 匹配且 first_step 为 3 个有限数值（拒绝 NaN/Inf）
-    verdict="$(printf '%s' "$out" | python3 - "$expected" <<'PY'
-import json, math, sys
-expected = sys.argv[1]
-raw = sys.stdin.read()
-start = raw.find('{"backend"')
-data = {}
-if start >= 0:
-    try:
-        data = json.loads(raw[start:])
-    except Exception:
-        data = {}
-fs = data.get("first_step")
-ok = (data.get("direction") == expected and isinstance(fs, list) and len(fs) == 3
-      and all(isinstance(v, (int, float)) and math.isfinite(v) for v in fs))
-print("PASS" if ok else "FAIL")
-PY
-)"
+    # 严格 JSON 校验：direction 匹配且 first_step 为 3 个有限数值（拒绝 NaN/Inf/bool）
+    verdict="$(printf '%s' "$out" | python3 -c "$PYCHECK" "$expected" 2>/dev/null)"
     if [ "$verdict" = "PASS" ]; then
         echo "PASS $frame -> $expected"
         pass=$((pass + 1))

@@ -1,6 +1,10 @@
-"""导出静态 ONNX（latent 固定为零）+ 数值校验。"""
+"""导出静态 ONNX（latent 固定为零）+ 数值校验。
 
-import json
+默认读取全量参考 apps/act_infer/assets/reference_all.json（含黄金帧）；
+如需仅含黄金帧的 build/reference.json，可显式传 --reference。
+"""
+
+import argparse
 from pathlib import Path
 
 import numpy as np
@@ -9,12 +13,10 @@ import onnxruntime as ort
 import torch
 
 from common import (BUILD_DIR, GOLDEN, MODEL_PATH, frame_path, load_checkpoint,
-                    load_stats, process_image, normalize_state,
-                    denormalize_action)
-from freeze_reference import infer
+                    load_reference, load_stats, process_image, normalize_state,
+                    denormalize_action, resolve_frames_dir)
 
 OUT = BUILD_DIR / "act.onnx"
-REF = BUILD_DIR / "reference.json"
 
 
 class ExportWrapper(torch.nn.Module):
@@ -27,7 +29,16 @@ class ExportWrapper(torch.nn.Module):
                                   infer_cvae=False)["action"]
 
 
-def main():
+def main(argv=None):
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--frames-dir", default="",
+                    help="帧 JPEG 目录；留空自动选官方数据集目录或 apps/act_infer/assets")
+    ap.add_argument("--reference", default="",
+                    help="参考 JSON；默认 apps/act_infer/assets/reference_all.json")
+    args = ap.parse_args(argv)
+
+    frames_dir = resolve_frames_dir(args.frames_dir)
+    _, ref_by_frame = load_reference(args.reference, required_frames=list(GOLDEN))
     model, config = load_checkpoint(MODEL_PATH)
     stats = load_stats()
     wrapper = ExportWrapper(model).eval()
@@ -50,25 +61,22 @@ def main():
     print("outputs:", [(o.name, [d.dim_value for d in o.type.tensor_type.shape.dim]) for o in m.graph.output])
 
     sess = ort.InferenceSession(str(OUT), providers=["CPUExecutionProvider"])
-    ref = json.loads(REF.read_text())
-    ref_by_frame = {r["frame"]: np.asarray(r["action_chunk"], dtype=np.float32)
-                    for r in ref["frames"]}
 
     max_diff = 0.0
     for name in GOLDEN:
-        # 参考帧缺失立即失败（原 assert 会被 python -O 删除）
         if name not in ref_by_frame:
-            raise RuntimeError(f"reference.json 缺少 {name}")
-        image = process_image(frame_path(name))
+            raise RuntimeError(f"参考文件缺少 {name}")
+        ref_chunk = np.asarray(ref_by_frame[name]["action_chunk"], dtype=np.float32)
+        image = process_image(frame_path(name, frames_dir))
         state = normalize_state([0.0] * config["state_dim"], stats)
         out = sess.run(["action"], {
             "image": image.numpy(), "state": state.numpy()})[0]
-        # reference.json 存的是反归一化后的动作
+        # 参考文件存的是反归一化后的动作
         chunk = denormalize_action(torch.from_numpy(out[0]), stats).numpy()
         # 显式拒绝 NaN/Inf：否则 np.max/max 会静默保留旧值而误判 PASS
         if not np.all(np.isfinite(chunk)):
             raise RuntimeError(f"{name}: 模型输出含 NaN/Inf，数值无效")
-        diff = float(np.max(np.abs(chunk - ref_by_frame[name])))
+        diff = float(np.max(np.abs(chunk - ref_chunk)))
         if not np.isfinite(diff):
             raise RuntimeError(f"{name}: 输出与参考的差异为 NaN/Inf")
         max_diff = max(max_diff, diff)

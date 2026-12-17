@@ -12,7 +12,7 @@ from pathlib import Path
 import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from common import DATASET_DIR, frame_path, load_stats, normalize_state, process_image  # noqa: E402
+from common import frame_path, load_stats, normalize_state, process_image, resolve_frames_dir  # noqa: E402
 
 
 def main() -> int:
@@ -34,7 +34,7 @@ def main() -> int:
     stats = load_stats()
     state = normalize_state([0.0, 0.0], stats).numpy().astype(np.float32).reshape(1, 2)
 
-    frames_dir = DATASET_DIR / "videos/observation.images.fpv/chunk-000"
+    frames_dir = resolve_frames_dir()
     names = sorted(p.name for p in frames_dir.glob("frame_*.jpg"))
     if not names:
         raise SystemExit(f"数据目录没有 frame_*.jpg: {frames_dir}")
@@ -44,7 +44,7 @@ def main() -> int:
         raise SystemExit(f"抽样结果为空（count={args.count} stride={args.stride}）")
     lines = []
     for i, name in enumerate(picked):
-        image = process_image(frame_path(name)).squeeze(1).numpy().astype(np.float32)  # [1,3,224,224]
+        image = process_image(frame_path(name, frames_dir)).squeeze(1).numpy().astype(np.float32)  # [1,3,224,224]
         img_path = out / f"sample_{i:03d}_image.npy"
         st_path = out / f"sample_{i:03d}_state.npy"
         np.save(img_path, image)

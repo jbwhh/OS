@@ -157,6 +157,44 @@ class RegressTest(unittest.TestCase):
             self.assertIn("expected", err_frames[frame])
             self.assertTrue(err_frames[frame]["error"])
 
+    def test_require_full_exact_frame_set_and_limit_conflict(self):
+        base = [sys.executable, str(REGRESS), "--model", "dummy",
+                "--frames-dir", str(self.frames)]
+
+        def run_ref(frames, extra=()):
+            ref_path = self.tmpdir / "ref_full.json"
+            ref_path.write_text(json.dumps({"frames": frames}))
+            return subprocess.run(
+                base + ["--reference", str(ref_path),
+                        "--out", str(self.tmpdir / "r.json")] + list(extra),
+                capture_output=True, text=True, timeout=30)
+
+        def frames_for(names):
+            return [{"frame": n, "direction": "left"} for n in names]
+
+        expected = [f"frame_{i:06d}.jpg" for i in range(666)]
+        # 666 个错误名字
+        wrong = [f"bad_{i:06d}.jpg" for i in range(666)]
+        p = run_ref(frames_for(wrong), ["--require-full"])
+        self.assertNotEqual(p.returncode, 0)
+        self.assertIn("--require-full", p.stderr)
+        # 缺一帧
+        p = run_ref(frames_for(expected[:-1]), ["--require-full"])
+        self.assertNotEqual(p.returncode, 0)
+        self.assertIn("缺少 1 帧", p.stderr)
+        # 多一帧
+        p = run_ref(frames_for(expected + ["frame_999999.jpg"]), ["--require-full"])
+        self.assertNotEqual(p.returncode, 0)
+        self.assertIn("多出 1 帧", p.stderr)
+        # 重复帧
+        p = run_ref(frames_for(expected[:-1] + [expected[0]]), ["--require-full"])
+        self.assertNotEqual(p.returncode, 0)
+        self.assertIn("重复", p.stderr)
+        # --require-full 与 --limit 冲突
+        p = run_ref(frames_for(expected), ["--require-full", "--limit", "5"])
+        self.assertNotEqual(p.returncode, 0)
+        self.assertIn("--require-full", p.stderr)
+
     def test_argument_validation(self):
         base = [sys.executable, str(REGRESS), "--model", "dummy"]
         cases = [

@@ -21,6 +21,7 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 FIRST_STEP_DIM = 3
+EXPECTED_FRAME_NAMES = tuple(f"frame_{i:06d}.jpg" for i in range(666))
 
 
 def _frame_error(frame: str, expected: str, message: str):
@@ -155,6 +156,8 @@ def main() -> int:
         ap.error("--timeout 必须 > 0")
     if args.limit < 0:
         ap.error("--limit 必须 >= 0")
+    if args.require_full and args.limit != 0:
+        ap.error("--require-full 不能与 --limit 同时使用（会截断全量帧）")
 
     if args.frames_dir:
         args.frames_dir = Path(args.frames_dir)
@@ -186,10 +189,20 @@ def main() -> int:
         print(f"参考中存在非法 direction（例如 {bad_dir[0]}），期望 left/right/straight",
               file=sys.stderr)
         return 2
-    if args.require_full and len(frames) != 666:
-        print(f"--require-full：期望 666 帧全集，实际 {len(frames)} 帧",
-              file=sys.stderr)
-        return 2
+    if args.require_full:
+        expected = set(EXPECTED_FRAME_NAMES)
+        actual = set(names)
+        missing_frames = sorted(expected - actual)
+        extra_frames = sorted(actual - expected)
+        if missing_frames or extra_frames:
+            details = []
+            if missing_frames:
+                details.append(f"缺少 {len(missing_frames)} 帧（例如 {missing_frames[0]}）")
+            if extra_frames:
+                details.append(f"多出 {len(extra_frames)} 帧（例如 {extra_frames[0]}）")
+            print("--require-full：参考必须精确包含 frame_000000.jpg..frame_000665.jpg，"
+                  + "，".join(details), file=sys.stderr)
+            return 2
 
     if args.limit:
         frames = frames[: args.limit]
@@ -239,6 +252,20 @@ def main() -> int:
         ],
         "error_frames": errors[:20],
     }
+    # 报告内部一致性自检：总数/错误数/逐帧列表与汇总必须互相吻合
+    if report["ok"] + report["mismatched"] + report["errors"] != report["total"]:
+        print("回归报告汇总不一致（ok+mismatched+errors != total）", file=sys.stderr)
+        return 2
+    if len(report["mismatch_frames"]) != report["mismatched"]:
+        print("回归报告 mismatch_frames 与 mismatched 数量不一致", file=sys.stderr)
+        return 2
+    if len(errors) <= 20:
+        if len(report["error_frames"]) != len(errors):
+            print("回归报告 error_frames 与 errors 数量不一致", file=sys.stderr)
+            return 2
+    elif len(report["error_frames"]) != 20:
+        print("回归报告 error_frames 截断数量异常", file=sys.stderr)
+        return 2
     out = Path(args.out)
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text(json.dumps(report, indent=2, ensure_ascii=False))

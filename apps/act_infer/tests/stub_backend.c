@@ -1,7 +1,9 @@
 /* stub_backend.c —— CLI 单元测试用无外部依赖后端（不做真实推理） */
 #include "act_backend.h"
 
+#include <math.h>
 #include <stdlib.h>
+#include <string.h>
 
 typedef struct {
     int unused;
@@ -21,7 +23,12 @@ static int stub_run(ActBackend *self, const float *image, const float *state,
     (void)self;
     (void)image;
     (void)state;
-    for (int i = 0; i < 8 * 3; ++i) action_out[i] = 1.0f;
+    float value = 1.0f;
+    const char *mode = getenv("ACT_STUB_ACTION");
+    if (mode && strcmp(mode, "nan") == 0) value = NAN;
+    else if (mode && strcmp(mode, "inf") == 0) value = INFINITY;
+    else if (mode && strcmp(mode, "huge") == 0) value = 3.0e38f;
+    for (int i = 0; i < 8 * 3; ++i) action_out[i] = value;
     return 0;
 }
 

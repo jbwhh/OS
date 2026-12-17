@@ -31,13 +31,34 @@ export ACT_INFER_BIN="$BUILD/act_infer_stub"
 echo "== CLI 参数测试"
 python3 "$ROOT/apps/act_infer/tests/test_cli.py" -v
 
+echo "== 黄金向量 shell 门禁测试"
+python3 "$ROOT/apps/act_infer/tests/test_check_golden.py" -v
+
+echo "== 参考生成/导出/共享工具测试"
+python3 "$ROOT/apps/act_infer/tests/test_reference_tools.py" -v
+
 echo "== regress.py 测试"
 python3 "$ROOT/apps/act_infer/tests/test_regress.py" -v
+
+echo "== CI 报告与流程测试"
+python3 "$ROOT/apps/act_infer/tests/test_ci.py" -v
 
 echo "== inject_rootfs.sh 测试"
 python3 "$ROOT/apps/act_infer/tests/test_inject_rootfs.py" -v
 
+echo "== 板端脚本 ASCII 测试"
+python3 "$ROOT/apps/act_infer/tests/test_guest_scripts.py" -v
+
+echo "== deploy_board.sh 测试"
+python3 "$ROOT/apps/act_infer/tests/test_deploy_board.py" -v
+
+echo "== TPU 输入测试"
+python3 "$ROOT/apps/act_infer/tests/test_tpu_inputs.py" -v
+
 echo "== build_rknn.py 测试"
 python3 "$ROOT/apps/act_infer/tests/test_build_rknn.py" -v
+
+echo "== fetch_frames.sh 测试"
+python3 "$ROOT/apps/act_infer/tests/test_fetch_frames.py" -v
 
 echo "ALL HOST TESTS PASS"

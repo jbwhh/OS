@@ -155,12 +155,18 @@ ACT_GOLDEN_RESULT pass=2 fail=0
 ## 4. 模型转换流程
 
 ```bash
-# ONNX（5D，对齐官方 notebook）
-python tools/freeze_reference.py        # -> build/reference.json
-python tools/export_onnx.py             # -> build/act.onnx (194 MB)
+# 参考生成（二选一；导出器默认读取全量参考）
+# --all 会校验精确 666 帧并原子写出 apps/act_infer/assets/reference_all.json
+python3 tools/freeze_reference.py --all
+# 仅黄金两帧时：python3 tools/freeze_reference.py -> build/reference.json
+# 这种黄金参考导出时需显式 --reference build/reference.json
+
+# ONNX（5D，对齐官方 notebook；默认读 apps/act_infer/assets/reference_all.json）
+python3 tools/export_onnx.py            # -> build/act.onnx (194 MB)
+# 可选 --reference <json> / --frames-dir <dir> 覆盖参考与帧目录
 
 # ONNX（4D，RKNN 用）
-python tools/export_onnx4d.py           # -> build/act_4d.onnx
+python3 tools/export_onnx4d.py          # -> build/act_4d.onnx
 
 # 校准集（用真实 state，不是常量 0）
 python tools/make_calib_dataset.py --count 128
@@ -170,6 +176,11 @@ python tools/build_rknn.py fp16   --onnx build/act_4d.onnx --out apps/act_infer/
 python3 tools/build_rknn.py hybrid --onnx build/act_4d.onnx --out apps/act_infer/models/act_hybrid.rknn \
                                   --calib build/rknn/calib/dataset.txt
 ```
+
+> checkpoint 默认仅用 `torch.load(..., weights_only=True)` 安全加载；若旧 checkpoint
+> 确需回退到 `weights_only=False`，必须先从可信渠道获得并设置
+> `ACT_CHECKPOINT_SHA256=<64位sha256>`，再显式设置
+> `ACT_ALLOW_UNSAFE_CHECKPOINT_LOAD=1`，否则脚本直接报错、不自动降级。
 
 ## 4.5 真板部署：不需要注入镜像
 
@@ -193,8 +204,9 @@ sudo bash scripts/deploy_board.sh              # 默认 rknn
 sudo bash scripts/deploy_board.sh --backend ort
 ```
 
-脚本会把文件装到 `/opt/act`、库装到 `/usr/lib`，并在**本机 Linux 侧**先跑一遍自检
-（与 StarryOS 内是同一份程序、同一批输入），便于在重启进 StarryOS 前就发现问题。
+脚本会先在安装目录旁的暂存目录组装文件与私有库，并在**本机 Linux 侧**先跑一遍自检
+（与 StarryOS 内是同一份程序、同一批输入）；自检通过后才切换 `/opt/act` 并更新
+profile hook，中途失败会保留/恢复原安装目录与 hook。
 
 本机实测（鲁班猫5 的 Ubuntu，同一套布局）：
 

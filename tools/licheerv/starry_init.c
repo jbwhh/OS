@@ -31,7 +31,7 @@ int main(void)
     unlink("/root/act/out_000227.npz");
 
     char *m1[] = {"/usr/bin/model_runner", "--model", "/root/act/act_bf16.cvimodel",
-                  "--input", "/root/act/act_test_000000.npz",
+                  "--input", "/root/act/act_test_frame_000000.npz",
                   "--output", "/root/act/out_000000.npz",
                   "--count", "1", "--enable-timer", "--verbose", "0", (char *)0};
     run(m1, "infer_000000");
@@ -40,7 +40,7 @@ int main(void)
     run(p1, "npz_000000");
 
     char *m2[] = {"/usr/bin/model_runner", "--model", "/root/act/act_bf16.cvimodel",
-                  "--input", "/root/act/act_test_000227.npz",
+                  "--input", "/root/act/act_test_frame_000227.npz",
                   "--output", "/root/act/out_000227.npz",
                   "--count", "1", "--enable-timer", "--verbose", "0", (char *)0};
     run(m2, "infer_000227");

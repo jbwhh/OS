@@ -81,6 +81,6 @@ else
         echo "STARRY_ACT_CPU_BOOT_FAIL"
     fi
 fi
-# 退出码 = fail 帧数（0 表示全部通过），便于部署端/CI 依赖退出码判定；
-# 调用方亦可解析上方 ACT_GOLDEN_RESULT / BOOT_* 标记。
+# Exit code = failed frame count (0 means all passed), for deploy/CI checks.
+# Callers can also parse the ACT_GOLDEN_RESULT / BOOT_* markers above.
 exit "$fail"

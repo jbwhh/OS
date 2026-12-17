@@ -31,6 +31,9 @@ Cvitek Runtime 1.4.0，TPU `/dev/cvi-tpu0`。
 ## 2. 转换流程
 
 ```bash
+# 0) 参考生成（导出器默认读取全量参考；干净环境先跑）
+python3 tools/freeze_reference.py --all # -> apps/act_infer/assets/reference_all.json
+
 # 1) 4D ONNX（image [1,3,224,224] + state [1,2] -> action [1,8,3]）
 python3 tools/export_onnx4d.py          # -> build/act_4d.onnx
 
@@ -100,12 +103,12 @@ docker build --platform linux/amd64 -t proj57-tpuc:1.31 tools/tpuc
 ```bash
 # 传输（SSH 走 USB RNDIS，96 MB 约 18 秒）
 cat act_bf16.cvimodel | ssh root@10.249.98.1 'cat > /root/act/act_bf16.cvimodel'
-cat act_test_000000.npz | ssh root@10.249.98.1 'cat > /root/act/act_test_000000.npz'
+cat act_test_frame_000000.npz | ssh root@10.249.98.1 'cat > /root/act/act_test_frame_000000.npz'
 
 # 板上执行
 export LD_LIBRARY_PATH=/usr/bin/lib
 model_runner --model /root/act/act_bf16.cvimodel \
-             --input /root/act/act_test_000000.npz \
+             --input /root/act/act_test_frame_000000.npz \
              --output /root/act/out_000000.npz \
              --count 1 --enable-timer --verbose 1
 ```
