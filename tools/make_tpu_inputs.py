@@ -6,7 +6,7 @@
 
 用法:
     python3 tools/make_tpu_inputs.py apps/act_infer/assets/frame_000000.jpg apps/act_infer/assets/frame_000227.jpg
-    # -> build/tpu/act_test_000000.npz, build/tpu/act_test_000227.npz
+    # -> build/tpu/act_test_frame_000000.npz, build/tpu/act_test_frame_000227.npz
 
 npz 内两个数组的名字必须与 ONNX 输入名一致（image / state），
 model_runner 按名字取输入。
@@ -67,6 +67,7 @@ def main() -> int:
         tag = p.stem  # 用完整 stem，避免不同前缀的同名帧互相覆盖（L3）
         img = preprocess_image(p)
         st = normalize_state(state, stats)
+        # 使用完整 stem（含输入前缀），避免不同前缀同名帧互相覆盖
         out = out_dir / f"act_test_{tag}.npz"
         np.savez(out, image=img, state=st)
         print(f"{out}  image={img.shape} state={st.tolist()}")

@@ -14,10 +14,12 @@
 #   sudo bash scripts/deploy_board.sh --backend ort
 #
 # 前置：已构建 build/act_infer（见 README）
+# 可在暂存目录完成组装与自检后再切换；失败时保留原安装目录和 hook。
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 DEST="${DEST:-/opt/act}"
+HOOK="${ACT_GOLDEN_HOOK:-/etc/profile.d/act_golden.sh}"
 BACKEND="rknn"
 
 while [ $# -gt 0 ]; do
@@ -27,12 +29,10 @@ while [ $# -gt 0 ]; do
     esac
 done
 
-if [ "$(id -u)" -ne 0 ]; then
-    echo "需要 root（写 /opt/act 与 /usr/lib）：sudo bash $0 $*" >&2
+if [ "$(id -u)" -ne 0 ] && { [ "$DEST" = "/opt/act" ] || [ "$HOOK" = "/etc/profile.d/act_golden.sh" ]; }; then
+    echo "需要 root（写 /opt/act 与 /etc/profile.d）：sudo bash $0 $*" >&2
     exit 1
 fi
-
-[ -d "$DEST" ] || mkdir -p "$DEST"
 
 BIN="$ROOT/build/act_infer"
 STATS="$ROOT/apps/act_infer/assets/stats.json"
@@ -53,39 +53,100 @@ for f in "${need[@]}"; do
     [ -f "$f" ] || { echo "缺少 $f，先按 README 构建/生成" >&2; exit 1; }
 done
 
-echo "== 部署到 $DEST（backend=$BACKEND）"
-install -m 0755 "$BIN"   "$DEST/act_infer"
-install -m 0644 "$MODEL" "$DEST/model"
-install -m 0644 "$STATS" "$DEST/stats.json"
-install -m 0755 "$GUEST/run_guest.sh" "$DEST/run_guest.sh"
-install -m 0644 "$GOLDEN/frame_000000.jpg" "$DEST/frame_000000.jpg"
-install -m 0644 "$GOLDEN/frame_000227.jpg" "$DEST/frame_000227.jpg"
-# 渲染开机 hook 的后端与实际安装目录，兼容自定义 DEST（M16），
-# 同时替换 @ACT_BACKEND@ 占位（此前直接 install 会残留占位符）。
+DEST_PARENT="$(dirname -- "$DEST")"
+HOOK_DIR="$(dirname -- "$HOOK")"
+mkdir -p -- "$DEST_PARENT"
+STAGE="$(mktemp -d "$DEST_PARENT/.act_stage.XXXXXX")"
+HOOK_STAGE="$(mktemp "${TMPDIR:-/tmp}/act_golden_stage.XXXXXX")"
+HOOK_TMP=""
+BACKUP=""
+DEST_SWITCHED=0
+
+cleanup() {
+    [ -n "${STAGE:-}" ] && rm -rf -- "$STAGE" 2>/dev/null || true
+    [ -n "${HOOK_STAGE:-}" ] && rm -f -- "$HOOK_STAGE" 2>/dev/null || true
+    [ -n "${HOOK_TMP:-}" ] && rm -f -- "$HOOK_TMP" 2>/dev/null || true
+}
+trap cleanup EXIT
+
+finalize_failure() {
+    echo "$1" >&2
+    if [ "$DEST_SWITCHED" -eq 1 ]; then
+        rm -rf -- "$DEST" 2>/dev/null || true
+        if [ -n "$BACKUP" ] && [ -e "$BACKUP" ]; then
+            mv -- "$BACKUP" "$DEST" 2>/dev/null || true
+            BACKUP=""
+        fi
+        DEST_SWITCHED=0
+    fi
+    exit 1
+}
+
+echo "== 在暂存目录组装（backend=$BACKEND, stage=$STAGE）"
+install -m 0755 "$BIN"   "$STAGE/act_infer"
+install -m 0644 "$MODEL" "$STAGE/model"
+install -m 0644 "$STATS" "$STAGE/stats.json"
+install -m 0755 "$GUEST/run_guest.sh" "$STAGE/run_guest.sh"
+install -m 0644 "$GOLDEN/frame_000000.jpg" "$STAGE/frame_000000.jpg"
+install -m 0644 "$GOLDEN/frame_000227.jpg" "$STAGE/frame_000227.jpg"
+mkdir -p -- "$STAGE/lib"
+install -m 0644 "$RKNN_LIB" "$STAGE/lib/librknnrt.so"
+install -m 0644 "$ORT_LIB"  "$STAGE/lib/libonnxruntime.so.1"
+
+# 渲染开机 hook 的后端与实际安装目录，兼容自定义 DEST（M16）；先写入暂存文件。
 sed "s|@ACT_BACKEND@|$BACKEND|g; s|/opt/act|$DEST|g" \
-    "$GUEST/act_golden.sh" > /etc/profile.d/act_golden.sh
-chmod 0755 /etc/profile.d/act_golden.sh
+    "$GUEST/act_golden.sh" > "$HOOK_STAGE"
+chmod 0755 "$HOOK_STAGE"
 
-# act_infer 双后端编译，两个 .so 都是 NEEDED，缺一即无法启动。
-# 运行库安装到应用私有目录 $DEST/lib，不覆盖 /usr/lib 全局共享库；
-# 由 run_guest.sh 通过 LD_LIBRARY_PATH 加载，避免污染系统其他程序。
-mkdir -p "$DEST/lib"
-install -m 0644 "$RKNN_LIB" "$DEST/lib/librknnrt.so"
-install -m 0644 "$ORT_LIB"  "$DEST/lib/libonnxruntime.so.1"
-ldconfig 2>/dev/null || true
-
-# 本机先自检（与 StarryOS 内跑的是同一份程序、同一批输入）
-echo "== 本机 Linux 侧自检"
+# 在暂存目录先自检（与 StarryOS 内跑的是同一份程序、同一批输入）
+echo "== 本机 Linux 侧自检（暂存目录）"
 set +e
-selfcheck_out="$("$DEST/run_guest.sh" "$BACKEND" 2>&1)"
+selfcheck_out="$("$STAGE/run_guest.sh" "$BACKEND" 2>&1)"
 selfcheck_rc=$?
 set -e
 printf '%s\n' "$selfcheck_out" | tail -8
-# 不能依赖管道退出码：显式校验真实退出码与黄金判定标记
 if [ "$selfcheck_rc" -ne 0 ] || ! printf '%s' "$selfcheck_out" | grep -q "ACT_GOLDEN_RESULT pass=2 fail=0"; then
-    echo "本机自检未通过（退出码 $selfcheck_rc），部署中止" >&2
+    echo "本机自检未通过（退出码 $selfcheck_rc），部署中止；原安装与 hook 未改动" >&2
     exit 1
 fi
+
+# 暂存目录自检通过后才切换安装目录；旧目录先移开作备份。
+if [ -e "$DEST" ]; then
+    BACKUP="${DEST}.backup.$$"
+    rm -rf -- "$BACKUP"
+    if ! mv -- "$DEST" "$BACKUP"; then
+        finalize_failure "备份旧安装目录失败，部署中止"
+    fi
+fi
+if ! mv -- "$STAGE" "$DEST"; then
+    if [ -n "$BACKUP" ] && [ -e "$BACKUP" ]; then
+        mv -- "$BACKUP" "$DEST" 2>/dev/null || true
+    fi
+    finalize_failure "切换安装目录失败，已恢复原版本"
+fi
+STAGE=""
+DEST_SWITCHED=1
+
+if [ -d "$HOOK" ]; then
+    finalize_failure "hook 路径是目录，无法写入：$HOOK（已恢复原安装）"
+fi
+if ! mkdir -p -- "$HOOK_DIR"; then
+    finalize_failure "无法创建 hook 目录 $HOOK_DIR（已恢复原安装）"
+fi
+if ! HOOK_TMP="$(mktemp "$HOOK_DIR/.act_golden.XXXXXX")"; then
+    finalize_failure "无法在 $HOOK_DIR 创建临时 hook（已恢复原安装）"
+fi
+if ! cp -- "$HOOK_STAGE" "$HOOK_TMP" || ! chmod 0755 "$HOOK_TMP" || \
+   ! mv -f -- "$HOOK_TMP" "$HOOK"; then
+    finalize_failure "写入 hook 失败：$HOOK（已恢复原安装）"
+fi
+HOOK_TMP=""
+DEST_SWITCHED=0
+if [ -n "$BACKUP" ]; then
+    rm -rf -- "$BACKUP" 2>/dev/null || true
+    BACKUP=""
+fi
+ldconfig 2>/dev/null || true
 
 cat <<EOF
 

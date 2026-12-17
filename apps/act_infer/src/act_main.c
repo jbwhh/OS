@@ -31,6 +31,17 @@
 
 #define ACTION_ELEMS (8 * 3)
 
+
+static int all_finite(const float *values, int count)
+{
+    for (int i = 0; i < count; ++i) {
+        if (!isfinite(values[i])) {
+            return 0;
+        }
+    }
+    return 1;
+}
+
 static double now_ms(void)
 {
     struct timespec ts;
@@ -358,10 +369,21 @@ int main(int argc, char **argv)
     }
     double run_ms = now_ms() - t1;
 
+    if (!all_finite(norm_action, ACTION_ELEMS)) {
+        fprintf(stderr, "推理输出含非有限数值（NaN/Inf），拒绝继续\n");
+        backend->destroy(backend);
+        return 1;
+    }
+
     /* 阶段 5：动作反归一化、方向判定与结果输出（文本或 JSON）。 */
     float action[8 * 3];
     act_denormalize_action(norm_action, ACTION_ELEMS, stats.action_q01,
                            stats.action_q99, action);
+    if (!all_finite(action, ACTION_ELEMS)) {
+        fprintf(stderr, "动作反归一化结果含非有限数值（NaN/Inf）\n");
+        backend->destroy(backend);
+        return 1;
+    }
     const char *dir = act_direction(action, ACT_ACTION_DIM);
 
     long hwm = -1, rss = -1;

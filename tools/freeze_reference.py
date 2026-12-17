@@ -1,19 +1,23 @@
-"""冻结 PyTorch 确定性参考输出 -> build/reference.json。
+"""冻结 PyTorch 确定性参考输出。
 
+默认（未传 --all）生成黄金帧参考 -> build/reference.json；
+--all 生成全量 666 帧参考 -> apps/act_infer/assets/reference_all.json（回归/导出器默认读取）。
 latent 固定为零（infer_cvae=False），保证可复现、可导出静态 ONNX。
 """
 
 import argparse
 import json
-import math
 import os
 from pathlib import Path
 
 import torch
 
-from common import (BUILD_DIR, GOLDEN, MODEL_PATH, direction_of, frame_path,
+from common import (BUILD_DIR, DEFAULT_REFERENCE_ALL, EXPECTED_FRAME_NAMES,
+                    GOLDEN, MODEL_PATH, direction_of, frame_path,
                     load_checkpoint, load_stats, process_image, normalize_state,
-                    denormalize_action)
+                    denormalize_action, resolve_frames_dir,
+                    validate_action_chunk, validate_first_step,
+                    validate_reference_document)
 
 OUT = BUILD_DIR / "reference.json"
 
@@ -27,29 +31,49 @@ def infer(model, config, stats, img_path):
     return chunk, chunk[0].tolist()
 
 
-def main():
+def _list_frames(frames_dir: Path):
+    return sorted(p.name for p in frames_dir.glob("*.jpg"))
+
+
+def _check_full_frames(frames):
+    expected = set(EXPECTED_FRAME_NAMES)
+    actual = set(frames)
+    missing = sorted(expected - actual)
+    extra = sorted(actual - expected)
+    if missing or extra:
+        parts = []
+        if missing:
+            parts.append(f"缺少 {len(missing)} 帧（例如 {missing[0]}）")
+        if extra:
+            parts.append(f"多出 {len(extra)} 帧（例如 {extra[0]}）")
+        raise SystemExit(
+            "--all：全量参考必须精确包含 frame_000000.jpg..frame_000665.jpg，"
+            + "，".join(parts))
+
+
+def main(argv=None):
     ap = argparse.ArgumentParser()
     ap.add_argument("--frames", nargs="*", help="指定帧文件；默认两个黄金帧")
-    ap.add_argument("--all", action="store_true", help="处理数据集全部帧")
+    ap.add_argument("--all", action="store_true", help="处理数据集全部帧（必须精确 666 帧）")
+    ap.add_argument("--frames-dir", default="",
+                    help="帧 JPEG 目录；留空自动选官方数据集目录或 apps/act_infer/assets")
     ap.add_argument("--out", default="",
-                    help="输出路径；--all 默认 assets/reference_all.json，否则 build/reference.json")
-    args = ap.parse_args()
+                    help="输出路径；--all 默认 apps/act_infer/assets/reference_all.json，"
+                         "否则 build/reference.json")
+    args = ap.parse_args(argv)
 
+    frames_dir = resolve_frames_dir(args.frames_dir)
     model, config = load_checkpoint(MODEL_PATH)
     stats = load_stats()
     print(f"torch={torch.__version__} state_dim={config['state_dim']} "
           f"action_dim={config['action_dim']} chunk={config['action_chunk_size']}")
 
     if args.all:
-        frames = sorted(p.name for p in frame_path("").parent.glob("*.jpg"))
-        # 拒绝空目录与不完整数据集：空集/缺黄金帧会在后续被误判为 GOLDEN PASS
+        frames = _list_frames(frames_dir)
+        # 拒绝空目录与不完整数据集：必须精确 0..665 全集
         if not frames:
-            raise SystemExit("--all：数据目录没有任何 .jpg 帧，拒绝生成空参考")
-        missing_golden = [g for g in GOLDEN if g not in frames]
-        if missing_golden:
-            raise SystemExit(f"--all：缺少必需黄金帧 {missing_golden}")
-        if len(frames) != 666:
-            print(f"警告：--all 帧数为 {len(frames)}，非预期 666，参考可能不是全集")
+            raise SystemExit(f"--all：帧目录 {frames_dir} 没有任何 .jpg 帧，拒绝生成空参考")
+        _check_full_frames(frames)
     elif args.frames:
         frames = args.frames
     else:
@@ -58,10 +82,14 @@ def main():
     records = []
     ok = True
     for name in frames:
-        path = frame_path(name)
+        path = frame_path(name, frames_dir)
         if not path.exists():
             raise SystemExit(f"缺少帧: {path}")
         chunk, first = infer(model, config, stats, path)
+        chunk_list = chunk.tolist() if hasattr(chunk, "tolist") else chunk
+        # 写前逐字段校验：first_step 3 个有限数，action_chunk 必须为 [8,3] 有限数
+        validate_first_step(first, f"{name}.first_step")
+        validate_action_chunk(chunk_list, frame=name)
         got = direction_of(first)
         expected = GOLDEN.get(name)
         mark = "" if expected is None else ("OK" if got == expected else "MISMATCH")
@@ -72,29 +100,23 @@ def main():
         records.append({
             "frame": name,
             "first_step": first,
-            "action_chunk": chunk.tolist(),
+            "action_chunk": chunk_list,
             "direction": got,
             "expected": expected,
         })
 
-    # 写前校验：非空、帧名唯一、全部数值有限，避免空/损坏参考被当作有效基线
     if not records:
         raise SystemExit("未生成任何参考记录")
-    names = [r["frame"] for r in records]
-    if len(set(names)) != len(names):
-        raise SystemExit("参考记录存在重复帧名")
-    for r in records:
-        if not all(math.isfinite(v) for v in r["first_step"]):
-            raise SystemExit(f"{r['frame']}: first_step 含 NaN/Inf")
-        if not all(math.isfinite(v) for v in r["action_chunk"]):
-            raise SystemExit(f"{r['frame']}: action_chunk 含 NaN/Inf")
+    # 写前统一校验：非空、帧名唯一、形状与全部数值有限；--all 精确 666 帧集合
+    validate_reference_document({"frames": records}, require_full=args.all)
+    # 黄金不一致必须在替换旧参考前失败，保证失败不会把旧参考覆盖为坏结果
+    if not ok:
+        raise SystemExit("黄金向量不一致")
 
-    # 统一参考路径（M3）：--all 默认写回归读取的 assets/reference_all.json，
-    # 黄金帧参考写 build/reference.json（export_onnx 用），避免重新生成后回归误用旧基线。
     if args.out:
         out_path = Path(args.out)
     elif args.all:
-        out_path = BUILD_DIR.parent / "apps/act_infer/assets/reference_all.json"
+        out_path = DEFAULT_REFERENCE_ALL
     else:
         out_path = OUT
     out_path.parent.mkdir(parents=True, exist_ok=True)
@@ -107,11 +129,14 @@ def main():
         "frames": records,
     }
     tmp = out_path.with_suffix(".json.part")
-    tmp.write_text(json.dumps(payload, indent=2, allow_nan=False))
-    os.replace(tmp, out_path)
+    try:
+        tmp.write_text(json.dumps(payload, indent=2, allow_nan=False))
+        os.replace(tmp, out_path)
+    except Exception:
+        if tmp.exists():
+            tmp.unlink()
+        raise
     print(f"written {out_path}")
-    if not ok:
-        raise SystemExit("黄金向量不一致")
     print("GOLDEN PASS")
 
 

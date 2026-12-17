@@ -14,41 +14,32 @@ echo "=== [2/3] 黄金向量门禁 ==="
 bash scripts/check_golden.sh ./build/act_infer rknn apps/act_infer/models/act_fp16.rknn
 
 echo "=== [3/3] 全量 666 帧回归（--require-full）==="
+REPORT_DIR="$ROOT/build/reports"
+mkdir -p "$REPORT_DIR"
+# 每次运行使用独立报告路径并清除旧稳定报告，绝不读取上一次遗留结果。
+RUN_REPORT="$(mktemp "$REPORT_DIR/regress_ci_run.XXXXXXXX.json")"
+rm -f "$RUN_REPORT"
+rm -f "$REPORT_DIR/regress_ci.json"
+
 set +e
 python3 tools/regress.py --binary ./build/act_infer --backend rknn \
   --model apps/act_infer/models/act_fp16.rknn --core 3 --jobs 2 \
   --require-full \
-  --out build/reports/regress_ci.json
+  --out "$RUN_REPORT"
 regress_rc=$?
 set -e
-# 若 regress 未生成报告（如 --require-full 校验失败），直接失败
-if [ ! -f build/reports/regress_ci.json ]; then
-    echo "回归未生成报告（regress_rc=$regress_rc），可能 --require-full 校验未过" >&2
+if [ ! -s "$RUN_REPORT" ]; then
+    echo "本次回归未生成有效报告（regress_rc=$regress_rc），CI 判失败" >&2
     exit 1
 fi
 
-# 与已提交基线比较：只有"新增 mismatch"才判失败（已知临界帧差异不计）。
-# 解决 CI"mismatch 必须为 0"与仓库已记录 8 个临界 mismatch 基线的口径冲突。
-python3 - <<'PY'
-import json, sys
-from pathlib import Path
-cur = json.loads(Path("build/reports/regress_ci.json").read_text())
-base_path = Path("apps/act_infer/assets/regress_rknn_fp16.json")
-base_mismatch = set()
-if base_path.exists():
-    base = json.loads(base_path.read_text())
-    base_mismatch = {f["frame"] for f in base.get("mismatch_frames", [])}
-cur_mismatch = {f["frame"] for f in cur.get("mismatch_frames", [])}
-new = cur_mismatch - base_mismatch
-if cur.get("errors"):
-    print(f"CI 失败：{cur['errors']} 帧推理出错", file=sys.stderr)
-    sys.exit(1)
-if new:
-    print(f"CI 失败：新增 mismatch 帧 {sorted(new)}", file=sys.stderr)
-    sys.exit(1)
-print(f"回归通过：{cur['ok']}/{cur['total']}，无新增 mismatch"
-      f"（已知 {len(base_mismatch)} 帧临界差异）")
-PY
+# 校验本次报告内部一致性、退出码一致性，并与已知临界帧基线比较；
+# 已知 mismatch 会导致 regress 返回 1，validator 会结合报告接受该退出码。
+python3 tools/validate_regress_report.py "$RUN_REPORT" \
+  --require-full --regress-rc "$regress_rc" \
+  --base apps/act_infer/assets/regress_rknn_fp16.json
 
+cp -- "$RUN_REPORT" "$REPORT_DIR/regress_ci.json"
+rm -f "$RUN_REPORT"
 echo
 echo "全部通过。报告: build/reports/regress_ci.json"

@@ -31,6 +31,9 @@ echo "== [1/2] 生成 model_runner 用的 npz 测试输入"
 "$PY" "$ROOT/tools/make_tpu_inputs.py" \
     "$ROOT/apps/act_infer/assets/frame_000000.jpg" "$ROOT/apps/act_infer/assets/frame_000227.jpg" \
     --out-dir "$WORK"
+for f in "$WORK/act_test_frame_000000.npz" "$WORK/act_test_frame_000227.npz"; do
+    [ -s "$f" ] || { echo "ERROR: 缺少生成的测试输入 $f" >&2; exit 1; }
+done
 
 echo "== [2/2] ONNX -> BF16 cvimodel（TPU-MLIR 1.31, chip=cv181x）"
 bash "$ROOT/scripts/tpu_convert.sh" "$ONNX" "$WORK"
@@ -44,7 +47,7 @@ cat <<EOF
   export LD_LIBRARY_PATH=/usr/bin/lib
   model_runner \\
       --model /root/act/act_bf16.cvimodel \\
-      --input /root/act/act_test_000000.npz \\
+      --input /root/act/act_test_frame_000000.npz \\
       --output /root/act/out_000000.npz \\
       --count 1 --enable-timer --verbose 1
 

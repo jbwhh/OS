@@ -46,3 +46,8 @@
 python tools/regress.py --binary ./build/act_infer --backend rknn \
   --model apps/act_infer/models/act_fp16.rknn --core 3 --jobs 2
 ```
+
+全量门禁（CI 使用）加 `--require-full`：参考必须精确为 `frame_000000.jpg`..`frame_000665.jpg`，
+且禁止与 `--limit` 同时使用；`scripts/ci.sh` 每次使用独立报告路径，调用
+`tools/validate_regress_report.py` 校验总数/错误数/逐帧列表与退出码一致性，并按
+`apps/act_infer/assets/regress_rknn_fp16.json` 的已知临界帧基线判定新增 mismatch。

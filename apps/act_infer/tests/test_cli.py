@@ -14,16 +14,20 @@ IMAGE = ROOT / "apps/act_infer/assets" / "frame_000000.jpg"
 
 
 class CLITest(unittest.TestCase):
-    def run_cli(self, extra, with_base=True):
+    def run_cli(self, extra, with_base=True, env=None, stats=None):
         cmd = [str(BIN)]
         if with_base:
             cmd += [
                 "--model", "dummy-model",
-                "--stats", str(STATS),
+                "--stats", str(stats if stats is not None else STATS),
                 "--image", str(IMAGE),
             ]
         cmd += extra
-        return subprocess.run(cmd, capture_output=True, text=True, timeout=30)
+        run_env = os.environ.copy()
+        if env:
+            run_env.update(env)
+        return subprocess.run(cmd, capture_output=True, text=True,
+                              timeout=30, env=run_env)
 
     def assert_invalid(self, extra, option):
         p = self.run_cli(extra)
@@ -88,6 +92,29 @@ class CLITest(unittest.TestCase):
         self.assertEqual(len(payload["first_step"]), 3)
         self.assertAlmostEqual(payload["first_step"][0], 0.2, places=5)
         self.assertAlmostEqual(payload["first_step"][1], 0.2, places=5)
+
+    def test_non_finite_backend_output_rejected(self):
+        for mode in ("nan", "inf"):
+            with self.subTest(mode=mode):
+                p = self.run_cli(["--json"], env={"ACT_STUB_ACTION": mode})
+                self.assertNotEqual(p.returncode, 0, p.stdout + p.stderr)
+                self.assertIn("非有限", p.stderr)
+                self.assertNotIn('{"backend"', p.stdout)
+
+    def test_denormalization_overflow_rejected(self):
+        import tempfile
+        stats = {
+            "observation.state": {"q01": [-0.079, 0.0], "q99": [0.2, 0.2]},
+            "action": {"q01": [-3.0e38, 0.0, 0.0],
+                       "q99": [3.0e38, 0.2, 0.0]},
+        }
+        with tempfile.TemporaryDirectory() as td:
+            p = Path(td) / "overflow_stats.json"
+            p.write_text(json.dumps(stats))
+            r = self.run_cli(["--json"], stats=p, env={"ACT_STUB_ACTION": "finite"})
+        self.assertNotEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertIn("非有限", r.stderr)
+        self.assertNotIn('{"backend"', r.stdout)
 
     def test_valid_default(self):
         p = self.run_cli([])
