@@ -174,7 +174,10 @@ case "$verdict" in
         rc=1 ;;
 esac
 
-if [ "$KEEP_LOG" = "0" ] && [ "$rc" = "0" ]; then
+# 日志生命周期：成功且未 --keep-log 时删除；失败或 --keep-log 时保留并打印路径（L2）
+if [ "$rc" = "0" ] && [ "$KEEP_LOG" = "0" ]; then
+    rm -f "$LOG"
+else
     echo "(log kept at $LOG)"
 fi
 exit "$rc"
