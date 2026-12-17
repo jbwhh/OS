@@ -151,6 +151,11 @@ def cmd_hybrid(args) -> int:
             tmp = out.with_name(out.name + ".part")
             shutil.copyfile(final, tmp)
             os.replace(tmp, out)
+            # 成功后清理 step1 中间产物文件（保留隔离目录供审计），避免多次转换
+            # 占用大量磁盘（L1）；失败路径仍保留 run_dir 完整内容供诊断。
+            for artifact in run_dir.iterdir():
+                if artifact.is_file():
+                    artifact.unlink()
             print(json.dumps({"status": "ok", "out": str(out),
                               "size": out.stat().st_size}, indent=2))
             return 0
