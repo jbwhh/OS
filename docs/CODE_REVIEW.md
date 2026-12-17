@@ -193,4 +193,14 @@ high 由 critical 校准而来）。与核心 C 相比，tools/scripts 的问题
 
 > M2（NaN 误判 left）与 M12（CI 与基线口径冲突）已并入 high 批次修复（`04b0382`）。
 > 至此，评审发现的 **high（11 项）与 medium（18 项）问题已全部处理并推送**。
-> 剩余 3 项 low（`hybrid_work` 清理、`keep-log` 语义、TPU 输入文件名）为低优先级，可后续按需处理。
+
+## 八、low 级修复记录（2026-12-17）
+
+| 问题 | 修复内容 | commit |
+|---|---|---|
+| L1 hybrid_work 占用磁盘 | `build_rknn` 成功后清理 step1 中间产物文件（保留隔离目录供审计），失败仍保留完整 run_dir | `c12d8ed` |
+| L2 keep-log 语义 | `run_qemu.sh` 明确日志生命周期（成功且未 `--keep-log` 删除，否则保留并打印路径） | `c12d8ed` |
+| L3 TPU 输入文件名覆盖 | `make_tpu_inputs` tag 用完整 stem（已并入 M10 修复） | `43fe032` |
+
+> 至此，评审发现的 **high（11）/ medium（18）/ low（3）全部 32 项问题均已处理并推送**。
+> 注：low 修复经 rebase 整合到队友的复查修复提交（`ee2dab2`）之上，`test_build_rknn` 5 项测试通过。
