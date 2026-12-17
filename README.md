@@ -83,6 +83,38 @@
 
 需要客观指出，两个后端的 8 个误判帧完全相同，且全部落在参考 `|left−right| < 5e-4` 的临界帧上（本质接近直行），差异来自 JPEG 解码器而非量化，故非临界帧一致率为 100%；RKNN 的 207 MB 峰值来自模型加载时的临时缓冲，稳态为 110 MB，连续 1000 次推理无增长；ORT 的 72 ms 为单次稳态推理，若含 6 路并发下每帧重载模型的开销则为 411.6 ms。上述口径均记录于 [`docs/metrics.md`](docs/metrics.md) 与 [`docs/regression.md`](docs/regression.md)。
 
+## Linux 4GB 内存约束（RK3588）
+
+赛题任务二的 RK3588 平台为 4GB 内存，而本队测试机鲁班猫 5 V2 为 16GB。为避免在 16GB 环境下掩盖内存问题，Linux 侧验证通过内核启动参数 `mem=4G` 将可用普通内存限制为与赛题一致的 4GB（保留的 CMA 仍约 256MB）：
+
+```bash
+# 鲁班猫5 V2 的 U-Boot 启动参数位于 uEnv 文件；先备份
+sudo cp /boot/firmware/uEnv/uEnv-lubancat-5-v2.txt{,.bak}
+# 在 bootargs 行末尾追加 mem=4G
+sudo sed -i 's/^bootargs=.*/& mem=4G/' /boot/firmware/uEnv/uEnv-lubancat-5-v2.txt
+grep '^bootargs=' /boot/firmware/uEnv/uEnv-lubancat-5-v2.txt
+sudo reboot
+```
+
+重启后确认限制生效：
+
+```bash
+grep -o 'mem=4G' /proc/cmdline
+grep -E 'MemTotal|CmaTotal' /proc/meminfo
+free -h
+```
+
+预期 `MemTotal` 从 16GB 机的约 15.6GiB 降为约 3.6–3.9GiB（扣除内核/CMA 保留内存），`CmaTotal` 仍约 256MB。在该 4GB 环境下重新运行黄金向量、666 帧回归与长跑内存测试：
+
+```bash
+export LD_LIBRARY_PATH=$PWD/third_party/onnxruntime/lib/aarch64:$PWD/apps/act_infer/third_party/rknpu2:$LD_LIBRARY_PATH
+bash scripts/check_golden.sh ./build/act_infer rknn apps/act_infer/models/act_fp16.rknn
+bash scripts/fetch_assets.sh --frames
+bash scripts/ci.sh
+```
+
+本仓库推理程序在 RK3588 上的实测峰值为 RKNN 207MB / ORT 294MB（见 [`docs/metrics.md`](docs/metrics.md)），远低于 4GB 上限；限制后仍通过黄金向量与全量回归，证明对应代码可在赛题 4GB 内存约束下运行。如需恢复 16GB 限制，删除 `bootargs` 行中的 `mem=4G` 并重启即可。
+
 ## 增量贡献
 
 本队在上述基础上的增量贡献见下表。内核与驱动层面的修改以补丁形式保留于 `tools/` 与 `patches/`，应用与工具链随本仓库一同提交，暂未上游合并。
