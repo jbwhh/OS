@@ -20,6 +20,7 @@
 #include <float.h>
 #include <limits.h>
 #include <math.h>
+#include <pthread.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -272,6 +273,223 @@ static ActBackend *create_backend(const char *backend_name)
     return backend;
 }
 
+typedef struct {
+    char *path;
+    float *buf;
+    int status; /* 0=ok, 1=decode error, 2=preprocess error */
+    double preprocess_ms;
+} BatchItem;
+
+typedef struct {
+    FILE *fp;
+    BatchItem items[2];
+    float buffers[2][3 * ACT_IMAGE_H * ACT_IMAGE_W];
+    int produced;
+    int consumed;
+    int eof;
+    int read_error;
+    pthread_mutex_t lock;
+    pthread_cond_t not_empty;
+    pthread_cond_t not_full;
+} BatchPipe;
+
+static void *batch_producer(void *arg)
+{
+    BatchPipe *pipe = (BatchPipe *)arg;
+    char *line = NULL;
+    size_t cap = 0;
+    ssize_t got;
+    while ((got = getline(&line, &cap, pipe->fp)) >= 0) {
+        size_t len = (size_t)got;
+        while (len > 0 && (line[len - 1] == '\n' || line[len - 1] == '\r')) {
+            line[--len] = '\0';
+        }
+        if (len == 0) continue;
+
+        pthread_mutex_lock(&pipe->lock);
+        while ((pipe->produced - pipe->consumed) >= 2 && !pipe->eof) {
+            pthread_cond_wait(&pipe->not_full, &pipe->lock);
+        }
+        int idx = pipe->produced & 1;
+        pthread_mutex_unlock(&pipe->lock);
+
+        BatchItem *it = &pipe->items[idx];
+        it->path = strdup(line);
+        it->preprocess_ms = 0.0;
+        it->status = 0;
+        if (!it->path) {
+            it->status = 1;
+        } else {
+            int w = 0, h = 0, c = 0;
+            unsigned char *rgb = act_load_image(line, &w, &h, &c);
+            if (!rgb) {
+                it->status = 1;
+            } else {
+                double t_pre = now_ms();
+                int pre_rc = act_preprocess(rgb, w, h, c, it->buf);
+                it->preprocess_ms = now_ms() - t_pre;
+                act_free_image(rgb);
+                if (pre_rc != ACT_PREPROCESS_OK) {
+                    it->status = 2;
+                }
+            }
+        }
+
+        pthread_mutex_lock(&pipe->lock);
+        pipe->produced++;
+        pthread_cond_signal(&pipe->not_empty);
+        pthread_mutex_unlock(&pipe->lock);
+    }
+
+    int read_error = ferror(pipe->fp) ? 1 : 0;
+    free(line);
+    pthread_mutex_lock(&pipe->lock);
+    pipe->eof = 1;
+    pipe->read_error = read_error;
+    pthread_cond_broadcast(&pipe->not_empty);
+    pthread_cond_broadcast(&pipe->not_full);
+    pthread_mutex_unlock(&pipe->lock);
+    return NULL;
+}
+
+static int run_batch_pipeline(ActBackend *backend, FILE *lf,
+                              const char *image_list,
+                              const float *norm_state, const ActStats *stats,
+                              int iters, int warmup, int json, double load_ms)
+{
+    BatchPipe *pipe = calloc(1, sizeof(*pipe));
+    if (!pipe) {
+        fprintf(stderr, "批量预处理缓冲区分配失败\n");
+        return 1;
+    }
+    pipe->fp = lf;
+    for (int i = 0; i < 2; ++i) pipe->items[i].buf = pipe->buffers[i];
+    if (pthread_mutex_init(&pipe->lock, NULL) != 0) {
+        fprintf(stderr, "批量预处理同步对象初始化失败\n");
+        free(pipe);
+        return 1;
+    }
+    if (pthread_cond_init(&pipe->not_empty, NULL) != 0) {
+        pthread_mutex_destroy(&pipe->lock);
+        free(pipe);
+        return 1;
+    }
+    if (pthread_cond_init(&pipe->not_full, NULL) != 0) {
+        pthread_cond_destroy(&pipe->not_empty);
+        pthread_mutex_destroy(&pipe->lock);
+        free(pipe);
+        return 1;
+    }
+    pthread_t tid;
+    int prc = pthread_create(&tid, NULL, batch_producer, pipe);
+    if (prc != 0) {
+        fprintf(stderr, "无法创建批量预处理线程 (%d)\n", prc);
+        pthread_cond_destroy(&pipe->not_empty);
+        pthread_cond_destroy(&pipe->not_full);
+        pthread_mutex_destroy(&pipe->lock);
+        free(pipe);
+        return 1;
+    }
+
+    float norm_action[8 * 3];
+    float action[8 * 3];
+    int any_error = 0, warmed_up = 0;
+    for (;;) {
+        pthread_mutex_lock(&pipe->lock);
+        while (pipe->consumed == pipe->produced && !pipe->eof) {
+            pthread_cond_wait(&pipe->not_empty, &pipe->lock);
+        }
+        if (pipe->consumed == pipe->produced && pipe->eof) {
+            pthread_mutex_unlock(&pipe->lock);
+            break;
+        }
+        int idx = pipe->consumed & 1;
+        BatchItem *it = &pipe->items[idx];
+        const char *img_path = it->path ? it->path : "(unknown)";
+        int status = it->status;
+        double preprocess_ms = it->preprocess_ms;
+        float *img_buf = it->buf;
+        pthread_mutex_unlock(&pipe->lock);
+
+        int item_failed = 0;
+        if (status != 0) {
+            report_image_error(json, img_path,
+                               status == 1 ? "无法解码图像" : "图像预处理失败");
+            any_error = 1;
+            item_failed = 1;
+        }
+        if (!item_failed && !warmed_up) {
+            int wrc = 0;
+            for (int i = 0; i < warmup; ++i) {
+                if (backend->run(backend, img_buf, norm_state, norm_action) != 0) {
+                    wrc = -1;
+                    break;
+                }
+            }
+            warmed_up = 1;
+            if (wrc != 0) {
+                report_image_error(json, img_path, "预热推理失败");
+                any_error = 1;
+                item_failed = 1;
+            }
+        }
+        if (!item_failed) {
+            double t1 = now_ms();
+            int rrc = 0;
+            for (int i = 0; i < iters; ++i) {
+                if (backend->run(backend, img_buf, norm_state, norm_action) != 0) {
+                    rrc = -1;
+                    break;
+                }
+            }
+            double run_ms = now_ms() - t1;
+            if (rrc != 0) {
+                report_image_error(json, img_path, "推理失败");
+                any_error = 1;
+            } else if (!all_finite(norm_action, ACTION_ELEMS)) {
+                report_image_error(json, img_path,
+                                   "推理输出含非有限数值（NaN/Inf）");
+                any_error = 1;
+            } else {
+                act_denormalize_action(norm_action, ACTION_ELEMS,
+                                       stats->action_q01, stats->action_q99,
+                                       action);
+                if (!all_finite(action, ACTION_ELEMS)) {
+                    report_image_error(json, img_path,
+                                       "动作反归一化结果含非有限数值（NaN/Inf）");
+                    any_error = 1;
+                } else {
+                    const char *dir = act_direction(action, ACT_ACTION_DIM);
+                    long hwm = -1, rss = -1;
+                    read_mem(&hwm, &rss);
+                    output_result(json, backend->name, img_path, preprocess_ms,
+                                  load_ms, run_ms, iters, dir, action, hwm,
+                                  rss);
+                    fflush(stdout);
+                }
+            }
+        }
+
+        pthread_mutex_lock(&pipe->lock);
+        free(pipe->items[idx].path);
+        pipe->items[idx].path = NULL;
+        pipe->consumed++;
+        pthread_cond_signal(&pipe->not_full);
+        pthread_mutex_unlock(&pipe->lock);
+    }
+
+    pthread_join(tid, NULL);
+    if (pipe->read_error) {
+        fprintf(stderr, "读取 image list 失败: %s\n", image_list);
+        any_error = 1;
+    }
+    pthread_cond_destroy(&pipe->not_empty);
+    pthread_cond_destroy(&pipe->not_full);
+    pthread_mutex_destroy(&pipe->lock);
+    free(pipe);
+    return any_error ? 1 : 0;
+}
+
 int main(int argc, char **argv)
 {
     const char *model = NULL, *stats_path = NULL, *image_path = NULL;
@@ -392,96 +610,11 @@ int main(int argc, char **argv)
             return 1;
         }
         double load_ms = now_ms() - t0;
-        float norm_action[8 * 3];
-        float action[8 * 3];
-        int any_error = 0, warmed_up = 0;
-        char *line = NULL;
-        size_t cap = 0;
-        ssize_t line_len;
-        while ((line_len = getline(&line, &cap, lf)) >= 0) {
-            size_t len = (size_t)line_len;
-            while (len > 0 && (line[len - 1] == '\n' || line[len - 1] == '\r')) {
-                line[--len] = '\0';
-            }
-            if (len == 0) continue;
-            const char *img_path = line;
-            int w = 0, h = 0, c = 0;
-            unsigned char *rgb = act_load_image(img_path, &w, &h, &c);
-            if (!rgb) {
-                report_image_error(json, img_path, "无法解码图像");
-                any_error = 1;
-                continue;
-            }
-            double t_pre = now_ms();
-            int pre_rc = act_preprocess(rgb, w, h, c, image_buf);
-            double preprocess_ms = now_ms() - t_pre;
-            act_free_image(rgb);
-            if (pre_rc != ACT_PREPROCESS_OK) {
-                report_image_error(json, img_path, "图像预处理失败");
-                any_error = 1;
-                continue;
-            }
-            if (!warmed_up) {
-                int wrc = 0;
-                for (int i = 0; i < warmup; ++i) {
-                    if (backend->run(backend, image_buf, norm_state,
-                                     norm_action) != 0) {
-                        wrc = -1;
-                        break;
-                    }
-                }
-                warmed_up = 1;
-                if (wrc != 0) {
-                    report_image_error(json, img_path, "预热推理失败");
-                    any_error = 1;
-                    continue;
-                }
-            }
-            double t1 = now_ms();
-            int rrc = 0;
-            for (int i = 0; i < iters; ++i) {
-                if (backend->run(backend, image_buf, norm_state,
-                                 norm_action) != 0) {
-                    rrc = -1;
-                    break;
-                }
-            }
-            double run_ms = now_ms() - t1;
-            if (rrc != 0) {
-                report_image_error(json, img_path, "推理失败");
-                any_error = 1;
-                continue;
-            }
-            if (!all_finite(norm_action, ACTION_ELEMS)) {
-                report_image_error(json, img_path,
-                                   "推理输出含非有限数值（NaN/Inf）");
-                any_error = 1;
-                continue;
-            }
-            act_denormalize_action(norm_action, ACTION_ELEMS, stats.action_q01,
-                                   stats.action_q99, action);
-            if (!all_finite(action, ACTION_ELEMS)) {
-                report_image_error(json, img_path,
-                                   "动作反归一化结果含非有限数值（NaN/Inf）");
-                any_error = 1;
-                continue;
-            }
-            const char *dir = act_direction(action, ACT_ACTION_DIM);
-            long hwm = -1, rss = -1;
-            read_mem(&hwm, &rss);
-            output_result(json, backend->name, img_path, preprocess_ms, load_ms,
-                          run_ms, iters, dir, action, hwm, rss);
-            fflush(stdout);
-        }
-        int read_error = ferror(lf) ? 1 : 0;
-        free(line);
+        int brc = run_batch_pipeline(backend, lf, image_list, norm_state, &stats,
+                                     iters, warmup, json, load_ms);
         fclose(lf);
         backend->destroy(backend);
-        if (read_error) {
-            fprintf(stderr, "读取 image list 失败: %s\n", image_list);
-            any_error = 1;
-        }
-        return any_error ? 1 : 0;
+        return brc;
     }
 
     /* 阶段 2：解码 JPEG/PNG 并做 PIL 兼容预处理（缩放 + ImageNet 归一化）。 */

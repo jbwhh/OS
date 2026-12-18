@@ -52,12 +52,14 @@ if(NOT ACT_BACKEND_ORT AND NOT ACT_BACKEND_RKNN)
   message(FATAL_ERROR "至少启用一个后端")
 endif()
 
+find_package(Threads REQUIRED)
+
 add_executable(act_infer ${ACT_SOURCES})
 target_include_directories(act_infer PRIVATE
   ${CMAKE_CURRENT_SOURCE_DIR}/src
   ${CMAKE_CURRENT_SOURCE_DIR}/third_party
 )
-target_link_libraries(act_infer PRIVATE m ${ACT_EXTRA_LIBS})
+target_link_libraries(act_infer PRIVATE m Threads::Threads ${ACT_EXTRA_LIBS})
 
 if(ACT_BACKEND_ORT)
   set_target_properties(act_infer PROPERTIES

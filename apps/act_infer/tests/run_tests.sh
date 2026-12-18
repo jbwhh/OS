@@ -7,7 +7,7 @@ BUILD="$(mktemp -d)"
 trap 'rm -rf "$BUILD"' EXIT
 
 CC="${CC:-cc}"
-CFLAGS=(-std=c11 -O2 -Wall -Wextra -I"$ROOT/apps/act_infer/src"
+CFLAGS=(-std=c11 -O2 -Wall -Wextra -pthread -I"$ROOT/apps/act_infer/src"
         -I"$ROOT/apps/act_infer/third_party")
 
 echo "== 编译并运行 C 核心测试"
@@ -24,7 +24,7 @@ echo "== 编译 CLI stub 测试程序"
     "$ROOT/apps/act_infer/src/act_preprocess.c" \
     "$ROOT/apps/act_infer/src/act_stats.c" \
     "$ROOT/apps/act_infer/tests/stub_backend.c" \
-    -lm -o "$BUILD/act_infer_stub"
+    -lm -pthread -o "$BUILD/act_infer_stub"
 
 export ACT_INFER_BIN="$BUILD/act_infer_stub"
 
