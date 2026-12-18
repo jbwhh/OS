@@ -46,6 +46,11 @@ case "$BACKEND" in
     *) echo "--backend 只支持 ort 或 rknn" >&2; exit 2 ;;
 esac
 
+if [ -f "${MODEL}.sha256" ]; then
+    bash "$ROOT/scripts/assemble_model.sh" "$MODEL" || {
+        echo "模型分块拼接/校验失败: $MODEL" >&2; exit 1; }
+fi
+
 missing=()
 for f in "${need[@]}"; do [ -f "$f" ] || missing+=("$f"); done
 if [ ${#missing[@]} -gt 0 ]; then

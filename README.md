@@ -136,7 +136,7 @@ apps/act_infer/           ACT 推理程序（C11，双后端）
   src/                      act_main.c / act_preprocess.c / act_backend_ort.c
                             / act_backend_rknn.c / act_stats.c
   third_party/              stb_image.h、rknn_api.h、librknnrt.so 2.5.0
-  models/                   act_fp16.rknn（98 MB，提交版；act.onnx 按需生成）
+  models/                   act_fp16.rknn 分块（part-00/01/02 + sha256，自动拼接；act.onnx 按需生成）
   assets/                   stats.json、黄金帧、全量参考、回归原始数据
   tests/                    主机端单元测试（core / cli / regress / inject_rootfs / build_rknn）
   scripts/build_host.sh     宿主机 / 板端一键构建
@@ -200,6 +200,25 @@ bash scripts/check_golden.sh ./build/act_infer rknn apps/act_infer/models/act_fp
 bash scripts/fetch_assets.sh --frames
 bash scripts/ci.sh
 ```
+
+### 模型分块与无损拼接（单文件上传限制 ≤50MB）
+
+完整 `apps/act_infer/models/act_fp16.rknn` 约 98MB，超过部分上传渠道的单文件 50MB 限制。仓库将原模型**无损拆分**为 3 个分块提交，每个分块均小于 50MB：
+
+```text
+apps/act_infer/models/act_fp16.rknn.part-00   # 40 MiB
+apps/act_infer/models/act_fp16.rknn.part-01   # 40 MiB
+apps/act_infer/models/act_fp16.rknn.part-02   # 约 17 MiB
+apps/act_infer/models/act_fp16.rknn.sha256    # 完整模型 SHA-256
+```
+
+拼接与校验由 `scripts/assemble_model.sh` 完成；`build_host.sh`、`check_golden.sh`、`deploy_board.sh`、`inject_rootfs.sh` 与 `selftest.sh` 会在模型缺失或被改坏时自动拼接并校验 SHA-256，也可手动执行：
+
+```bash
+bash scripts/assemble_model.sh apps/act_infer/models/act_fp16.rknn
+```
+
+拼接结果与原 98MB 模型逐字节一致（SHA-256 `7b6da13bcd8291cbdd821a2f459c1028098edb64af37dcbb4cf89b53ce2e3701`），**无任何精度损失**；拼接生成的 `act_fp16.rknn` 已在 `.gitignore` 中，不重复入库。
 
 ## 开源协议
 

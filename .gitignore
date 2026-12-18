@@ -10,6 +10,8 @@ OS.zip
 build/
 apps/act_infer/models/*.onnx
 apps/act_infer/models/*.pt
+# 由 act_fp16.rknn.part-* 自动拼接生成（不入库）
+apps/act_infer/models/act_fp16.rknn
 *.rknn.bak
 .env
 env/

@@ -55,6 +55,9 @@ python3 "$ROOT/apps/act_infer/tests/test_deploy_board.py" -v
 echo "== TPU 输入测试"
 python3 "$ROOT/apps/act_infer/tests/test_tpu_inputs.py" -v
 
+echo "== 模型分块拼接测试"
+python3 "$ROOT/apps/act_infer/tests/test_model_packaging.py" -v
+
 echo "== build_rknn.py 测试"
 python3 "$ROOT/apps/act_infer/tests/test_build_rknn.py" -v
 

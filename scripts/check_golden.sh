@@ -66,6 +66,11 @@ print("PASS")
 PY
 )"
 
+# 分块模型自动拼接并校验 SHA-256（无 .sha256 的模型跳过）
+if [ -f "${MODEL}.sha256" ]; then
+    bash "$ROOT/scripts/assemble_model.sh" "$MODEL" || exit 2
+fi
+
 # 早失败并给出可执行指引，而不是等到逐帧推理才报错
 if [ ! -f "$BIN" ]; then
     echo "找不到可执行文件: $BIN" >&2

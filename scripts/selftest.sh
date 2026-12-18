@@ -24,6 +24,10 @@ bad()  { printf '  FAIL  %s\n' "$1"; fail=$((fail+1)); }
 
 echo "== 仓库自检 (ROOT=$ROOT)"
 
+if [ -f "$ROOT/apps/act_infer/models/act_fp16.rknn.sha256" ]; then
+    bash "$ROOT/scripts/assemble_model.sh"         "$ROOT/apps/act_infer/models/act_fp16.rknn" >/dev/null 2>&1 || true
+fi
+
 echo "-- 必需文件"
 for f in README.md LICENSE apps/act_infer/CMakeLists.txt \
          apps/act_infer/src/act_main.c apps/act_infer/src/act_preprocess.c \
