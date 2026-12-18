@@ -14,52 +14,171 @@ JOBS="${JOBS:-24}"
 mkdir -p "$DST"
 cd "$DST" || exit 1
 
-jpeg_ok() {
-  python3 -c '
+# 单进程批量校验 JPEG（比逐帧启动 python 快很多）；无参数时检查 0..665 全部帧。
+PYCHECK="$(cat <<'PY'
 import sys
+from pathlib import Path
 from PIL import Image
-try:
-    with Image.open(sys.argv[1]) as im:
-        if im.format != "JPEG":
-            raise ValueError("not a JPEG")
-        im.load()
-except Exception:
-    sys.exit(1)
-' "$1" >/dev/null 2>&1
-}
 
-get_one() {
+root = Path(sys.argv[1])
+idxs = [int(x) for x in sys.argv[2:]]
+if not idxs:
+    idxs = range(666)
+for n in idxs:
+    f = root / f"frame_{n:06d}.jpg"
+    part = root / f"frame_{n:06d}.jpg.part"
+    if f.is_file() and f.stat().st_size > 0:
+        src, kind = f, "cache"
+    elif part.is_file() and part.stat().st_size > 0:
+        src, kind = part, "temp"
+    else:
+        print(f"MISSING {n}")
+        continue
+    try:
+        with Image.open(src) as im:
+            if im.format != "JPEG":
+                raise ValueError("not a JPEG")
+            im.load()
+    except Exception:
+        print(f"BAD {kind} {n}")
+PY
+)"
+
+fetch_one() {
   n=$1
   f=$(printf 'frame_%06d.jpg' "$n")
-  tmp="${f}.part.$$"
-  if [ -f "$f" ]; then
-    if [ -s "$f" ] && jpeg_ok "$f"; then
-      return 0
-    fi
-    echo "缓存损坏，重新下载: $f" >&2
-    rm -f -- "$f"
-  fi
+  [ -s "$f" ] && return 0
+  tmp="${f}.part"
   rm -f -- "$tmp"
   if ! curl -fsSL --retry 3 --retry-delay 1 -m 60 -o "$tmp" "$BASE/$f"; then
     echo "下载失败: $f" >&2
     rm -f -- "$tmp"
     return 1
   fi
-  if [ ! -s "$tmp" ] || ! jpeg_ok "$tmp"; then
+  if [ ! -s "$tmp" ]; then
     echo "JPEG 校验失败: $f" >&2
     rm -f -- "$tmp"
     return 1
   fi
-  mv -f -- "$tmp" "$f"
 }
-
-export -f get_one jpeg_ok
+export -f fetch_one
 export BASE
 
-if ! seq 0 665 | xargs -P "$JOBS" -I{} bash -c 'get_one {}'; then
+cleanup_parts() {
+  rm -f -- frame_*.jpg.part
+}
+
+# 读取校验输出，分类到 bad_temp / bad_cache / missing_idx 数组
+parse_validation() {
+  local out="$1"
+  bad_temp=()
+  bad_cache=()
+  missing_idx=()
+  local line kind rest where num
+  while IFS= read -r line; do
+    [ -z "$line" ] && continue
+    kind=${line%% *}
+    rest=${line#* }
+    if [ "$kind" = "MISSING" ]; then
+      missing_idx+=("$rest")
+    elif [ "$kind" = "BAD" ]; then
+      where=${rest%% *}
+      num=${rest#* }
+      if [ "$where" = "temp" ]; then
+        bad_temp+=("$num")
+      else
+        bad_cache+=("$num")
+      fi
+    fi
+  done <<< "$out"
+}
+
+report_bad() {
+  local label="$1"; shift
+  local n shown=0
+  for n in "$@"; do
+    if [ "$shown" -lt 5 ]; then
+      printf '%s: frame_%06d.jpg\n' "$label" "$n" >&2
+      shown=$((shown + 1))
+    fi
+  done
+  if [ "$#" -gt 5 ]; then
+    printf '%s: ... 共 %d 帧\n' "$label" "$#" >&2
+  fi
+}
+
+rm -f -- frame_*.jpg.part
+
+if ! seq 0 665 | xargs -P "$JOBS" -I{} bash -c 'fetch_one {}'; then
+  cleanup_parts
   echo "存在下载或 JPEG 校验失败的任务，停止发布" >&2
   exit 1
 fi
+
+val_out="$(python3 -c "$PYCHECK" "$DST")"
+val_rc=$?
+if [ "$val_rc" -ne 0 ]; then
+  cleanup_parts
+  echo "JPEG 批量校验进程失败（退出码 $val_rc）" >&2
+  exit 1
+fi
+parse_validation "$val_out"
+
+if [ "${#missing_idx[@]}" -gt 0 ]; then
+  report_bad "缺帧" "${missing_idx[@]}"
+  cleanup_parts
+  exit 1
+fi
+if [ "${#bad_temp[@]}" -gt 0 ]; then
+  report_bad "JPEG 校验失败" "${bad_temp[@]}"
+  cleanup_parts
+  exit 1
+fi
+
+if [ "${#bad_cache[@]}" -gt 0 ]; then
+  for n in "${bad_cache[@]}"; do
+    f=$(printf 'frame_%06d.jpg' "$n")
+    echo "缓存损坏，重新下载: $f" >&2
+    rm -f -- "$f"
+  done
+  if ! printf '%s\n' "${bad_cache[@]}" |
+       xargs -P "$JOBS" -I{} bash -c 'fetch_one {}'; then
+    cleanup_parts
+    echo "损坏缓存重新下载失败，停止发布" >&2
+    exit 1
+  fi
+  retry_out="$(python3 -c "$PYCHECK" "$DST" "${bad_cache[@]}")"
+  retry_rc=$?
+  if [ "$retry_rc" -ne 0 ]; then
+    cleanup_parts
+    echo "JPEG 批量校验进程失败（退出码 $retry_rc）" >&2
+    exit 1
+  fi
+  parse_validation "$retry_out"
+  if [ "${#missing_idx[@]}" -gt 0 ]; then
+    report_bad "缺帧" "${missing_idx[@]}"
+    cleanup_parts
+    exit 1
+  fi
+  if [ "${#bad_temp[@]}" -gt 0 ] || [ "${#bad_cache[@]}" -gt 0 ]; then
+    if [ "${#bad_temp[@]}" -gt 0 ]; then
+      report_bad "JPEG 校验失败" "${bad_temp[@]}"
+    fi
+    if [ "${#bad_cache[@]}" -gt 0 ]; then
+      report_bad "JPEG 校验失败" "${bad_cache[@]}"
+    fi
+    cleanup_parts
+    exit 1
+  fi
+fi
+
+# 所有临时下载文件在整批校验通过后才原子发布
+for n in $(seq 0 665); do
+  f=$(printf 'frame_%06d.jpg' "$n")
+  if [ -f "$f.part" ]; then
+    mv -f -- "$f.part" "$f"
+  fi
+done
 
 ok=$(ls -l frame_*.jpg 2>/dev/null | awk '$5>0' | wc -l)
 echo "frames=$ok/666 in $DST"

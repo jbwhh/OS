@@ -152,18 +152,80 @@ static int precompute_coeffs(int in_len, int out_len, int *ksize_out,
 }
 
 /* 水平方向重采样（PIL 第一趟），一行连续写以改善缓存局部性。 */
-static int resample_horizontal(const unsigned char *src, int sw, int sh, int ch,
-                               unsigned char *dst, int dw,
-                               act_alloc_fn alloc_fn, act_free_fn free_fn)
+typedef struct {
+    int w;
+    int h;
+    int h_ksize;
+    int *h_bounds;
+    int *h_kk;
+    int v_ksize;
+    int *v_bounds;
+    int *v_kk;
+    unsigned char *tmp;
+    size_t tmp_bytes;
+} PreprocessPlan;
+
+static int normalize_direct(const unsigned char *src, float *dst)
 {
-    int ksize = 0;
-    int *bounds = NULL;
-    int *kk = NULL;
-    int rc = precompute_coeffs(sw, dw, &ksize, &bounds, &kk, alloc_fn, free_fn);
+    const size_t plane = (size_t)ACT_IMAGE_W * (size_t)ACT_IMAGE_H;
+    for (size_t i = 0; i < plane; ++i) {
+        const unsigned char *p = src + i * 3;
+        for (int c = 0; c < 3; ++c) {
+            float v = (float)p[c] / 255.0f;
+            dst[(size_t)c * plane + i] = (v - MEAN[c]) / STD[c];
+        }
+    }
+    return ACT_PREPROCESS_OK;
+}
+
+static void plan_free(PreprocessPlan *plan, act_free_fn free_fn)
+{
+    if (plan->h_bounds) free_fn(plan->h_bounds);
+    if (plan->h_kk) free_fn(plan->h_kk);
+    if (plan->v_bounds) free_fn(plan->v_bounds);
+    if (plan->v_kk) free_fn(plan->v_kk);
+    if (plan->tmp) free_fn(plan->tmp);
+    memset(plan, 0, sizeof(*plan));
+}
+
+static int plan_init(PreprocessPlan *plan, int w, int h,
+                     act_alloc_fn alloc_fn, act_free_fn free_fn)
+{
+    memset(plan, 0, sizeof(*plan));
+    plan->w = w;
+    plan->h = h;
+    size_t tmp_elems = 0;
+    if (mul_size((size_t)ACT_IMAGE_W, (size_t)h, &tmp_elems) != 0 ||
+        mul_size(tmp_elems, (size_t)ACT_IMAGE_C, &plan->tmp_bytes) != 0) {
+        return ACT_PREPROCESS_ERR_OVERFLOW;
+    }
+    plan->tmp = alloc_fn(plan->tmp_bytes);
+    if (!plan->tmp) {
+        plan_free(plan, free_fn);
+        return ACT_PREPROCESS_ERR_NOMEM;
+    }
+    int rc = precompute_coeffs(w, ACT_IMAGE_W, &plan->h_ksize,
+                               &plan->h_bounds, &plan->h_kk,
+                               alloc_fn, free_fn);
     if (rc != ACT_PREPROCESS_OK) {
+        plan_free(plan, free_fn);
         return rc;
     }
+    rc = precompute_coeffs(h, ACT_IMAGE_H, &plan->v_ksize,
+                           &plan->v_bounds, &plan->v_kk,
+                           alloc_fn, free_fn);
+    if (rc != ACT_PREPROCESS_OK) {
+        plan_free(plan, free_fn);
+        return rc;
+    }
+    return ACT_PREPROCESS_OK;
+}
 
+static void resample_horizontal_with_coeffs(
+    const unsigned char *src, int sw, int sh, int ch,
+    unsigned char *dst, int dw, int ksize,
+    const int *bounds, const int *kk)
+{
     for (int p = 0; p < sh; ++p) {
         const unsigned char *src_row = src + (size_t)p * sw * (size_t)ch;
         unsigned char *dst_row = dst + (size_t)p * dw * (size_t)ch;
@@ -199,28 +261,14 @@ static int resample_horizontal(const unsigned char *src, int sw, int sh, int ch,
             }
         }
     }
-
-    free_fn(bounds);
-    free_fn(kk);
-    return ACT_PREPROCESS_OK;
 }
 
-/* 垂直方向重采样（PIL 第二趟）并与 HWC->CHW + ImageNet 归一化融合，
- * 避免额外的 uint8 中间输出缓冲与一次完整遍历。 */
-static int resample_vertical_to_float(const unsigned char *src, int sh, int ch,
-                                      float *dst, int dw, int dh,
-                                      act_alloc_fn alloc_fn,
-                                      act_free_fn free_fn)
+static void resample_vertical_to_float_with_coeffs(
+    const unsigned char *src, int sh, int ch, float *dst, int dw, int dh,
+    int ksize, const int *bounds, const int *kk)
 {
-    int ksize = 0;
-    int *bounds = NULL;
-    int *kk = NULL;
-    int rc = precompute_coeffs(sh, dh, &ksize, &bounds, &kk, alloc_fn, free_fn);
-    if (rc != ACT_PREPROCESS_OK) {
-        return rc;
-    }
+    (void)sh;
     const size_t plane = (size_t)dw * (size_t)dh;
-
     const size_t vstride = (size_t)dw * (size_t)ch;
     for (int o = 0; o < dh; ++o) {
         const int xmin = bounds[o * 2 + 0];
@@ -265,68 +313,77 @@ static int resample_vertical_to_float(const unsigned char *src, int sh, int ch,
             }
         }
     }
+}
 
-    free_fn(bounds);
-    free_fn(kk);
+static int plan_run(const PreprocessPlan *plan, const unsigned char *src,
+                    float *dst)
+{
+    resample_horizontal_with_coeffs(
+        src, plan->w, plan->h, ACT_IMAGE_C, plan->tmp, ACT_IMAGE_W,
+        plan->h_ksize, plan->h_bounds, plan->h_kk);
+    resample_vertical_to_float_with_coeffs(
+        plan->tmp, plan->h, ACT_IMAGE_C, dst, ACT_IMAGE_W, ACT_IMAGE_H,
+        plan->v_ksize, plan->v_bounds, plan->v_kk);
     return ACT_PREPROCESS_OK;
 }
 
-static int resize_bilinear_to_float(const unsigned char *src, int sw, int sh,
-                                    int ch, float *dst, int dw, int dh,
-                                    act_alloc_fn alloc_fn,
-                                    act_free_fn free_fn)
+static int validate_preprocess_args(const unsigned char *src, int w, int h,
+                                    int channels, const float *dst)
 {
-    if (!src || !dst || sw <= 0 || sh <= 0 || ch <= 0 || dw <= 0 || dh <= 0) {
+    if (!src || !dst || w <= 0 || h <= 0 || channels != ACT_IMAGE_C) {
         return ACT_PREPROCESS_ERR_ARG;
     }
-    size_t tmp_elems = 0, tmp_bytes = 0;
-    if (mul_size((size_t)dw, (size_t)sh, &tmp_elems) != 0 ||
-        mul_size(tmp_elems, (size_t)ch, &tmp_bytes) != 0) {
+    if (w > ACT_MAX_INPUT_DIM || h > ACT_MAX_INPUT_DIM) {
         return ACT_PREPROCESS_ERR_OVERFLOW;
     }
-    unsigned char *tmp = alloc_fn(tmp_bytes);
-    if (!tmp) {
-        return ACT_PREPROCESS_ERR_NOMEM;
-    }
-    int rc = resample_horizontal(src, sw, sh, ch, tmp, dw, alloc_fn, free_fn);
-    if (rc == ACT_PREPROCESS_OK) {
-        rc = resample_vertical_to_float(tmp, sh, ch, dst, dw, dh,
-                                        alloc_fn, free_fn);
-    }
-    free_fn(tmp);
-    return rc;
+    return ACT_PREPROCESS_OK;
 }
 
 int act_preprocess_with_alloc(const unsigned char *src, int w, int h,
                               int channels, float *dst,
                               act_alloc_fn alloc_fn, act_free_fn free_fn)
 {
-    if (!src || !dst || w <= 0 || h <= 0 || channels != ACT_IMAGE_C ||
-        !alloc_fn || !free_fn) {
+    if (!alloc_fn || !free_fn) {
         return ACT_PREPROCESS_ERR_ARG;
     }
-    if (w > ACT_MAX_INPUT_DIM || h > ACT_MAX_INPUT_DIM) {
-        return ACT_PREPROCESS_ERR_OVERFLOW;
+    int rc = validate_preprocess_args(src, w, h, channels, dst);
+    if (rc != ACT_PREPROCESS_OK) {
+        return rc;
     }
-    const size_t plane = (size_t)ACT_IMAGE_W * (size_t)ACT_IMAGE_H;
     if (w == ACT_IMAGE_W && h == ACT_IMAGE_H) {
-        for (size_t i = 0; i < plane; ++i) {
-            const unsigned char *p = src + i * 3;
-            for (int c = 0; c < 3; ++c) {
-                float v = (float)p[c] / 255.0f;
-                dst[(size_t)c * plane + i] = (v - MEAN[c]) / STD[c];
-            }
-        }
-        return ACT_PREPROCESS_OK;
+        return normalize_direct(src, dst);
     }
-    return resize_bilinear_to_float(src, w, h, ACT_IMAGE_C, dst,
-                                    ACT_IMAGE_W, ACT_IMAGE_H, alloc_fn, free_fn);
+    PreprocessPlan plan;
+    rc = plan_init(&plan, w, h, alloc_fn, free_fn);
+    if (rc != ACT_PREPROCESS_OK) {
+        return rc;
+    }
+    rc = plan_run(&plan, src, dst);
+    plan_free(&plan, free_fn);
+    return rc;
 }
 
 int act_preprocess(const unsigned char *src, int w, int h, int channels,
                    float *dst)
 {
-    return act_preprocess_with_alloc(src, w, h, channels, dst, malloc, free);
+    int rc = validate_preprocess_args(src, w, h, channels, dst);
+    if (rc != ACT_PREPROCESS_OK) {
+        return rc;
+    }
+    if (w == ACT_IMAGE_W && h == ACT_IMAGE_H) {
+        return normalize_direct(src, dst);
+    }
+    /* 默认入口缓存最近一次尺寸的系数表与中间缓冲，连续帧推理（批量模式）
+     * 不再每帧重复分配/计算；本程序单线程使用，故无并发访问。 */
+    static PreprocessPlan default_plan;
+    if (default_plan.tmp == NULL || default_plan.w != w || default_plan.h != h) {
+        plan_free(&default_plan, free);
+        rc = plan_init(&default_plan, w, h, malloc, free);
+        if (rc != ACT_PREPROCESS_OK) {
+            return rc;
+        }
+    }
+    return plan_run(&default_plan, src, dst);
 }
 
 static float safe_denom(float d) { return d == 0.f ? 1e-8f : d; }
