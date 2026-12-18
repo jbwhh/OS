@@ -3,6 +3,7 @@
 # 用法: bash scripts/assemble_model.sh <model-path>
 # 若同目录不存在 <model-path>.sha256（例如 ONNX 或旧布局模型），直接返回 0。
 set -euo pipefail
+export LC_ALL=C
 
 MODEL="${1:?用法: assemble_model.sh <model-path>}"
 SHA_FILE="${MODEL}.sha256"

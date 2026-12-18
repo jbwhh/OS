@@ -195,6 +195,41 @@ class RegressTest(unittest.TestCase):
         self.assertNotEqual(p.returncode, 0)
         self.assertIn("--require-full", p.stderr)
 
+    def test_batch_mode_reports_and_continues(self):
+        batch_bin = self.tmpdir / "fake_batch.py"
+        batch_bin.write_text(
+            "#!/usr/bin/env python3\n"
+            "import json, os, sys\n"
+            "args=sys.argv[1:]\n"
+            "paths=open(args[args.index('--image-list')+1]).read().splitlines()\n"
+            "for image in paths:\n"
+            "  name=os.path.basename(image)\n"
+            "  if 'bad_json' in name: print('{\"direction\":'); continue\n"
+            "  print(json.dumps({'image':image,'direction':'left',"
+            "'first_step':[0,0,0],'inference_ms':1.0,'preprocess_ms':0.1}))\n")
+        batch_bin.chmod(0o755)
+        frames_dir = self.tmpdir / "batch_frames"
+        frames_dir.mkdir()
+        names = ["frame_a.jpg", "frame_bad_json.jpg", "frame_b.jpg"]
+        for n in names:
+            (frames_dir / n).write_bytes(b"")
+        ref = {"frames": [{"frame": n, "direction": "left"} for n in names]}
+        ref_path = self.tmpdir / "batch_ref.json"
+        ref_path.write_text(json.dumps(ref))
+        out = self.tmpdir / "batch_report.json"
+        p = subprocess.run([
+            sys.executable, str(REGRESS), "--binary", str(batch_bin),
+            "--model", "dummy", "--reference", str(ref_path),
+            "--frames-dir", str(frames_dir), "--out", str(out),
+            "--batch", "--jobs", "2",
+        ], capture_output=True, text=True, timeout=60)
+        self.assertEqual(p.returncode, 1, p.stderr)
+        report = json.loads(out.read_text())
+        self.assertEqual(report["total"], 3)
+        self.assertEqual(report["ok"], 2)
+        self.assertEqual(report["errors"], 1)
+        self.assertEqual(report["error_frames"][0]["frame"], "frame_bad_json")
+
     def test_argument_validation(self):
         base = [sys.executable, str(REGRESS), "--model", "dummy"]
         cases = [

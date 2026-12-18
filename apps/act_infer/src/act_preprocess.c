@@ -69,7 +69,7 @@ static unsigned char clip8_fixed(int in)
     return (unsigned char)v;
 }
 
-/* 生成定点系数与每个输出像素的起始下标 */
+/* 生成定点系数与每个输出像素的起始下标；同时完成权重归一化与定点量化。 */
 static int precompute_coeffs(int in_len, int out_len, int *ksize_out,
                              int **bounds_out, int **kk_out,
                              act_alloc_fn alloc_fn, act_free_fn free_fn)
@@ -91,21 +91,18 @@ static int precompute_coeffs(int in_len, int out_len, int *ksize_out,
     const int ksize = (int)ksize_d * 2 + 1;
 
     size_t bounds_count = 0, bounds_bytes = 0;
-    size_t kdf_count = 0, kdf_bytes = 0, kk_bytes = 0;
+    size_t kk_count = 0, kk_bytes = 0;
     if (mul_size((size_t)out_len, 2, &bounds_count) != 0 ||
         mul_size(bounds_count, sizeof(int), &bounds_bytes) != 0 ||
-        mul_size((size_t)out_len, (size_t)ksize, &kdf_count) != 0 ||
-        mul_size(kdf_count, sizeof(double), &kdf_bytes) != 0 ||
-        mul_size(kdf_count, sizeof(int), &kk_bytes) != 0) {
+        mul_size((size_t)out_len, (size_t)ksize, &kk_count) != 0 ||
+        mul_size(kk_count, sizeof(int), &kk_bytes) != 0) {
         return ACT_PREPROCESS_ERR_OVERFLOW;
     }
 
     int *bounds = alloc_fn(bounds_bytes);
-    double *kdf = alloc_fn(kdf_bytes);
     int *kk = alloc_fn(kk_bytes);
-    if (!bounds || !kdf || !kk) {
+    if (!bounds || !kk) {
         if (bounds) free_fn(bounds);
-        if (kdf) free_fn(kdf);
         if (kk) free_fn(kk);
         return ACT_PREPROCESS_ERR_NOMEM;
     }
@@ -124,76 +121,81 @@ static int precompute_coeffs(int in_len, int out_len, int *ksize_out,
         }
         if (xmax > ksize) {
             free_fn(bounds);
-            free_fn(kdf);
             free_fn(kk);
             return ACT_PREPROCESS_ERR_OVERFLOW;
         }
-        double *kd = kdf + (size_t)o * ksize;
         double ww = 0.0;
         for (int x = 0; x < xmax; ++x) {
-            /* bilinear: filter(t) = 1 - |t| */
             double t = (x + xmin - center + 0.5) * inv_filterscale;
             double w = 1.0 - fabs(t);
             if (w < 0.0) w = 0.0;
-            kd[x] = w;
             ww += w;
         }
-        if (ww != 0.0) {
-            for (int x = 0; x < xmax; ++x) kd[x] /= ww;
-        }
-        for (int x = xmax; x < ksize; ++x) kd[x] = 0.0;
-
         int *k = kk + (size_t)o * ksize;
-        for (int x = 0; x < ksize; ++x) {
-            double w = kd[x] * (double)(1 << PRECISION_BITS);
-            k[x] = w < 0 ? (int)(-0.5 + w) : (int)(0.5 + w);
+        for (int x = 0; x < xmax; ++x) {
+            double t = (x + xmin - center + 0.5) * inv_filterscale;
+            double w = 1.0 - fabs(t);
+            if (w < 0.0) w = 0.0;
+            double norm = (ww != 0.0) ? (w / ww) : 0.0;
+            double q = norm * (double)(1 << PRECISION_BITS);
+            k[x] = q < 0 ? (int)(-0.5 + q) : (int)(0.5 + q);
         }
+        for (int x = xmax; x < ksize; ++x) k[x] = 0;
         bounds[o * 2 + 0] = xmin;
         bounds[o * 2 + 1] = xmax;
     }
 
-    free_fn(kdf);
     *ksize_out = ksize;
     *bounds_out = bounds;
     *kk_out = kk;
     return ACT_PREPROCESS_OK;
 }
 
-static int resample_pass(const unsigned char *src, int sw, int sh, int ch,
-                         unsigned char *dst, int dw, int dh, int horizontal,
-                         act_alloc_fn alloc_fn, act_free_fn free_fn)
+/* 水平方向重采样（PIL 第一趟），一行连续写以改善缓存局部性。 */
+static int resample_horizontal(const unsigned char *src, int sw, int sh, int ch,
+                               unsigned char *dst, int dw,
+                               act_alloc_fn alloc_fn, act_free_fn free_fn)
 {
-    const int in_len = horizontal ? sw : sh;
-    const int out_len = horizontal ? dw : dh;
-    const int other = horizontal ? sh : sw;
-
     int ksize = 0;
     int *bounds = NULL;
     int *kk = NULL;
-    int rc = precompute_coeffs(in_len, out_len, &ksize, &bounds, &kk,
-                               alloc_fn, free_fn);
+    int rc = precompute_coeffs(sw, dw, &ksize, &bounds, &kk, alloc_fn, free_fn);
     if (rc != ACT_PREPROCESS_OK) {
         return rc;
     }
 
-    for (int o = 0; o < out_len; ++o) {
-        const int xmin = bounds[o * 2 + 0];
-        const int xmax = bounds[o * 2 + 1];
-        const int *k = kk + (size_t)o * ksize;
-        for (int p = 0; p < other; ++p) {
-            const unsigned char *base =
-                horizontal ? src + ((size_t)p * sw + xmin) * ch
-                           : src + ((size_t)xmin * sw + p) * ch;
-            const size_t stride = horizontal ? (size_t)ch : (size_t)sw * ch;
-            unsigned char *out =
-                horizontal ? dst + ((size_t)p * dw + o) * ch
-                           : dst + ((size_t)o * dw + p) * ch;
-            for (int c = 0; c < ch; ++c) {
-                int ss = 1 << (PRECISION_BITS - 1);
+    for (int p = 0; p < sh; ++p) {
+        const unsigned char *src_row = src + (size_t)p * sw * (size_t)ch;
+        unsigned char *dst_row = dst + (size_t)p * dw * (size_t)ch;
+        for (int o = 0; o < dw; ++o) {
+            const int xmin = bounds[o * 2 + 0];
+            const int xmax = bounds[o * 2 + 1];
+            const int *k = kk + (size_t)o * ksize;
+            if (ch == 3) {
+                const unsigned char *base = src_row + (size_t)xmin * 3u;
+                int ss0 = 1 << (PRECISION_BITS - 1);
+                int ss1 = ss0, ss2 = ss0;
                 for (int x = 0; x < xmax; ++x) {
-                    ss += (int)base[(size_t)x * stride + c] * k[x];
+                    const int kx = k[x];
+                    ss0 += (int)base[0] * kx;
+                    ss1 += (int)base[1] * kx;
+                    ss2 += (int)base[2] * kx;
+                    base += 3;
                 }
-                out[c] = clip8_fixed(ss);
+                unsigned char *out = dst_row + (size_t)o * 3u;
+                out[0] = clip8_fixed(ss0);
+                out[1] = clip8_fixed(ss1);
+                out[2] = clip8_fixed(ss2);
+            } else {
+                const unsigned char *base = src_row + (size_t)xmin * (size_t)ch;
+                unsigned char *out = dst_row + (size_t)o * (size_t)ch;
+                for (int c = 0; c < ch; ++c) {
+                    int ss = 1 << (PRECISION_BITS - 1);
+                    for (int x = 0; x < xmax; ++x) {
+                        ss += (int)base[(size_t)x * (size_t)ch + c] * k[x];
+                    }
+                    out[c] = clip8_fixed(ss);
+                }
             }
         }
     }
@@ -203,9 +205,76 @@ static int resample_pass(const unsigned char *src, int sw, int sh, int ch,
     return ACT_PREPROCESS_OK;
 }
 
-static int resize_bilinear(const unsigned char *src, int sw, int sh, int ch,
-                           unsigned char *dst, int dw, int dh,
-                           act_alloc_fn alloc_fn, act_free_fn free_fn)
+/* 垂直方向重采样（PIL 第二趟）并与 HWC->CHW + ImageNet 归一化融合，
+ * 避免额外的 uint8 中间输出缓冲与一次完整遍历。 */
+static int resample_vertical_to_float(const unsigned char *src, int sh, int ch,
+                                      float *dst, int dw, int dh,
+                                      act_alloc_fn alloc_fn,
+                                      act_free_fn free_fn)
+{
+    int ksize = 0;
+    int *bounds = NULL;
+    int *kk = NULL;
+    int rc = precompute_coeffs(sh, dh, &ksize, &bounds, &kk, alloc_fn, free_fn);
+    if (rc != ACT_PREPROCESS_OK) {
+        return rc;
+    }
+    const size_t plane = (size_t)dw * (size_t)dh;
+
+    const size_t vstride = (size_t)dw * (size_t)ch;
+    for (int o = 0; o < dh; ++o) {
+        const int xmin = bounds[o * 2 + 0];
+        const int xmax = bounds[o * 2 + 1];
+        const int *k = kk + (size_t)o * ksize;
+        const size_t out_row = (size_t)o * (size_t)dw;
+        if (ch == 3) {
+            for (int p = 0; p < dw; ++p) {
+                int ss0 = 1 << (PRECISION_BITS - 1);
+                int ss1 = ss0, ss2 = ss0;
+                const unsigned char *base =
+                    src + ((size_t)xmin * (size_t)dw + (size_t)p) * 3u;
+                for (int x = 0; x < xmax; ++x) {
+                    const int kx = k[x];
+                    ss0 += (int)base[0] * kx;
+                    ss1 += (int)base[1] * kx;
+                    ss2 += (int)base[2] * kx;
+                    base += vstride;
+                }
+                float f0 = (float)clip8_fixed(ss0) / 255.0f;
+                float f1 = (float)clip8_fixed(ss1) / 255.0f;
+                float f2 = (float)clip8_fixed(ss2) / 255.0f;
+                dst[out_row + (size_t)p] = (f0 - MEAN[0]) / STD[0];
+                dst[plane + out_row + (size_t)p] = (f1 - MEAN[1]) / STD[1];
+                dst[2u * plane + out_row + (size_t)p] = (f2 - MEAN[2]) / STD[2];
+            }
+        } else {
+            for (int p = 0; p < dw; ++p) {
+                for (int c = 0; c < ch; ++c) {
+                    int ss = 1 << (PRECISION_BITS - 1);
+                    const unsigned char *base =
+                        src + ((size_t)xmin * (size_t)dw + (size_t)p) *
+                                  (size_t)ch + (size_t)c;
+                    for (int x = 0; x < xmax; ++x) {
+                        ss += (int)(*base) * k[x];
+                        base += vstride;
+                    }
+                    float v = (float)clip8_fixed(ss) / 255.0f;
+                    dst[(size_t)c * plane + out_row + (size_t)p] =
+                        (v - MEAN[c]) / STD[c];
+                }
+            }
+        }
+    }
+
+    free_fn(bounds);
+    free_fn(kk);
+    return ACT_PREPROCESS_OK;
+}
+
+static int resize_bilinear_to_float(const unsigned char *src, int sw, int sh,
+                                    int ch, float *dst, int dw, int dh,
+                                    act_alloc_fn alloc_fn,
+                                    act_free_fn free_fn)
 {
     if (!src || !dst || sw <= 0 || sh <= 0 || ch <= 0 || dw <= 0 || dh <= 0) {
         return ACT_PREPROCESS_ERR_ARG;
@@ -219,9 +288,10 @@ static int resize_bilinear(const unsigned char *src, int sw, int sh, int ch,
     if (!tmp) {
         return ACT_PREPROCESS_ERR_NOMEM;
     }
-    int rc = resample_pass(src, sw, sh, ch, tmp, dw, sh, 1, alloc_fn, free_fn);
+    int rc = resample_horizontal(src, sw, sh, ch, tmp, dw, alloc_fn, free_fn);
     if (rc == ACT_PREPROCESS_OK) {
-        rc = resample_pass(tmp, dw, sh, ch, dst, dw, dh, 0, alloc_fn, free_fn);
+        rc = resample_vertical_to_float(tmp, sh, ch, dst, dw, dh,
+                                        alloc_fn, free_fn);
     }
     free_fn(tmp);
     return rc;
@@ -238,40 +308,19 @@ int act_preprocess_with_alloc(const unsigned char *src, int w, int h,
     if (w > ACT_MAX_INPUT_DIM || h > ACT_MAX_INPUT_DIM) {
         return ACT_PREPROCESS_ERR_OVERFLOW;
     }
-    size_t resized_bytes = 0;
-    size_t pixels = 0;
-    if (mul_size((size_t)ACT_IMAGE_W, (size_t)ACT_IMAGE_H, &pixels) != 0 ||
-        mul_size(pixels, (size_t)ACT_IMAGE_C, &resized_bytes) != 0) {
-        return ACT_PREPROCESS_ERR_OVERFLOW;
-    }
-    unsigned char *resized = alloc_fn(resized_bytes);
-    if (!resized) {
-        return ACT_PREPROCESS_ERR_NOMEM;
-    }
-    int rc = ACT_PREPROCESS_OK;
+    const size_t plane = (size_t)ACT_IMAGE_W * (size_t)ACT_IMAGE_H;
     if (w == ACT_IMAGE_W && h == ACT_IMAGE_H) {
-        memcpy(resized, src, resized_bytes);
-    } else {
-        rc = resize_bilinear(src, w, h, ACT_IMAGE_C, resized, ACT_IMAGE_W,
-                             ACT_IMAGE_H, alloc_fn, free_fn);
-    }
-    if (rc != ACT_PREPROCESS_OK) {
-        free_fn(resized);
-        return rc;
-    }
-
-    for (int y = 0; y < ACT_IMAGE_H; ++y) {
-        for (int x = 0; x < ACT_IMAGE_W; ++x) {
-            const unsigned char *p = resized + ((size_t)y * ACT_IMAGE_W + x) * 3;
+        for (size_t i = 0; i < plane; ++i) {
+            const unsigned char *p = src + i * 3;
             for (int c = 0; c < 3; ++c) {
                 float v = (float)p[c] / 255.0f;
-                dst[(size_t)c * ACT_IMAGE_H * ACT_IMAGE_W +
-                    (size_t)y * ACT_IMAGE_W + x] = (v - MEAN[c]) / STD[c];
+                dst[(size_t)c * plane + i] = (v - MEAN[c]) / STD[c];
             }
         }
+        return ACT_PREPROCESS_OK;
     }
-    free_fn(resized);
-    return ACT_PREPROCESS_OK;
+    return resize_bilinear_to_float(src, w, h, ACT_IMAGE_C, dst,
+                                    ACT_IMAGE_W, ACT_IMAGE_H, alloc_fn, free_fn);
 }
 
 int act_preprocess(const unsigned char *src, int w, int h, int channels,
