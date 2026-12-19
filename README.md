@@ -25,8 +25,8 @@
 | 材料 | 入口 | 状态 |
 |---|---|---|
 | 设计方案文档 | 📄 [`docs/设计方案（区域赛）.md`](docs/设计方案（区域赛）.md) | ✅ |
-| 技术报告 | 📁 [`report/sections/`](report/sections/) | 待补 |
-| 进展汇报幻灯片 | 📑 [`slides/`](slides/) | 待补 |
+| 技术报告 | 📁 [`report/sections/技术报告.md`](report/sections/技术报告.md) | ✅ |
+| 进展汇报幻灯片 | 📑 [`slides/汇报幻灯片.html`](slides/汇报幻灯片.html) | ✅ |
 | 作品演示视频 | 🎬 百度网盘：`<待补分享链接>`（提取码 `<待补>`），说明见 [`video/演示视频说明.md`](video/演示视频说明.md) | 待录 |
 
 ## 基础版本
@@ -59,7 +59,7 @@
 | 设计方案等开发文档 | [`docs/设计方案（区域赛）.md`](docs/设计方案（区域赛）.md) 及 `docs/` 下各说明 | ✅ |
 | 项目源代码 | `apps/act_infer/` 推理程序、`tools/` 与 `scripts/` | ✅ |
 | 功能、性能与创新性分析（含类似项目对比）| [`docs/metrics.md`](docs/metrics.md) 与 [`docs/与类似项目对比分析.md`](docs/与类似项目对比分析.md) | ✅ |
-| 进展汇报幻灯片（含分工、进度与 AI 使用）| [`slides/`](slides/) | 待补 |
+| 进展汇报幻灯片（含分工、进度与 AI 使用）| [`slides/汇报幻灯片.html`](slides/汇报幻灯片.html) | ✅ |
 | 演示视频 | [`video/演示视频说明.md`](video/演示视频说明.md) | 待录 |
 | 多次真实提交记录 | 本仓库提交历史 | ✅ |
 

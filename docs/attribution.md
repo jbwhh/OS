@@ -36,13 +36,26 @@
 
 按赛题要求，本节说明 AI 参与部分与人工参与部分。
 
-### 3.1 AI 生成
+### 3.1 AI 工具与版本
+
+全流程使用 **DeepSeek-V4.1**（对话式界面），覆盖代码初稿、代码评审修复、文档撰写与跨平台调试。
+
+| 环节 | AI 工具 | 模型 / 版本 | 具体使用目的 |
+|---|---|---|---|
+| 代码骨架与工具脚本 | DeepSeek | DeepSeek-V4.1 | 生成 C11 推理程序与 Python 工具链初版 |
+| 代码评审与修复 | DeepSeek | DeepSeek-V4.1 | 按 `CODE_REVIEW.md` 的 P1/P2/P3 清单修复并补单元测试 |
+| 文档撰写 | DeepSeek | DeepSeek-V4.1 | 设计方案、指标表、部署手册等文档初稿 |
+| 跨平台调试 | DeepSeek | DeepSeek-V4.1 | 辅助定位 SG2002 ION carveout 缺口、预处理量化差异等工程问题 |
+
+> 详细提示词与验证方式见 [`AI使用说明.md`](AI使用说明.md)。
+
+### 3.2 AI 生成
 
 - `apps/act_infer/src/*.c` 的初版代码骨架（接口设计、CMake 双后端开关、参数解析）
 - `tools/export_onnx.py`、`export_onnx4d.py`、`make_calib_dataset.py`、`build_rknn.py`、`regress.py`
 - 文档初稿（本文件、`metrics.md`、`deploy.md`）
 
-### 3.2 人工完成
+### 3.3 人工完成
 
 - 全部**数值判据的确认**：黄金向量的期望值、`stats.json` 归一化参数的取舍、
   `frame_000227` 方向翻转问题的根因定位
@@ -50,7 +63,7 @@
 - **量化方案决策**：识别出 RK3588 `w8a8` 全 int8 输出塌缩，改为 fp16/auto-hybrid 并给出精度对照
 - 所有板端实测与结果判读
 
-### 3.3 每部分的验证方式
+### 3.4 每部分的验证方式
 
 | AI 产出 | 验证 |
 |---|---|
