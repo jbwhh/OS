@@ -229,7 +229,7 @@ static void cleanup_zero_copy(RknnPriv *p)
 /* 可选优化：若模型原生输入为 NHWC fp16，则使用持久化 rknn_tensor_mem
  * 直接写入并 mem_sync，绕开每帧 rknn_inputs_set 的布局/类型转换开销。
  * 任何条件不满足都退回标准 rknn_inputs_set 路径。 */
-static void setup_zero_copy(ActBackend *self)
+static int setup_zero_copy(ActBackend *self)
 {
     RknnPriv *p = self->priv;
     rknn_tensor_attr attr[2];
@@ -238,7 +238,7 @@ static void setup_zero_copy(ActBackend *self)
         attr[i].index = i;
         if (rknn_query(p->ctx, RKNN_QUERY_NATIVE_INPUT_ATTR, &attr[i],
                        sizeof(attr[i])) != RKNN_SUCC) {
-            return;
+            return 0;
         }
     }
     static const uint32_t want_img[4] = {1, 224, 224, 3};
@@ -250,7 +250,7 @@ static void setup_zero_copy(ActBackend *self)
         attr[1].type != RKNN_TENSOR_FLOAT16 ||
         !dims_equal(&attr[1], want_state, 2) ||
         attr[1].size < STATE_DIM * sizeof(uint16_t)) {
-        return;
+        return 0;
     }
 
     rknn_tensor_mem *m0 = rknn_create_mem(p->ctx, attr[0].size);
@@ -258,7 +258,7 @@ static void setup_zero_copy(ActBackend *self)
     if (!m0 || !m1) {
         if (m0) rknn_destroy_mem(p->ctx, m0);
         if (m1) rknn_destroy_mem(p->ctx, m1);
-        return;
+        return 0;
     }
     p->in_mem[0] = m0;
     p->in_mem[1] = m1;
@@ -271,17 +271,26 @@ static void setup_zero_copy(ActBackend *self)
     a1.pass_through = 1;
     a1.type = RKNN_TENSOR_FLOAT16;
     a1.fmt = RKNN_TENSOR_NCHW;
-    if (rknn_set_io_mem(p->ctx, m0, &a0) != RKNN_SUCC ||
-        rknn_set_io_mem(p->ctx, m1, &a1) != RKNN_SUCC) {
+    int ret0 = rknn_set_io_mem(p->ctx, m0, &a0);
+    if (ret0 != RKNN_SUCC) {
         cleanup_zero_copy(p);
-        return;
+        return 0;
+    }
+    int ret1 = rknn_set_io_mem(p->ctx, m1, &a1);
+    if (ret1 != RKNN_SUCC) {
+        cleanup_zero_copy(p);
+        fprintf(stderr,
+                "[rknn] rknn_set_io_mem(state) -> %s (%d)，停止初始化以避免部分绑定"
+                "状态\n", rknn_err(ret1), ret1);
+        return -1;
     }
     p->zero_copy_inputs = 1;
     fprintf(stderr, "[rknn] zero-copy FP16 NHWC input enabled\n");
+    return 0;
 }
 #else
 static void cleanup_zero_copy(RknnPriv *p) { (void)p; }
-static void setup_zero_copy(ActBackend *self) { (void)self; }
+static int setup_zero_copy(ActBackend *self) { (void)self; return 0; }
 #endif
 
 static int rknn_init_backend(ActBackend *self, const char *model_path,
@@ -424,7 +433,9 @@ static int rknn_init_backend(ActBackend *self, const char *model_path,
     if (check_output_attr(&out_attr) != 0) {
         return -1;
     }
-    setup_zero_copy(self);
+    if (setup_zero_copy(self) != 0) {
+        return -1;
+    }
     return 0;
 }
 

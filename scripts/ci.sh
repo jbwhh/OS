@@ -23,7 +23,7 @@ rm -f "$REPORT_DIR/regress_ci.json"
 
 set +e
 python3 tools/regress.py --binary ./build/act_infer --backend rknn \
-  --model apps/act_infer/models/act_fp16.rknn --core 3 --jobs 2 \
+  --model apps/act_infer/models/act_fp16.rknn --core 3 --jobs 3 \
   --require-full --batch \
   --out "$RUN_REPORT"
 regress_rc=$?

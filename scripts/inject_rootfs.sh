@@ -159,6 +159,7 @@ verify_file() {  # verify_file <guest-path> <host-staged-file>
     # debugfs 命令内部路径同样需要引用，避免 TMPDIR 含空格时被拆成多个参数。
     if ! out="$(debugfs -R "dump $(dq "$guest") $(dq "$dumped")" "$WORK_IMG" 2>&1)"; then
         echo "校验失败: 无法读取镜像中的 $guest" >&2
+        [ -n "$out" ] && printf '%s\n' "$out" | tail -3 >&2
         return 1
     fi
     if [ ! -f "$dumped" ]; then

@@ -9,7 +9,7 @@ set -uo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 BUILD="${1:-$ROOT/build}"
-cd "$ROOT"
+cd "$ROOT" || exit 1
 
 # 使用 mktemp 独占日志，避免并发覆盖与 /tmp 预置软链风险（M13）
 RKNN_LOG="$(mktemp "${TMPDIR:-/tmp}/selftest_rknn_XXXXXXXX.log")"
