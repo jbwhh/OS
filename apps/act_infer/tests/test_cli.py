@@ -116,6 +116,37 @@ class CLITest(unittest.TestCase):
         self.assertIn("非有限", r.stderr)
         self.assertNotIn('{"backend"', r.stdout)
 
+    def test_image_list_batch_mode(self):
+        import tempfile
+        with tempfile.TemporaryDirectory() as td:
+            lst = Path(td) / "list.txt"
+            lst.write_text(f"{IMAGE}\n{IMAGE}\n")
+            p = self.run_cli([
+                "--model", "dummy-model", "--stats", str(STATS),
+                "--image-list", str(lst), "--iters", "2", "--json",
+            ], with_base=False)
+            self.assertEqual(p.returncode, 0, p.stderr)
+            lines = [json.loads(x) for x in p.stdout.splitlines()
+                     if x.strip().startswith("{")]
+            self.assertEqual(len(lines), 2)
+            for d in lines:
+                self.assertEqual(d["direction"], "straight")
+                self.assertEqual(d["iters"], 2)
+                self.assertEqual(len(d["first_step"]), 3)
+
+            bad = Path(td) / "list_bad.txt"
+            bad.write_text(f"{Path(td) / 'missing.jpg'}\n{IMAGE}\n")
+            p = self.run_cli([
+                "--model", "dummy-model", "--stats", str(STATS),
+                "--image-list", str(bad), "--json",
+            ], with_base=False)
+            self.assertNotEqual(p.returncode, 0)
+            objs = [json.loads(x) for x in p.stdout.splitlines()
+                    if x.strip().startswith("{")]
+            self.assertEqual(len(objs), 2)
+            self.assertIn("error", objs[0])
+            self.assertEqual(objs[1]["direction"], "straight")
+
     def test_valid_default(self):
         p = self.run_cli([])
         self.assertEqual(p.returncode, 0, p.stderr)

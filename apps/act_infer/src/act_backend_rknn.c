@@ -20,7 +20,15 @@
 typedef struct {
     rknn_context ctx;
     int inited;
+    int zero_copy_inputs;
+    rknn_tensor_mem *in_mem[2];
 } RknnPriv;
+
+#if defined(__FLT16_MANT_DIG__)
+#define ACT_RKNN_HAVE_FLOAT16 1
+#else
+#define ACT_RKNN_HAVE_FLOAT16 0
+#endif
 
 static const char *rknn_err(int ret)
 {
@@ -206,6 +214,76 @@ static int check_output_attr(const rknn_tensor_attr *attr)
     return 0;
 }
 
+#if ACT_RKNN_HAVE_FLOAT16
+static void cleanup_zero_copy(RknnPriv *p)
+{
+    for (int i = 0; i < 2; ++i) {
+        if (p->in_mem[i]) {
+            rknn_destroy_mem(p->ctx, p->in_mem[i]);
+            p->in_mem[i] = NULL;
+        }
+    }
+    p->zero_copy_inputs = 0;
+}
+
+/* 可选优化：若模型原生输入为 NHWC fp16，则使用持久化 rknn_tensor_mem
+ * 直接写入并 mem_sync，绕开每帧 rknn_inputs_set 的布局/类型转换开销。
+ * 任何条件不满足都退回标准 rknn_inputs_set 路径。 */
+static void setup_zero_copy(ActBackend *self)
+{
+    RknnPriv *p = self->priv;
+    rknn_tensor_attr attr[2];
+    memset(attr, 0, sizeof(attr));
+    for (uint32_t i = 0; i < 2; ++i) {
+        attr[i].index = i;
+        if (rknn_query(p->ctx, RKNN_QUERY_NATIVE_INPUT_ATTR, &attr[i],
+                       sizeof(attr[i])) != RKNN_SUCC) {
+            return;
+        }
+    }
+    static const uint32_t want_img[4] = {1, 224, 224, 3};
+    static const uint32_t want_state[2] = {1, STATE_DIM};
+    if (attr[0].type != RKNN_TENSOR_FLOAT16 ||
+        attr[0].fmt != RKNN_TENSOR_NHWC ||
+        !dims_equal(&attr[0], want_img, 4) ||
+        attr[0].size < IMAGE_ELEMS * sizeof(uint16_t) ||
+        attr[1].type != RKNN_TENSOR_FLOAT16 ||
+        !dims_equal(&attr[1], want_state, 2) ||
+        attr[1].size < STATE_DIM * sizeof(uint16_t)) {
+        return;
+    }
+
+    rknn_tensor_mem *m0 = rknn_create_mem(p->ctx, attr[0].size);
+    rknn_tensor_mem *m1 = rknn_create_mem(p->ctx, attr[1].size);
+    if (!m0 || !m1) {
+        if (m0) rknn_destroy_mem(p->ctx, m0);
+        if (m1) rknn_destroy_mem(p->ctx, m1);
+        return;
+    }
+    p->in_mem[0] = m0;
+    p->in_mem[1] = m1;
+
+    rknn_tensor_attr a0 = attr[0];
+    rknn_tensor_attr a1 = attr[1];
+    a0.pass_through = 1;
+    a0.type = RKNN_TENSOR_FLOAT16;
+    a0.fmt = RKNN_TENSOR_NHWC;
+    a1.pass_through = 1;
+    a1.type = RKNN_TENSOR_FLOAT16;
+    a1.fmt = RKNN_TENSOR_NCHW;
+    if (rknn_set_io_mem(p->ctx, m0, &a0) != RKNN_SUCC ||
+        rknn_set_io_mem(p->ctx, m1, &a1) != RKNN_SUCC) {
+        cleanup_zero_copy(p);
+        return;
+    }
+    p->zero_copy_inputs = 1;
+    fprintf(stderr, "[rknn] zero-copy FP16 NHWC input enabled\n");
+}
+#else
+static void cleanup_zero_copy(RknnPriv *p) { (void)p; }
+static void setup_zero_copy(ActBackend *self) { (void)self; }
+#endif
+
 static int rknn_init_backend(ActBackend *self, const char *model_path,
                              int core_mask)
 {
@@ -346,6 +424,7 @@ static int rknn_init_backend(ActBackend *self, const char *model_path,
     if (check_output_attr(&out_attr) != 0) {
         return -1;
     }
+    setup_zero_copy(self);
     return 0;
 }
 
@@ -354,23 +433,42 @@ static int rknn_run_backend(ActBackend *self, const float *image,
 {
     RknnPriv *p = self->priv;
 
-    /* 输入顺序与导出时的 input_names 一致：image, state。
-     * 运行时以 NCHW 传入（act_main 的 CHW 缓冲），librknnrt 内部转换为模型
-     * 原生的 NHWC 布局；type 固定 FLOAT32，由驱动再量化到模型 fp16。 */
-    rknn_input inputs[2];
-    memset(inputs, 0, sizeof(inputs));
-    inputs[0].index = 0;
-    inputs[0].type = RKNN_TENSOR_FLOAT32;
-    inputs[0].size = IMAGE_ELEMS * sizeof(float);
-    inputs[0].fmt = RKNN_TENSOR_NCHW;
-    inputs[0].buf = (void *)image;
-    inputs[1].index = 1;
-    inputs[1].type = RKNN_TENSOR_FLOAT32;
-    inputs[1].size = STATE_DIM * sizeof(float);
-    inputs[1].fmt = RKNN_TENSOR_NCHW;
-    inputs[1].buf = (void *)state;
-
-    RKNN_TRY(self, rknn_inputs_set(p->ctx, 2, inputs));
+    /* 输入顺序与导出时的 input_names 一致：image, state。 */
+    int used_zero_copy = 0;
+#if ACT_RKNN_HAVE_FLOAT16
+    if (p->zero_copy_inputs && p->in_mem[0] && p->in_mem[1] &&
+        p->in_mem[0]->virt_addr && p->in_mem[1]->virt_addr) {
+        _Float16 *img = (_Float16 *)p->in_mem[0]->virt_addr;
+        _Float16 *st = (_Float16 *)p->in_mem[1]->virt_addr;
+        const int plane = 224 * 224;
+        for (int i = 0; i < plane; ++i) {
+            img[i * 3 + 0] = (_Float16)image[i];
+            img[i * 3 + 1] = (_Float16)image[plane + i];
+            img[i * 3 + 2] = (_Float16)image[2 * plane + i];
+        }
+        for (int c = 0; c < STATE_DIM; ++c) st[c] = (_Float16)state[c];
+        RKNN_TRY(self, rknn_mem_sync(p->ctx, p->in_mem[0],
+                                     RKNN_MEMORY_SYNC_TO_DEVICE));
+        RKNN_TRY(self, rknn_mem_sync(p->ctx, p->in_mem[1],
+                                     RKNN_MEMORY_SYNC_TO_DEVICE));
+        used_zero_copy = 1;
+    }
+#endif
+    if (!used_zero_copy) {
+        rknn_input inputs[2];
+        memset(inputs, 0, sizeof(inputs));
+        inputs[0].index = 0;
+        inputs[0].type = RKNN_TENSOR_FLOAT32;
+        inputs[0].size = IMAGE_ELEMS * sizeof(float);
+        inputs[0].fmt = RKNN_TENSOR_NCHW;
+        inputs[0].buf = (void *)image;
+        inputs[1].index = 1;
+        inputs[1].type = RKNN_TENSOR_FLOAT32;
+        inputs[1].size = STATE_DIM * sizeof(float);
+        inputs[1].fmt = RKNN_TENSOR_NCHW;
+        inputs[1].buf = (void *)state;
+        RKNN_TRY(self, rknn_inputs_set(p->ctx, 2, inputs));
+    }
     RKNN_TRY(self, rknn_run(p->ctx, NULL));
 
     rknn_output outputs[1];
@@ -396,7 +494,12 @@ static void rknn_destroy_backend(ActBackend *self)
 {
     RknnPriv *p = self->priv;
     if (p) {
-        if (p->inited) rknn_destroy(p->ctx);
+        if (p->inited) {
+            for (int i = 0; i < 2; ++i) {
+                if (p->in_mem[i]) rknn_destroy_mem(p->ctx, p->in_mem[i]);
+            }
+            rknn_destroy(p->ctx);
+        }
         free(p);
     }
     free(self);

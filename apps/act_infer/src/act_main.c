@@ -20,6 +20,7 @@
 #include <float.h>
 #include <limits.h>
 #include <math.h>
+#include <pthread.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -72,6 +73,7 @@ static void usage(const char *argv0)
 {
     fprintf(stderr,
             "用法: %s --model <model> --stats <stats.json> --image <frame.jpg>\n"
+            "       或  --image-list <file>（每行一个图片路径，模型只加载一次）\n"
             "       [--backend ort|rknn] [--state l,r] [--iters N] [--warmup N]\n"
             "       [--core 1|2|3] [--json]\n",
             argv0);
@@ -201,9 +203,297 @@ static void print_json_string(const char *s)
     putchar('"');
 }
 
+static void output_result(int json, const char *backend_name,
+                          const char *image_path, double preprocess_ms,
+                          double load_ms, double run_ms, int iters,
+                          const char *dir, const float *action,
+                          long hwm, long rss)
+{
+    if (json) {
+        printf("{\"backend\":");
+        print_json_string(backend_name);
+        printf(",\"image\":");
+        print_json_string(image_path);
+        printf(",\"preprocess_ms\":%.3f,"
+               "\"model_load_ms\":%.3f,\"inference_ms\":%.3f,\"iters\":%d,"
+               "\"direction\":\"%s\",\"first_step\":[%.8f,%.8f,%.8f],"
+               "\"vmhwm_kb\":%ld,\"vmrss_kb\":%ld,\"action_chunk\":[",
+               preprocess_ms, load_ms, run_ms / iters, iters, dir,
+               action[0], action[1], action[2], hwm, rss);
+        for (int i = 0; i < ACTION_ELEMS; ++i) {
+            printf("%.8f%s", action[i], i + 1 < ACTION_ELEMS ? "," : "");
+        }
+        printf("]}\n");
+    } else {
+        printf("backend=%s image=%s\n", backend_name, image_path);
+        printf("preprocess_ms=%.1f\n", preprocess_ms);
+        printf("model_load_ms=%.1f\n", load_ms);
+        printf("inference_ms=%.1f (iters=%d, avg=%.1f)\n", run_ms, iters,
+               run_ms / iters);
+        printf("first_step left_vel=%+.6f right_vel=%+.6f gripper=%+.6f\n",
+               action[0], action[1], action[2]);
+        printf("direction=%s\n", dir);
+        printf("memory VmHWM=%ldkB VmRSS=%ldkB\n", hwm, rss);
+        printf("action_chunk:\n");
+        for (int t = 0; t < 8; ++t) {
+            printf("  [%d] %+.6f %+.6f %+.6f\n", t,
+                   action[t * 3], action[t * 3 + 1], action[t * 3 + 2]);
+        }
+    }
+}
+
+static void report_image_error(int json, const char *image_path,
+                               const char *message)
+{
+    if (json) {
+        printf("{\"image\":");
+        print_json_string(image_path);
+        printf(",\"error\":");
+        print_json_string(message);
+        printf("}\n");
+        fflush(stdout);
+    } else {
+        fprintf(stderr, "%s: %s\n", image_path, message);
+    }
+}
+
+static ActBackend *create_backend(const char *backend_name)
+{
+    ActBackend *backend = NULL;
+#ifdef ACT_WITH_RKNN
+    if (strcmp(backend_name, "rknn") == 0) {
+        backend = act_backend_rknn_create();
+    }
+#endif
+#ifdef ACT_WITH_ORT
+    if (!backend && strcmp(backend_name, "ort") == 0) {
+        backend = act_backend_ort_create();
+    }
+#endif
+    return backend;
+}
+
+typedef struct {
+    char *path;
+    float *buf;
+    int status; /* 0=ok, 1=decode error, 2=preprocess error */
+    double preprocess_ms;
+} BatchItem;
+
+typedef struct {
+    FILE *fp;
+    BatchItem items[2];
+    float buffers[2][3 * ACT_IMAGE_H * ACT_IMAGE_W];
+    int produced;
+    int consumed;
+    int eof;
+    int read_error;
+    pthread_mutex_t lock;
+    pthread_cond_t not_empty;
+    pthread_cond_t not_full;
+} BatchPipe;
+
+static void *batch_producer(void *arg)
+{
+    BatchPipe *pipe = (BatchPipe *)arg;
+    char *line = NULL;
+    size_t cap = 0;
+    ssize_t got;
+    while ((got = getline(&line, &cap, pipe->fp)) >= 0) {
+        size_t len = (size_t)got;
+        while (len > 0 && (line[len - 1] == '\n' || line[len - 1] == '\r')) {
+            line[--len] = '\0';
+        }
+        if (len == 0) continue;
+
+        pthread_mutex_lock(&pipe->lock);
+        while ((pipe->produced - pipe->consumed) >= 2 && !pipe->eof) {
+            pthread_cond_wait(&pipe->not_full, &pipe->lock);
+        }
+        int idx = pipe->produced & 1;
+        pthread_mutex_unlock(&pipe->lock);
+
+        BatchItem *it = &pipe->items[idx];
+        it->path = strdup(line);
+        it->preprocess_ms = 0.0;
+        it->status = 0;
+        if (!it->path) {
+            it->status = 1;
+        } else {
+            int w = 0, h = 0, c = 0;
+            unsigned char *rgb = act_load_image(line, &w, &h, &c);
+            if (!rgb) {
+                it->status = 1;
+            } else {
+                double t_pre = now_ms();
+                int pre_rc = act_preprocess(rgb, w, h, c, it->buf);
+                it->preprocess_ms = now_ms() - t_pre;
+                act_free_image(rgb);
+                if (pre_rc != ACT_PREPROCESS_OK) {
+                    it->status = 2;
+                }
+            }
+        }
+
+        pthread_mutex_lock(&pipe->lock);
+        pipe->produced++;
+        pthread_cond_signal(&pipe->not_empty);
+        pthread_mutex_unlock(&pipe->lock);
+    }
+
+    int read_error = ferror(pipe->fp) ? 1 : 0;
+    free(line);
+    pthread_mutex_lock(&pipe->lock);
+    pipe->eof = 1;
+    pipe->read_error = read_error;
+    pthread_cond_broadcast(&pipe->not_empty);
+    pthread_cond_broadcast(&pipe->not_full);
+    pthread_mutex_unlock(&pipe->lock);
+    return NULL;
+}
+
+static int run_batch_pipeline(ActBackend *backend, FILE *lf,
+                              const char *image_list,
+                              const float *norm_state, const ActStats *stats,
+                              int iters, int warmup, int json, double load_ms)
+{
+    BatchPipe *pipe = calloc(1, sizeof(*pipe));
+    if (!pipe) {
+        fprintf(stderr, "批量预处理缓冲区分配失败\n");
+        return 1;
+    }
+    pipe->fp = lf;
+    for (int i = 0; i < 2; ++i) pipe->items[i].buf = pipe->buffers[i];
+    if (pthread_mutex_init(&pipe->lock, NULL) != 0) {
+        fprintf(stderr, "批量预处理同步对象初始化失败\n");
+        free(pipe);
+        return 1;
+    }
+    if (pthread_cond_init(&pipe->not_empty, NULL) != 0) {
+        pthread_mutex_destroy(&pipe->lock);
+        free(pipe);
+        return 1;
+    }
+    if (pthread_cond_init(&pipe->not_full, NULL) != 0) {
+        pthread_cond_destroy(&pipe->not_empty);
+        pthread_mutex_destroy(&pipe->lock);
+        free(pipe);
+        return 1;
+    }
+    pthread_t tid;
+    int prc = pthread_create(&tid, NULL, batch_producer, pipe);
+    if (prc != 0) {
+        fprintf(stderr, "无法创建批量预处理线程 (%d)\n", prc);
+        pthread_cond_destroy(&pipe->not_empty);
+        pthread_cond_destroy(&pipe->not_full);
+        pthread_mutex_destroy(&pipe->lock);
+        free(pipe);
+        return 1;
+    }
+
+    float norm_action[8 * 3];
+    float action[8 * 3];
+    int any_error = 0, warmed_up = 0;
+    for (;;) {
+        pthread_mutex_lock(&pipe->lock);
+        while (pipe->consumed == pipe->produced && !pipe->eof) {
+            pthread_cond_wait(&pipe->not_empty, &pipe->lock);
+        }
+        if (pipe->consumed == pipe->produced && pipe->eof) {
+            pthread_mutex_unlock(&pipe->lock);
+            break;
+        }
+        int idx = pipe->consumed & 1;
+        BatchItem *it = &pipe->items[idx];
+        const char *img_path = it->path ? it->path : "(unknown)";
+        int status = it->status;
+        double preprocess_ms = it->preprocess_ms;
+        float *img_buf = it->buf;
+        pthread_mutex_unlock(&pipe->lock);
+
+        int item_failed = 0;
+        if (status != 0) {
+            report_image_error(json, img_path,
+                               status == 1 ? "无法解码图像" : "图像预处理失败");
+            any_error = 1;
+            item_failed = 1;
+        }
+        if (!item_failed && !warmed_up) {
+            int wrc = 0;
+            for (int i = 0; i < warmup; ++i) {
+                if (backend->run(backend, img_buf, norm_state, norm_action) != 0) {
+                    wrc = -1;
+                    break;
+                }
+            }
+            warmed_up = 1;
+            if (wrc != 0) {
+                report_image_error(json, img_path, "预热推理失败");
+                any_error = 1;
+                item_failed = 1;
+            }
+        }
+        if (!item_failed) {
+            double t1 = now_ms();
+            int rrc = 0;
+            for (int i = 0; i < iters; ++i) {
+                if (backend->run(backend, img_buf, norm_state, norm_action) != 0) {
+                    rrc = -1;
+                    break;
+                }
+            }
+            double run_ms = now_ms() - t1;
+            if (rrc != 0) {
+                report_image_error(json, img_path, "推理失败");
+                any_error = 1;
+            } else if (!all_finite(norm_action, ACTION_ELEMS)) {
+                report_image_error(json, img_path,
+                                   "推理输出含非有限数值（NaN/Inf）");
+                any_error = 1;
+            } else {
+                act_denormalize_action(norm_action, ACTION_ELEMS,
+                                       stats->action_q01, stats->action_q99,
+                                       action);
+                if (!all_finite(action, ACTION_ELEMS)) {
+                    report_image_error(json, img_path,
+                                       "动作反归一化结果含非有限数值（NaN/Inf）");
+                    any_error = 1;
+                } else {
+                    const char *dir = act_direction(action, ACT_ACTION_DIM);
+                    long hwm = -1, rss = -1;
+                    read_mem(&hwm, &rss);
+                    output_result(json, backend->name, img_path, preprocess_ms,
+                                  load_ms, run_ms, iters, dir, action, hwm,
+                                  rss);
+                    fflush(stdout);
+                }
+            }
+        }
+
+        pthread_mutex_lock(&pipe->lock);
+        free(pipe->items[idx].path);
+        pipe->items[idx].path = NULL;
+        pipe->consumed++;
+        pthread_cond_signal(&pipe->not_full);
+        pthread_mutex_unlock(&pipe->lock);
+    }
+
+    pthread_join(tid, NULL);
+    if (pipe->read_error) {
+        fprintf(stderr, "读取 image list 失败: %s\n", image_list);
+        any_error = 1;
+    }
+    pthread_cond_destroy(&pipe->not_empty);
+    pthread_cond_destroy(&pipe->not_full);
+    pthread_mutex_destroy(&pipe->lock);
+    free(pipe);
+    return any_error ? 1 : 0;
+}
+
 int main(int argc, char **argv)
 {
     const char *model = NULL, *stats_path = NULL, *image_path = NULL;
+    const char *image_list = NULL;
     const char *backend_name = "ort";
     const char *state_arg = "0,0";
     const char *dump_image = NULL;
@@ -219,6 +509,9 @@ int main(int argc, char **argv)
         } else if (strcmp(argv[i], "--image") == 0) {
             if (i + 1 >= argc) { fprintf(stderr, "--image 缺少参数值\n"); return 2; }
             image_path = argv[++i];
+        } else if (strcmp(argv[i], "--image-list") == 0) {
+            if (i + 1 >= argc) { fprintf(stderr, "--image-list 缺少参数值\n"); return 2; }
+            image_list = argv[++i];
         } else if (strcmp(argv[i], "--backend") == 0) {
             if (i + 1 >= argc) { fprintf(stderr, "--backend 缺少参数值\n"); return 2; }
             backend_name = argv[++i];
@@ -267,8 +560,16 @@ int main(int argc, char **argv)
             return 2;
         }
     }
-    if (!model || !stats_path || !image_path) {
+    if (!model || !stats_path || (!image_path && !image_list)) {
         usage(argv[0]);
+        return 2;
+    }
+    if (image_path && image_list) {
+        fprintf(stderr, "--image 与 --image-list 不能同时使用\n");
+        return 2;
+    }
+    if (image_list && dump_image) {
+        fprintf(stderr, "--dump-image 不能与 --image-list 同时使用\n");
         return 2;
     }
 
@@ -287,6 +588,35 @@ int main(int argc, char **argv)
     act_normalize_state(raw_state, ACT_STATE_DIM, stats.state_q01,
                         stats.state_q99, norm_state);
 
+    static float image_buf[3 * ACT_IMAGE_H * ACT_IMAGE_W];
+
+    if (image_list) {
+        FILE *lf = fopen(image_list, "rb");
+        if (!lf) {
+            perror(image_list);
+            return 1;
+        }
+        ActBackend *backend = create_backend(backend_name);
+        if (!backend) {
+            fprintf(stderr, "无法创建后端 %s（该后端未编译进来）\n", backend_name);
+            fclose(lf);
+            return 1;
+        }
+        double t0 = now_ms();
+        if (backend->init(backend, model, core) != 0) {
+            fprintf(stderr, "后端初始化失败\n");
+            backend->destroy(backend);
+            fclose(lf);
+            return 1;
+        }
+        double load_ms = now_ms() - t0;
+        int brc = run_batch_pipeline(backend, lf, image_list, norm_state, &stats,
+                                     iters, warmup, json, load_ms);
+        fclose(lf);
+        backend->destroy(backend);
+        return brc;
+    }
+
     /* 阶段 2：解码 JPEG/PNG 并做 PIL 兼容预处理（缩放 + ImageNet 归一化）。 */
     int w = 0, h = 0, c = 0;
     unsigned char *rgb = act_load_image(image_path, &w, &h, &c);
@@ -294,9 +624,6 @@ int main(int argc, char **argv)
         fprintf(stderr, "无法解码图像: %s\n", image_path);
         return 1;
     }
-    /* 归一化后的 CHW 图像缓冲（约 602 KB）。放静态区而非栈上，避免大栈帧；
-     * 本程序为单线程，故该缓冲不可重入。 */
-    static float image_buf[3 * ACT_IMAGE_H * ACT_IMAGE_W];
     double t_pre = now_ms();
     int pre_rc = act_preprocess(rgb, w, h, c, image_buf);
     double preprocess_ms = now_ms() - t_pre;
@@ -325,17 +652,7 @@ int main(int argc, char **argv)
 
     /* 阶段 3：按 --backend 选择并初始化推理后端（ORT 或 RKNN，编译期开关）。
      * 约定：init 失败时由调用方负责 destroy，后端内部已分配资源由其清理。 */
-    ActBackend *backend = NULL;
-#ifdef ACT_WITH_RKNN
-    if (strcmp(backend_name, "rknn") == 0) {
-        backend = act_backend_rknn_create();
-    }
-#endif
-#ifdef ACT_WITH_ORT
-    if (!backend && strcmp(backend_name, "ort") == 0) {
-        backend = act_backend_ort_create();
-    }
-#endif
+    ActBackend *backend = create_backend(backend_name);
     if (!backend) {
         fprintf(stderr, "无法创建后端 %s（该后端未编译进来）\n", backend_name);
         return 1;
@@ -389,37 +706,8 @@ int main(int argc, char **argv)
     long hwm = -1, rss = -1;
     read_mem(&hwm, &rss);
 
-    if (json) {
-        printf("{\"backend\":");
-        print_json_string(backend->name);
-        printf(",\"image\":");
-        print_json_string(image_path);
-        printf(",\"preprocess_ms\":%.3f,"
-               "\"model_load_ms\":%.3f,\"inference_ms\":%.3f,\"iters\":%d,"
-               "\"direction\":\"%s\",\"first_step\":[%.8f,%.8f,%.8f],"
-               "\"vmhwm_kb\":%ld,\"vmrss_kb\":%ld,\"action_chunk\":[",
-               preprocess_ms, load_ms, run_ms / iters, iters, dir,
-               action[0], action[1], action[2], hwm, rss);
-        for (int i = 0; i < ACTION_ELEMS; ++i) {
-            printf("%.8f%s", action[i], i + 1 < ACTION_ELEMS ? "," : "");
-        }
-        printf("]}\n");
-    } else {
-        printf("backend=%s image=%s\n", backend->name, image_path);
-        printf("preprocess_ms=%.1f\n", preprocess_ms);
-        printf("model_load_ms=%.1f\n", load_ms);
-        printf("inference_ms=%.1f (iters=%d, avg=%.1f)\n", run_ms, iters,
-               run_ms / iters);
-        printf("first_step left_vel=%+.6f right_vel=%+.6f gripper=%+.6f\n",
-               action[0], action[1], action[2]);
-        printf("direction=%s\n", dir);
-        printf("memory VmHWM=%ldkB VmRSS=%ldkB\n", hwm, rss);
-        printf("action_chunk:\n");
-        for (int t = 0; t < 8; ++t) {
-            printf("  [%d] %+.6f %+.6f %+.6f\n", t,
-                   action[t * 3], action[t * 3 + 1], action[t * 3 + 2]);
-        }
-    }
+    output_result(json, backend->name, image_path, preprocess_ms, load_ms,
+                  run_ms, iters, dir, action, hwm, rss);
 
     backend->destroy(backend);
     return 0;

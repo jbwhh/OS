@@ -6,7 +6,8 @@
              --jobs 4 --out build/reports/regress_rknn_fp16.json
 
 参考方向由 reference_all.json 提供（tools/freeze_reference.py --all 生成）。
-每帧调用一次 act_infer --json，解析 direction 与 first_step。
+默认每帧调用一次 act_infer --json；--batch 时每个 worker 用 --image-list
+一次进程处理多帧（模型只加载一次）。解析 direction 与 first_step。
 """
 import argparse
 import json
@@ -14,6 +15,7 @@ import math
 import os
 import subprocess
 import sys
+import tempfile
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
@@ -81,7 +83,10 @@ def _run_one(args, frame: str, expected: str):
         return _frame_error(frame, expected, "no json output")
     if not isinstance(payload, dict):
         return _frame_error(frame, expected, "json output is not an object")
+    return _result_from_payload(frame, expected, payload)
 
+
+def _result_from_payload(frame: str, expected: str, payload: dict):
     missing = [key for key in ("direction", "first_step") if key not in payload]
     if missing:
         return _frame_error(frame, expected,
@@ -131,6 +136,99 @@ def run_one(args, frame: str, expected: str):
                             f"{type(exc).__name__}: {exc}")
 
 
+def _run_batch(args, frames):
+    """一次进程处理多帧（act_infer --image-list），避免每帧重载模型。"""
+    if not frames:
+        return []
+    ordered = [(f["frame"].replace(".jpg", ""), f["direction"], f["frame"])
+               for f in frames]
+    path_map = {}
+    for frame_name, expected, ref_name in ordered:
+        path = str(args.frames_dir / ref_name)
+        path_map[path] = (frame_name, expected)
+    tmp_name = None
+    try:
+        with tempfile.NamedTemporaryFile(
+                "w", suffix=".frames.txt", delete=False, encoding="utf-8") as tf:
+            tmp_name = tf.name
+            for _, _, ref_name in ordered:
+                tf.write(str(args.frames_dir / ref_name) + "\n")
+        cmd = [
+            args.binary,
+            "--model", args.model,
+            "--stats", str(args.stats),
+            "--image-list", tmp_name,
+            "--backend", args.backend,
+            "--iters", "1",
+            "--json",
+        ]
+        if args.core:
+            cmd += ["--core", str(args.core)]
+        env = dict(os.environ)
+        if args.ld_path:
+            env["LD_LIBRARY_PATH"] = args.ld_path
+        try:
+            p = subprocess.run(cmd, capture_output=True, text=True,
+                               timeout=args.timeout * max(1, len(frames)),
+                               env=env)
+        except subprocess.TimeoutExpired:
+            return [_frame_error(fn, exp, "timeout")
+                    for fn, exp, _ in ordered]
+        except OSError as exc:
+            return [_frame_error(fn, exp, f"run failed: {exc}")
+                    for fn, exp, _ in ordered]
+        results = {}
+        for line in p.stdout.splitlines():
+            line = line.strip()
+            if not line.startswith("{"):
+                continue
+            try:
+                payload = json.loads(line)
+            except json.JSONDecodeError:
+                continue
+            if not isinstance(payload, dict):
+                continue
+            img = payload.get("image")
+            if not isinstance(img, str):
+                continue
+            info = path_map.get(img)
+            if info is None:
+                info = path_map.get(os.path.normpath(img))
+            if info is None:
+                continue
+            frame_name, expected = info
+            if "error" in payload:
+                results[frame_name] = _frame_error(
+                    frame_name, expected, str(payload["error"]))
+            else:
+                results[frame_name] = _result_from_payload(
+                    frame_name, expected, payload)
+        stderr_tail = p.stderr.strip()[-400:]
+        fallback = stderr_tail or (f"exit status {p.returncode}"
+                                   if p.returncode != 0 else "no json output")
+        out = []
+        for frame_name, expected, _ in ordered:
+            if frame_name in results:
+                out.append(results[frame_name])
+            else:
+                out.append(_frame_error(frame_name, expected, fallback))
+        return out
+    finally:
+        if tmp_name:
+            try:
+                os.unlink(tmp_name)
+            except OSError:
+                pass
+
+
+def run_batch(args, frames):
+    try:
+        return _run_batch(args, frames)
+    except Exception as exc:  # noqa: BLE001
+        return [_frame_error(f["frame"].replace(".jpg", ""), f["direction"],
+                             f"{type(exc).__name__}: {exc}") for f in frames]
+
+
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--binary", default=str(ROOT / "build/act_infer"))
@@ -148,6 +246,8 @@ def main() -> int:
     ap.add_argument("--limit", type=int, default=0, help="只跑前 N 帧（调试用）")
     ap.add_argument("--require-full", action="store_true",
                     help="要求参考恰为 666 帧全集（CI 全量门禁用）")
+    ap.add_argument("--batch", action="store_true",
+                    help="每个进程用 --image-list 处理多帧（模型只加载一次，显著加速）")
     args = ap.parse_args()
 
     if args.jobs <= 0:
@@ -218,10 +318,27 @@ def main() -> int:
         print("  # 或仅图片：bash tools/fetch_frames.sh", file=sys.stderr)
         return 2
 
-    with ThreadPoolExecutor(max_workers=args.jobs) as ex:
-        futures = [ex.submit(run_one, args, f["frame"].replace(".jpg", ""), f["direction"])
-                   for f in frames]
-        results = [f.result() for f in futures]
+    if args.batch:
+        chunk_count = max(1, min(args.jobs, len(frames)))
+        chunks = [[] for _ in range(chunk_count)]
+        for idx, item in enumerate(frames):
+            chunks[idx % chunk_count].append(item)
+        with ThreadPoolExecutor(max_workers=chunk_count) as ex:
+            nested = list(ex.map(lambda ch: run_batch(args, ch), chunks))
+        by_frame = {}
+        for group in nested:
+            for r in group:
+                by_frame[r["frame"]] = r
+        results = []
+        for item in frames:
+            name = item["frame"].replace(".jpg", "")
+            results.append(by_frame.get(
+                name, _frame_error(name, item["direction"], "missing result")))
+    else:
+        with ThreadPoolExecutor(max_workers=args.jobs) as ex:
+            futures = [ex.submit(run_one, args, f["frame"].replace(".jpg", ""),
+                                 f["direction"]) for f in frames]
+            results = [f.result() for f in futures]
 
     ok = sum(1 for r in results if r.get("ok"))
     errors = [r for r in results if "error" in r]

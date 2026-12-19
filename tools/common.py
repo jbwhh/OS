@@ -62,7 +62,11 @@ def _allow_unsafe_checkpoint_load() -> bool:
 def load_checkpoint(path=MODEL_PATH, device="cpu"):
     # 计算并打印 checkpoint SHA-256；设 ACT_CHECKPOINT_SHA256 可强制校验（供应链安全）。
     path = Path(path)
-    digest = hashlib.sha256(path.read_bytes()).hexdigest()
+    hasher = hashlib.sha256()
+    with open(path, "rb") as fh:
+        for chunk in iter(lambda: fh.read(1024 * 1024), b""):
+            hasher.update(chunk)
+    digest = hasher.hexdigest()
     expect = os.environ.get("ACT_CHECKPOINT_SHA256", "").strip().lower()
     if expect:
         if len(expect) != 64 or any(ch not in "0123456789abcdef" for ch in expect):

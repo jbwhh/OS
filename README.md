@@ -14,8 +14,6 @@
 | 指导教师 | 王金凤 |
 | 开源协议 | 源代码 Apache-2.0，文档与答辩材料 CC BY-SA 4.0 |
 
-> **提交说明**：本仓库为代码与文档提交版。模型（`act_fp16.rknn`，约 98 MB）、ONNX Runtime 与 RKNN 推理运行库等大二进制未随仓库分发（受托管平台推送体积限制），请按 `docs/快速运行手册.md` 用 `scripts/fetch_assets.sh` 与 `tools/build_rknn.py` 生成后再执行推理与门禁。完整含二进制的备份见 GitHub `jbwhh/OS`。
-
 本工作面向具身智能场景下的动作生成任务，将 ACT（动作分块 Transformer）模型适配至以 Rust 实现的国产操作系统 StarryOS。模型由单帧相机图像与机器人关节状态经预处理后，在推理后端上输出一段动作序列。本工作以一份遵循 C11 的推理程序承载 ONNX Runtime 与 RKNN 两个后端，先后在 QEMU（任务三）、RK3588（任务二）与 SG2002（任务一）三条路径上跑通，预处理在板端完成，检测结果与 Linux 一致。在 RK3588 的片上 NPU 上，fp16 模型的单帧推理时延为 20.9 ms，666 帧全量回归的非临界帧一致率达 100%；在 SG2002 上，BF16 模型与 fp32 参考的余弦相似度达 0.99999。
 
 ## 提交材料
@@ -85,6 +83,38 @@
 
 需要客观指出，两个后端的 8 个误判帧完全相同，且全部落在参考 `|left−right| < 5e-4` 的临界帧上（本质接近直行），差异来自 JPEG 解码器而非量化，故非临界帧一致率为 100%；RKNN 的 207 MB 峰值来自模型加载时的临时缓冲，稳态为 110 MB，连续 1000 次推理无增长；ORT 的 72 ms 为单次稳态推理，若含 6 路并发下每帧重载模型的开销则为 411.6 ms。上述口径均记录于 [`docs/metrics.md`](docs/metrics.md) 与 [`docs/regression.md`](docs/regression.md)。
 
+## Linux 4GB 内存约束（RK3588）
+
+赛题任务二的 RK3588 平台为 4GB 内存，而本队测试机鲁班猫 5 V2 为 16GB。为避免在 16GB 环境下掩盖内存问题，Linux 侧验证通过内核启动参数 `mem=4G` 将可用普通内存限制为与赛题一致的 4GB（保留的 CMA 仍约 256MB）：
+
+```bash
+# 鲁班猫5 V2 的 U-Boot 启动参数位于 uEnv 文件；先备份
+sudo cp /boot/firmware/uEnv/uEnv-lubancat-5-v2.txt{,.bak}
+# 在 bootargs 行末尾追加 mem=4G
+sudo sed -i 's/^bootargs=.*/& mem=4G/' /boot/firmware/uEnv/uEnv-lubancat-5-v2.txt
+grep '^bootargs=' /boot/firmware/uEnv/uEnv-lubancat-5-v2.txt
+sudo reboot
+```
+
+重启后确认限制生效：
+
+```bash
+grep -o 'mem=4G' /proc/cmdline
+grep -E 'MemTotal|CmaTotal' /proc/meminfo
+free -h
+```
+
+预期 `MemTotal` 从 16GB 机的约 15.6GiB 降为约 3.6–3.9GiB（扣除内核/CMA 保留内存），`CmaTotal` 仍约 256MB。在该 4GB 环境下重新运行黄金向量、666 帧回归与长跑内存测试：
+
+```bash
+export LD_LIBRARY_PATH=$PWD/third_party/onnxruntime/lib/aarch64:$PWD/apps/act_infer/third_party/rknpu2:$LD_LIBRARY_PATH
+bash scripts/check_golden.sh ./build/act_infer rknn apps/act_infer/models/act_fp16.rknn
+bash scripts/fetch_assets.sh --frames
+bash scripts/ci.sh
+```
+
+本仓库推理程序在 RK3588 上的实测峰值为 RKNN 207MB / ORT 294MB（见 [`docs/metrics.md`](docs/metrics.md)），远低于 4GB 上限；限制后仍通过黄金向量与全量回归，证明对应代码可在赛题 4GB 内存约束下运行。如需恢复 16GB 限制，删除 `bootargs` 行中的 `mem=4G` 并重启即可。
+
 ## 增量贡献
 
 本队在上述基础上的增量贡献见下表。内核与驱动层面的修改以补丁形式保留于 `tools/` 与 `patches/`，应用与工具链随本仓库一同提交，暂未上游合并。
@@ -105,8 +135,8 @@
 apps/act_infer/           ACT 推理程序（C11，双后端）
   src/                      act_main.c / act_preprocess.c / act_backend_ort.c
                             / act_backend_rknn.c / act_stats.c
-  third_party/              stb_image.h、rknn_api.h（librknnrt.so 按 scripts/fetch_assets.sh 获取）
-  models/                   act_fp16.rknn（98 MB，按 tools/build_rknn.py 生成，不入库）
+  third_party/              stb_image.h、rknn_api.h、librknnrt.so 2.5.0
+  models/                   act_fp16.rknn 分块（part-00/01/02 + sha256，自动拼接；act.onnx 按需生成）
   assets/                   stats.json、黄金帧、全量参考、回归原始数据
   tests/                    主机端单元测试（core / cli / regress / inject_rootfs / build_rknn）
   scripts/build_host.sh     宿主机 / 板端一键构建
@@ -119,7 +149,7 @@ patches/                  对 tgoskits 等的补丁
 report/sections/          技术报告源
 slides/                   汇报幻灯片
 video/                    演示视频说明
-third_party/              ONNX Runtime 头文件（aarch64 运行库按 scripts/fetch_assets.sh 获取）
+third_party/              ONNX Runtime 头文件与 aarch64 运行库
 ```
 
 ## 后续工作
@@ -159,10 +189,10 @@ third_party/              ONNX Runtime 头文件（aarch64 运行库按 scripts/
 # 主机端单元测试
 bash apps/act_infer/tests/run_tests.sh
 
-# 构建（ORT 与 librknnrt 运行库先按 scripts/fetch_assets.sh 获取）
+# 构建（ORT 与 librknnrt 已随仓库附带）
 bash apps/act_infer/scripts/build_host.sh
 
-# 黄金向量门禁（act_fp16.rknn 先按 tools/build_rknn.py 生成）
+# 黄金向量门禁（仓库自带 act_fp16.rknn，任务二开箱可用）
 export LD_LIBRARY_PATH=$PWD/third_party/onnxruntime/lib/aarch64:$PWD/apps/act_infer/third_party/rknpu2:$LD_LIBRARY_PATH
 bash scripts/check_golden.sh ./build/act_infer rknn apps/act_infer/models/act_fp16.rknn
 
@@ -170,6 +200,25 @@ bash scripts/check_golden.sh ./build/act_infer rknn apps/act_infer/models/act_fp
 bash scripts/fetch_assets.sh --frames
 bash scripts/ci.sh
 ```
+
+### 模型分块与无损拼接（单文件上传限制 ≤50MB）
+
+完整 `apps/act_infer/models/act_fp16.rknn` 约 98MB，超过部分上传渠道的单文件 50MB 限制。仓库将原模型**无损拆分**为 3 个分块提交，每个分块均小于 50MB：
+
+```text
+apps/act_infer/models/act_fp16.rknn.part-00   # 40 MiB
+apps/act_infer/models/act_fp16.rknn.part-01   # 40 MiB
+apps/act_infer/models/act_fp16.rknn.part-02   # 约 17 MiB
+apps/act_infer/models/act_fp16.rknn.sha256    # 完整模型 SHA-256
+```
+
+拼接与校验由 `scripts/assemble_model.sh` 完成；`build_host.sh`、`check_golden.sh`、`deploy_board.sh`、`inject_rootfs.sh` 与 `selftest.sh` 会在模型缺失或被改坏时自动拼接并校验 SHA-256，也可手动执行：
+
+```bash
+bash scripts/assemble_model.sh apps/act_infer/models/act_fp16.rknn
+```
+
+拼接结果与原 98MB 模型逐字节一致（SHA-256 `7b6da13bcd8291cbdd821a2f459c1028098edb64af37dcbb4cf89b53ce2e3701`），**无任何精度损失**；拼接生成的 `act_fp16.rknn` 已在 `.gitignore` 中，不重复入库。
 
 ## 开源协议
 

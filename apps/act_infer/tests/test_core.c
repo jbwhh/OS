@@ -273,7 +273,7 @@ static void test_preprocess(void)
                                        test_free);
     CHECK(rc == ACT_PREPROCESS_OK, "224 path failed rc=%d", rc);
     CHECK(live_allocs == 0, "224 path leaked allocations");
-    CHECK(alloc_calls == 1, "224 path should allocate once, got %d",
+    CHECK(alloc_calls == 0, "224 path should not allocate, got %d",
           alloc_calls);
     float expected0 = ((float)128 / 255.0f - 0.485f) / 0.229f;
     float expected1 = ((float)128 / 255.0f - 0.456f) / 0.224f;
