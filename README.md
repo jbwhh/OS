@@ -52,12 +52,12 @@
 
 方向判据：差速小车左轮慢于右轮判左转（`left_vel < right_vel` → `left`）；`|left-right| < 1e-6` 判 `straight`。
 
-## 已知边界与未闭合项（如实披露）
+## 局限性与适用边界
 
 - **8 帧方向不一致（98.80% 的来源）**：666 帧回归在 RK3588 的 **Ubuntu Linux** 上完成，且参考与推理均固定 `state=[0,0]`（与官方 `infer.ipynb` 默认 `STATE=None` 一致）。8 个不一致帧的参考 `|left−right|` 均 ≤ 1.56e-4（接近直行）；缩放算子在相同输入像素下与 PIL 逐位一致（`max diff = 0`），端到端差异来自 `stb_image` 与 libjpeg 的解码差（最大 2 个 uint8 LSB），而非 fp16 量化（fp32 的 ORT 与 fp16 的 RKNN 错在同一批帧）。`5e-4` 临界带只是分析口径，**不是官方豁免条件**——按官方判据当前就是 658/666，下一步应换用 libjpeg 解码消除差异，而不是依赖“非临界帧 100%”解释。详见 [`docs/regression.md`](docs/regression.md) 与 [`docs/preprocess.md`](docs/preprocess.md)。
 - **StarryOS 真板覆盖范围**：RK3588 与 SG2002 的 StarryOS 路径目前实测到两帧黄金向量（外加 Linux 侧重启自检），尚未在 StarryOS 内核内完成 666 帧全量回归和内存指标采集。
 - **任务一未走自研 `act_infer`**：SG2002 路线调用官方 `model_runner` 读取主机预生成的 `.npz`，并用 Python 脚本解析输出（`tools/licheerv/starry_init.c`）；`act_infer` 仅含 ORT 与 RKNN 后端。任务一的板上 JPEG 预处理尚未实现。参考实现 manbo 同样使用 `model_runner` + `.npz`。
-- **任务一增量归属与工程缺口**：SG2002 的 ION carveout 路线（含预留区思路）已由参考项目 manbo 公开实现并提交 `.patch`，且其结果更快（见对比表）。本队采用独立的 bump 分配器与 `live` 计数复位方案做了实测验证，但**可 `git apply` 的驱动源码 diff 尚未导出提交**，仓库内暂提供 DT 修改步骤、构建启动流程与修改说明（`tools/licheerv/README.md`）；此外 `starry_init.c` 调用的 `npz_first.py` 解析脚本也待补入仓库。SG2002 测试时内核日志仍为 `Info` 级别（串口打印开销未排除）。
+- **任务一增量归属与工程完整性**：SG2002 的 ION carveout 路线已由 manbo 公开实现（见下节同口径对比）。本队在其思路上用独立的 bump 分配器与 `live` 计数复位做了实测验证；启动链所需的输出解析脚本已补入仓库（`tools/licheerv/npz_first.py`），DT 修改、启动流程与驱动修改说明见 `tools/licheerv/README.md`。尚未导出可 `git apply` 的驱动源码 diff，且测量时内核日志为 `Info` 级别（含串口打印开销）。
 - **StarryOS 性能差距未归因**：RK3588 上 StarryOS 的模型加载比 Linux 慢 9–16 倍、推理慢约 2.4 倍，尚未做分段计时拆解（IO、内存映射、ioctl 或内核日志各占多少待测）。
 
 ## 与类似项目的同口径对比
@@ -68,7 +68,7 @@
 |---|---|---|---|---|
 | 任务三：QEMU ORT | `czwdysj/act-starryos-deploy`（QEMU **riscv64** + StarryOS） | 主机离线转 float32 bin；推理 16.29 s / 17.92 s；VmHWM 218,108 kB（约 213 MiB）；程序 12.75 KB | QEMU **aarch64** TCG；**板上 C 端 JPEG 解码 + PIL 缩放 + 归一化 + `stats.json` 解析**；推理约 17.0 s；VmHWM 最大约 330 MiB；双后端程序 370 KB | 推理耗时同量级（ISA 不同），本队内存和程序体积更大；**本队的机制优势是在目标 OS 内完成官方要求的完整预处理流水线**，对方 QEMU 程序依赖主机预转换输入 |
 | 任务二：RK3588 NPU | `czwdysj/act-starryos-rk3588`（Orange Pi 5 Plus + StarryOS，SDK 2.4.2a2） | NPU run 均值 **33.76 ms**（fp16）/ **33.61 ms**（hybrid）；模型 **96.95 MiB / 50.23 MiB**；加载 0.89 / 0.80 s；峰值 RSS 25.1 MiB；10 图 | 鲁班猫5 V2 + StarryOS（SDK 2.5.0）：NPU 推理 **51.6–55.7 ms**，加载 **1.8–3.0 s**，模型 **97.15 MiB**，2 黄金帧；另在 Ubuntu 下测得 `rknn_run` 17–22.5 ms | **在 StarryOS 上本队时延与加载速度暂不占优**，且板卡/SDK 版本不同；本队差异在自研 C 程序板上完成 JPEG + PIL 缩放 + `stats.json` 解析（对方提交的 `main.cpp` 读 float bin 并硬编码 `action_min/max`），以及 Linux 侧 666 帧回归与临界帧分析 |
-| 任务一：SG2002 TPU | `manbo1234/proj57-starryos-sg2002-act`（SG2002 + StarryOS） | BF16（96 MB）日志降级后 **84 ms**；mixed INT8/BF16 **85 MB、68–71 ms**（余弦 0.99991）；已提交 `sg2002-starryos-tpu-ion-carveout.patch`；`model_runner` + `.npz` | BF16 约 96 MB，Linux **86.2 ms** / StarryOS **91.2–92.4 ms**（日志 Info）；两帧，余弦 0.99999；`.npz` 输入；驱动 diff 未导出 | **本队复现并验证了该路线，速度与体积暂不及对方公开结果**；增量仅在于独立实现的 bump 分配器与 `phys_to_virt` 映射细节，不能将 ION carveout 方向本身声称为本队首创 |
+| 任务一：SG2002 TPU | `manbo1234/proj57-starryos-sg2002-act`（SG2002 + StarryOS） | BF16（96 MB）日志降级后 **84 ms**；mixed INT8/BF16 **85 MB、68–71 ms**（余弦 0.99991）；已提交 `sg2002-starryos-tpu-ion-carveout.patch`；`model_runner` + `.npz` | BF16 约 96 MB，Linux **86.2 ms** / StarryOS **91.2–92.4 ms**（日志 Info）；两帧，余弦 0.99999；`.npz` 输入；启动与解析脚本已齐 | **本队复现并验证了该路线，速度与体积暂不及对方公开结果**；增量仅在于独立实现的 bump 分配器与 `phys_to_virt` 映射细节，不能将 ION carveout 方向本身声称为本队首创 |
 
 对比只基于公开材料，未对各参考仓库在相同板卡、相同 SDK 下复测，因此不构成严格的同条件性能评测。
 
@@ -78,7 +78,7 @@
 
 | 增量方向 | 内容 | 证据 / 位置 | 归属边界 |
 |---|---|---|---|
-| 方向优先的量化选型 | 对比 w8a8、auto-hybrid、fp16，选择 fp16 为主模型 | `tools/build_rknn.py`、`docs/metrics.md` §4 | w8a8 的 0.289 余弦是在 `state=0,0` 固定校准下测得，校准脚本尚未改读真实状态，需重测确认 INT8 上限 |
+| 方向优先的量化选型 | 对比 w8a8、auto-hybrid、fp16，选择 fp16 为主模型 | `tools/build_rknn.py`、`docs/metrics.md` §4 | `make_calib_dataset.py` 已改为读取 parquet 真实状态生成校准集；w8a8 的 0.289 为旧零状态校准产物的历史实测，需用新校准集重转模型确认 INT8 上限 |
 | 任务二/三板端预处理 | 复刻 PIL 两趟三角滤波定点量化，板上完成缩放与归一化，零依赖解析 `stats.json` | `apps/act_infer/src/act_preprocess.c`、`act_stats.c` | resize 对 PIL 像素逐位一致；JPEG 解码用 stb_image（公有领域/MIT），仍有解码器差异 |
 | ORT/RKNN 单程序双后端 | 一份 C11 程序（约 370 KB）支持 ORT CPU 与 RKNN NPU，零拷贝失败回退保护，严格参数校验 | `apps/act_infer/src/` | 推理运行时复用官方 ONNX Runtime（MIT）与 RKNN SDK（Rockchip 专有），不自研推理引擎 |
 | 驱动与启动适配 | RK3588 rknpu 单次分配上限 64→128 MiB 补丁已入库；U-Boot `booti` 绕过流程；SG2002 carveout 修改说明与 DT 配置 | `tools/lubancat/rknpu-alloc-cap.patch`、`tools/licheerv/`、`docs/deploy.md` | SG2002 ION carveout 方向参考 manbo 已开源工作，本队为变体实现且源码 diff 待导出；rknpu 上限根因补丁为本队已入库补丁 |
@@ -177,7 +177,7 @@ apps/act_infer/
   scripts/             build_host.sh（宿主机 / 板端构建）
 tools/                 ONNX 导出、参考冻结、校准集生成、RKNN 转换、回归与数据校验脚本
   lubancat/            rknpu 64→128 MiB 补丁、FIT 描述与启动程序源码
-  licheerv/            SG2002 DT / FIT / 启动程序源码与 carveout 修改说明（驱动 diff 待导出）
+  licheerv/            SG2002 DT / FIT / 启动程序源码、npz_first.py 解析脚本与 carveout 修改说明
   tpuc/                TPU-MLIR 1.31 容器构建文件
 scripts/               部署、rootfs 注入、QEMU 启动断言、CI、模型拼接与门禁脚本
 third_party/onnxruntime/  ORT 头文件、aarch64 运行库与 MIT LICENSE
@@ -188,9 +188,9 @@ patches/               预留目录（当前无内容；已入库补丁位于 to
 ## 后续工作（按优先级）
 
 1. **补齐提交硬缺口**：录制三平台演示视频，上传百度网盘并将链接与提取码回填到本 README 和 `video/演示视频说明.md`。
-2. **消除 8 帧方向差异**：将 `act_preprocess.c` 的 JPEG 解码从 `stb_image` 换成与参考一致的 libjpeg 解码，重跑 666 帧验证方向一致率；导出并提交 SG2002 驱动 diff 与 `npz_first.py`。
+2. **消除 8 帧方向差异**：将 `act_preprocess.c` 的 JPEG 解码从 `stb_image` 换成与参考一致的 libjpeg 解码，重跑 666 帧验证方向一致率；导出并提交 SG2002 驱动 `.patch` 文件。
 3. **补全目标 OS 数据**：在 StarryOS 内补测 RK3588 / SG2002 的运行时内存、1000 次稳定性与 666 帧回归；将 SG2002 内核日志降至 `Warn` 后重测时延；给 SG2002 增加板上 C 预处理或自研 C 推理封装。
-4. **机制归因与校准重测**：修正 `tools/make_calib_dataset.py` 使其读取 parquet 真实 `observation.state` 后重转 w8a8 / 混合量化并重测精度；对 RK3588 上 StarryOS 与 Linux 的模型加载（9–16×）和推理（约 2.4×）差距做分段计时归因。
+4. **校准重测与机制归因**：用已修正的 `tools/make_calib_dataset.py`（真实 parquet `observation.state`）重生成校准集，重转 w8a8 / 混合量化模型并更新精度对照；对 RK3588 上 StarryOS 与 Linux 的模型加载（9–16×）和推理（约 2.4×）差距做分段计时归因。
 5. 更长远的工程扩展（相机连续取流、流水线并发、接入机械臂闭环控制）不在本次提交范围内。
 
 ## 开源协议与 AI 使用

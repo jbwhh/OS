@@ -4,7 +4,7 @@
 - **StarryOS 目标环境**：任务三为 QEMU 6.2 aarch64 TCG + StarryOS（Debian 13 rootfs）；任务二真板为鲁班猫5 V2（RK3588）+ StarryOS v1.4；任务一真板为 LicheeRV Nano（SG2002，256 MB）+ StarryOS。
 - **Ubuntu / Buildroot Linux 对照环境**：任务二/三对照程序在鲁班猫5 V2（RK3588，Ubuntu 22.04 arm64，内核 6.1.172）上测得；任务一 Linux 对照在 SG2002 Buildroot Linux 5.10.4 上测得。
 
-> 说明：此前文档把 Linux 下的 17–20.9 ms 直接写成任务二主指标、并混入 QEMU 早期离线输入阶段的 25.7 s 数据，容易造成“StarryOS 也跑出该数值”的误读。本表已按**运行操作系统**逐行标明，并统一采用仓库内归档日志佐证的数值。
+> 口径说明：各指标均按运行操作系统逐行标明（StarryOS 目标环境与 Ubuntu / Buildroot Linux 对照分开）。QEMU 数值取自仓库归档日志 `task3_qemu_pass.log`；早期离线预转换输入阶段约 25.8 s 的历史记录见 `deploy.md` §3.3，不与当前板上预处理口径混算。
 
 ## 1. 黄金向量（官方 `infer.ipynb` 标注，评审第一优先级）
 
@@ -49,11 +49,12 @@ QEMU 数据全部取自归档原始日志 [`apps/act_infer/assets/logs/task3_qem
 | auto-hybrid | 95 MB | 12.9 ms | 0.979（另一记录最高 0.9999，部分帧低于 0.999） | 部分帧方向翻转（如 `frame_000050`） | 否 |
 | w8a8 全 int8 | 53 MB | 12.5 ms | 0.289（早期校准产物） | 输出塌缩，方向错误 | 否 |
 
-> **重要更正（校准集口径）**：上文原写“`tools/make_calib_dataset.py` 的校准集 state 取自 parquet 真实值”，与代码不符。经核查，**当前 `tools/make_calib_dataset.py` 第 35 行仍是 `state = normalize_state([0.0, 0.0], stats)`**，即用常量 `[0,0]` 作为全部校准样本的状态输入，导致 `state` 分布偏窄，是造成 w8a8 量化尺度失配（输出塌缩）的可能原因之一。因此 **0.289 与 0.979 均是固定 `state=[0,0]` 校准条件下得到的实测值，不能作为 INT8 或混合量化精度上限的定论**。在把校准脚本改为读取 parquet 真实 `observation.state` 并重新转换模型重测之前，本队不宣称“INT8 在本模型上必然不可用”，只陈述“当前已测产物不达标，故提交 fp16”。重测已列入后续计划。
+> **校准设置与适用范围**：表中 w8a8（0.289）与 auto-hybrid（0.979）是此前使用固定 `state=[0,0]` 校准集所转换模型的**历史实测产物**。由于全零状态偏离真实状态分布，这组数值受校准分布偏窄影响，**不代表 INT8 或混合量化的精度上限**。当前 `tools/make_calib_dataset.py` 已改为按帧文件名从 parquet 匹配真实 `observation.state` 生成校准集（默认行为；旧行为保留 `--constant-zero-state` 仅供复现历史实验）。需用新脚本重生成校准集并重新转换 RKNN 模型后，才能更新上述量化精度数字；在新旧重测完成前，本队仅陈述“已测产物不达标，提交 fp16”。fp16 不做校准量化，其精度不受校准集影响。
 
-复现命令（校准产物需先用 `tools/make_calib_dataset.py` 生成；若改读真实 state 请同步重生成校准集）：
+复现命令（先用修正后的 `tools/make_calib_dataset.py` 生成校准集，再转换模型）：
 
 ```bash
+python3 tools/make_calib_dataset.py --count 128 --stride 5 --out build/rknn/calib
 python3 tools/build_rknn.py fp16   --onnx build/act_4d.onnx --out apps/act_infer/models/act_fp16.rknn
 python3 tools/build_rknn.py hybrid --onnx build/act_4d.onnx --out apps/act_infer/models/act_hybrid.rknn \
                                    --calib build/rknn/calib/dataset.txt

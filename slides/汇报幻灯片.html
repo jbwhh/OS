@@ -173,10 +173,10 @@
     <tr><td>auto-hybrid</td><td class="num">95 MB</td><td class="num">12.9 ms</td><td class="num bad">0.979</td><td class="bad">部分帧翻转</td><td class="bad">否</td></tr>
     <tr><td><strong>fp16</strong></td><td class="num"><strong>97.15 MiB</strong></td><td class="num"><strong>17–19 ms</strong></td><td class="num ok"><strong>0.99986</strong></td><td class="ok">黄金帧全对</td><td class="ok">主方案</td></tr>
   </table>
-  <h3>校准脚本的核查更正（诚实披露）</h3>
-  <p>经核查，当前 <code>tools/make_calib_dataset.py</code> 仍固定校准 <code>state=[0,0]</code>，导致状态分布偏窄，
-  因此 w8a8 的 0.289 不能视为 INT8 上限定论。<strong>fp16 不做校准、不受此影响</strong>，
-  选 fp16 的依据是 fp16 实测最小余弦 0.99986；INT8 改读 parquet 真实 state 后的重测列为后续工作。</p>
+  <h3>校准集设置与模型重测边界</h3>
+  <p>表中 w8a8（0.289）与 hybrid（0.979）来自早期固定 <code>state=[0,0]</code> 校准的模型产物，不代表 INT8 上限。
+  <code>make_calib_dataset.py</code> 已改为按帧名匹配 parquet 真实 <code>observation.state</code>（666 帧全部对上），
+  但模型精度仍需重转复测；<strong>fp16 不依赖校准</strong>，最小余弦 0.99986，故选为提交版。</p>
   <div class="foot"><span>朝朝暮暮队 · proj57</span><span>6 / 14</span></div>
 </div>
 
@@ -338,7 +338,7 @@ if allocation_size &gt; MAX_ALLOCATION_BYTES {              // :206
   <ul>
     <li><strong>板上完整流水线</strong>：任务二/三在 C 端闭环（区别于离线 float bin），resize 层与 PIL 逐位一致</li>
     <li><strong>根因与补丁</strong>：RK3588 rknpu 64→128 MiB 补丁已入库；SG2002 carveout 为在先思路上的变体验证</li>
-    <li><strong>如实披露的待闭合项</strong>：666 帧整体 98.80%（待换 libjpeg 验证）；StarryOS 内存/全量回归与 SG2002 驱动 diff 待补；<strong>演示视频待录并回填百度网盘链接</strong></li>
+    <li><strong>如实披露的待闭合项</strong>：666 帧整体 98.80%（待换 libjpeg 验证）；StarryOS 内存/全量回归与 SG2002 驱动 .patch 与视频链接待补（npz_first 与校准脚本已补齐）；<strong>演示视频待录并回填百度网盘链接</strong></li>
   </ul>
   <p>所有指标、回归原始 JSON、第三方归属与 AI 使用说明均已按可核查口径记录在仓库 <code>docs/</code> 与 README。</p>
   <div class="foot"><span>朝朝暮暮队 · proj57　T2026105649912854</span><span>14 / 14</span></div>

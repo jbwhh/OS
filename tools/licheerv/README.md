@@ -1,7 +1,9 @@
 # LicheeRV Nano（SG2002）StarryOS carveout
 
-本目录是任务一 StarryOS 路径的可复现材料。2026-12-14 实测两帧方向全对，
+本目录提供任务一 StarryOS 路径的启动源码、解析脚本与修改说明。2026-12-14 实测两帧方向全对，
 数值与 Linux 一致（92.4 / 91.2 ms）。
+
+> 说明：驱动源码的 `.patch` 文件尚未从构建工作区导出，§2 给出精确修改文件与实现逻辑。
 
 ## 1. DT 预留
 
@@ -52,7 +54,17 @@ setenv bootargs "root=/dev/mmcblk0p2 rw console=ttyS0,115200 init=/root/act/star
 bootm 0x82000000
 ```
 
-`starry_init.c` 是静态 riscv64 程序：跑两帧、解析 npz、打印方向、reboot。
+`starry_init.c` 是静态 riscv64 引导程序：`fork/exec` 依次调用 `/usr/bin/model_runner`（读取主机预生成的 `.npz`）与 `/usr/bin/python3 /root/act/npz_first.py`（反归一化并判断方向），最后执行 `reboot`。
+
+`npz_first.py` 已收录在仓库 `tools/licheerv/npz_first.py`，部署到板端与本地自测命令：
+
+```bash
+# 1) 传输到板端（在仓库根执行；IP 按板子实际地址，USB RNDIS 默认 10.249.98.1）
+cat tools/licheerv/npz_first.py | ssh root@10.249.98.1 'cat > /root/act/npz_first.py'
+
+# 2) 本地自测（任意装有 numpy 的 Python3，输出两行格式与下方日志一致）
+python3 tools/licheerv/npz_first.py <out_000000.npz> apps/act_infer/assets/stats.json
+```
 
 ## 4. 实测
 

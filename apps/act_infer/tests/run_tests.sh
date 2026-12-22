@@ -55,11 +55,17 @@ python3 "$ROOT/apps/act_infer/tests/test_deploy_board.py" -v
 echo "== TPU 输入测试"
 python3 "$ROOT/apps/act_infer/tests/test_tpu_inputs.py" -v
 
+echo "== SG2002 输出解析脚本（npz_first.py）测试"
+python3 "$ROOT/apps/act_infer/tests/test_npz_first.py" -v
+
 echo "== 模型分块拼接测试"
 python3 "$ROOT/apps/act_infer/tests/test_model_packaging.py" -v
 
 echo "== build_rknn.py 测试"
 python3 "$ROOT/apps/act_infer/tests/test_build_rknn.py" -v
+
+echo "== 校准集生成（make_calib_dataset.py）测试"
+python3 "$ROOT/apps/act_infer/tests/test_make_calib_dataset.py" -v
 
 echo "== fetch_frames.sh 测试"
 python3 "$ROOT/apps/act_infer/tests/test_fetch_frames.py" -v
