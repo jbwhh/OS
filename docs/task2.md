@@ -108,5 +108,5 @@ booti 0x40080000 - 0x52a881d0
 ## 5. 证据
 
 - Linux 重启后自检：[`apps/act_infer/assets/logs/task2_ubuntu_freshboot.log`](../apps/act_infer/assets/logs/task2_ubuntu_freshboot.log)
-- StarryOS 串口日志：随验收报告提交（外部文件，208,571 B）
+- StarryOS 串口日志：完整原始串口文件（208,571 B）未随本仓库入库，关键输出片段见 §3.1
 - FIT md5：`c7ea6bf7cd82a16c760269ecc97be8cb`

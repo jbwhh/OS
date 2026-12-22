@@ -5,7 +5,7 @@
 
 | 组件 | 路径 | 用途 | 来源 / 许可 |
 |---|---|---|---|
-| ONNX Runtime 头文件与 aarch64 运行库 | `third_party/onnxruntime/` | 任务三 CPU 推理后端（C API） | Microsoft，MIT |
+| ONNX Runtime 头文件与 aarch64 运行库 | `third_party/onnxruntime/`（MIT 许可全文已附于 `third_party/onnxruntime/LICENSE`） | 任务三 CPU 推理后端（C API） | Microsoft，MIT |
 | stb_image.h | `apps/act_infer/third_party/stb_image.h` | JPEG 解码 | 公有领域 / MIT |
 | RKNN 运行时与头文件 | `apps/act_infer/third_party/rknpu2/` | 任务二 NPU 推理后端 | Rockchip，专有（随 SDK 分发） |
 

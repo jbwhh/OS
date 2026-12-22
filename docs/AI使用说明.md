@@ -24,8 +24,8 @@
 **① 生成推理程序骨架**
 
 > 用 C11 实现一个 ACT 模型推理程序，单文件双后端（ONNX Runtime / RKNN）通过 CMake 开关切换。
-> 输入契约：单帧 JPEG（任意宽高）+ 2 维关节状态向量；输出契约：8×3 动作 chunk（t=8 步，每步 3 维）。
-> 预处理需与 torchvision 的 `Resize` + ImageNet 归一化逐元素对齐（容差 uint8 ≤ 1）。
+> 输入契约：单帧 JPEG（任意宽高）+ 2 维轮速状态向量（[left_vel, right_vel]）；输出契约：8×3 动作 chunk（t=8 步，每步 3 维）。
+> 缩放需与 torchvision 的 `Resize`（PIL 双线性）对齐（设定目标容差 uint8 ≤ 1 LSB）。
 > 要求：零拷贝喂入张量、输出同时支持 JSON 与纯文本、支持 `/proc/self/status` 统计稳态与峰值内存。
 > 验收标准：给定两帧黄金向量，输出方向须与参考一致且数值差 < 1e-3。
 
@@ -52,12 +52,12 @@
 - `apps/act_infer/src/*.c` 的初版代码骨架（接口设计、CMake 双后端开关、参数解析）。
 - `tools/` 下的 `export_onnx.py`、`export_onnx4d.py`、`make_calib_dataset.py`、`build_rknn.py`、`regress.py`。
 - 文档初稿（`attribution.md`、`metrics.md`、`deploy.md` 等）。
-- 按 `CODE_REVIEW_FIXES.md` 清单完成的 P1/P2/P3 修复与主机端单元测试（见 `修改报告.md`）。
+- 按代码评审 P1/P2/P3 清单完成的修复与主机端单元测试（早期引用的临时文件 `CODE_REVIEW_FIXES.md` 未单独入库，内容归档见 `修改报告.md` 与 `CODE_REVIEW.md`）。
 
 ## 人工完成
 
 - **数值判据确认**：黄金向量期望值、`stats.json` 归一化参数取舍、`frame_000227` 方向翻转的根因定位。
-- **预处理精度对齐**：发现 PIL 两趟三角滤波的量化行为，把与 torchvision 的差异压到 ±1 LSB（2.1% 像素）。
+- **预处理分层误差定位**：复刻 PIL 两趟三角滤波量化行为，使 resize 算子在相同输入像素下与 PIL 逐位一致（max diff = 0）；复核确认端到端 stb_image 链路与 torchvision 最大差为 2 LSB，而非提示词设定的 ≤1 LSB 目标。
 - **量化方案决策**：识别 RK3588 `w8a8` 全 int8 输出塌缩，改为 fp16 / auto-hybrid 并给出精度对照。
 - 全部板端实测与结果判读。
 
@@ -66,7 +66,7 @@
 | AI 产出 | 验证 |
 |---|---|
 | 推理程序 | 两帧黄金向量与 PyTorch 参考方向一致，数值差 < 1e-3 |
-| 预处理实现 | 与 `torchvision.transforms.Resize` 逐元素对比，uint8 差异 ≤ 1（2.1% 像素），float 相关系数 0.99999 |
+| 预处理实现 | 分层对比：C resize 单独验证 100% 逐位一致（max diff = 0）；端到端因 stb_image 与 libjpeg 差异最大 2 LSB。提示词原定目标 ≤1 LSB 未在端到端完全达成，人工核验后按实测最大差 2 LSB 如实披露，未改写数据 |
 | ONNX 导出 | `onnx.checker` + ORT 对比 PyTorch，最大绝对误差 5.2e-08（4D）/ 7.2e-07（5D） |
 | RKNN 转换 | 同帧对比 ORT fp32 输出，计算余弦相似度与最大绝对差 |
 | 回归脚本 | 666 帧全量跑通，输出与实际 `act_infer` 行为一致 |

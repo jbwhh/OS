@@ -136,21 +136,22 @@ cargo starry qemu --rootfs rootfs-aarch64-debian.img --smp 2
 
 **已知限制**：KVM 模式下 NVMe 中断初始化失败
 （`failed to start IRQ-driven block controller nvme: Io`），必须用默认 TCG。
-TCG 下单次推理 25.7 s，模型加载 23–37 s，属正常范围（官方 FAQ 不设实时性指标）。
+官方 FAQ 不设实时性指标，TCG 单次推理耗时仅用于功能确认。
 
-实测输出：
+**推荐使用自动断言脚本启动**（启动后自动轮询日志并在拿到结果后关闭 QEMU）：
 
+```bash
+bash scripts/run_qemu.sh --work-dir ~/tgoskits   # 通过时输出 pass=2 fail=0 并返回 0
 ```
-ACT_GOLDEN_START
---- frame_000000 (expected left)
-inference_ms=77359.1 (iters=3, avg=25786.4)
-first_step left_vel=-0.001581 right_vel=+0.007236 gripper=+0.000000
-direction=left
---- frame_000227 (expected right)
-inference_step left_vel=+0.006117 right_vel=-0.000452 gripper=+0.000000
-direction=right
-ACT_GOLDEN_RESULT pass=2 fail=0
-```
+
+### 两个阶段的实测记录（不要混用）
+
+| 阶段 | 输入方式 | 单次推理均值 | 模型加载 | 首步输出特征 | 记录位置 |
+|---|---|---|---|---|---|
+| 早期离线输入阶段（历史记录） | 主机预转换 float32 | 约 25.8 s（`avg=25786.4 ms`） | 约 37 s 量级（早期记录） | `-0.001581 / +0.007236`（与 PyTorch 完全相同，因输入已由主机算好） | 本节历史记录 |
+| **当前板上 JPEG 预处理（提交归档版）** | **板上 stb_image 解码 + PIL 缩放** | **17.06 s / 17.02 s**（各 3 次均值） | **44.3 s（首帧）/ 23.8 s（第二帧）** | `-0.001611 / +0.007257`、`+0.006096 / -0.000456`（与 PyTorch 差约 3e-5，方向一致） | [`apps/act_infer/assets/logs/task3_qemu_pass.log`](../apps/act_infer/assets/logs/task3_qemu_pass.log) |
+
+提交版统一以后者归档日志为准；完整原文与逐字段表格见 [`docs/task3.md`](task3.md) §2。
 
 ## 4. 模型转换流程
 
@@ -162,13 +163,14 @@ python3 tools/freeze_reference.py --all
 # 这种黄金参考导出时需显式 --reference build/reference.json
 
 # ONNX（5D，对齐官方 notebook；默认读 apps/act_infer/assets/reference_all.json）
-python3 tools/export_onnx.py            # -> build/act.onnx (194 MB)
+python3 tools/export_onnx.py            # -> build/act.onnx (193.26 MiB = 202,647,626 B)
 # 可选 --reference <json> / --frames-dir <dir> 覆盖参考与帧目录
 
 # ONNX（4D，RKNN 用）
 python3 tools/export_onnx4d.py          # -> build/act_4d.onnx
 
-# 校准集（用真实 state，不是常量 0）
+# 校准集（注意：当前 make_calib_dataset.py:35 仍固定 state=[0,0]，尚未改读真实 parquet 状态；
+# 据此转出的 int8/hybrid 精度受校准分布偏窄影响，详见 docs/metrics.md §4）
 python tools/make_calib_dataset.py --count 128
 
 # RKNN
@@ -374,3 +376,37 @@ left 帧 `-0.001599 / +0.007373`，right 帧 `+0.006201 / -0.000391`。
 - 局限：该 U-Boot 的 FIT `bootm` 坏、FIT 的 dtb `/chosen` 带旧 initrd，
   必须按 §5.3 的 `booti` 流程启动
 - 性能：StarryOS 比 Linux 慢（模型加载 9–16×，推理 2.4×），但数值一致
+
+## 6. 附录：RK3588 Linux 侧 4 GB 内存约束验证（`mem=4G`）
+
+> 适用边界：本节只约束 **Linux 启动时内核可用内存**，用于验证 Ubuntu 对照路径在 4 GB 内存环境下是否足够；它不能替代在 StarryOS 内核内采集 VmHWM/VmRSS（StarryOS 内存指标仍需在 StarryOS 内补测）。
+
+赛题任务二的 RK3588 平台内存为 4 GB，而本队测试机鲁班猫 5 V2 为 16 GB。为避免 16 GB 环境掩盖内存问题，Linux 侧可通过内核启动参数 `mem=4G` 限制可用普通内存（保留的 CMA 仍约 256 MB）：
+
+```bash
+# 鲁班猫5 V2 的 U-Boot 启动参数位于 uEnv 文件；先备份
+sudo cp /boot/firmware/uEnv/uEnv-lubancat-5-v2.txt{,.bak}
+# 在 bootargs 行末尾追加 mem=4G
+sudo sed -i 's/^bootargs=.*/& mem=4G/' /boot/firmware/uEnv/uEnv-lubancat-5-v2.txt
+grep '^bootargs=' /boot/firmware/uEnv/uEnv-lubancat-5-v2.txt
+sudo reboot
+```
+
+重启后确认限制生效：
+
+```bash
+grep -o 'mem=4G' /proc/cmdline
+grep -E 'MemTotal|CmaTotal' /proc/meminfo
+free -h
+```
+
+预期 `MemTotal` 从 16 GB 机的约 15.6 GiB 降为约 3.6–3.9 GiB（扣除内核/CMA 保留内存），`CmaTotal` 仍约 256 MB。随后重新运行黄金向量与回归：
+
+```bash
+export LD_LIBRARY_PATH=$PWD/third_party/onnxruntime/lib/aarch64:$PWD/apps/act_infer/third_party/rknpu2:$LD_LIBRARY_PATH
+bash scripts/check_golden.sh ./build/act_infer rknn apps/act_infer/models/act_fp16.rknn
+bash scripts/fetch_assets.sh --frames
+bash scripts/ci.sh
+```
+
+Linux 侧已测进程峰值（RKNN 206.9 MiB / ORT 294 MB）远低于 4 GB 上限。验证完毕后如需恢复 16 GB 内存，从 `bootargs` 中删除 `mem=4G` 并重启（或恢复上述 `.bak` 备份）即可。
