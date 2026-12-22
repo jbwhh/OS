@@ -1,0 +1,348 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>ACT 模型国产 OS 三平台适配 · 技术汇报</title>
+<style>
+  :root {
+    --bg: #0d1117; --panel: #161b22; --line: #30363d;
+    --fg: #e6edf3; --dim: #8b949e; --accent: #58a6ff;
+    --ok: #3fb950; --warn: #d29922;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    background: var(--bg); color: var(--fg);
+    font-family: -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif;
+    display: flex; flex-direction: column; align-items: center;
+    min-height: 100vh; padding: 24px;
+  }
+  .slide {
+    width: min(1200px, 100%); min-height: 78vh;
+    background: var(--panel); border: 1px solid var(--line); border-radius: 12px;
+    padding: 48px 56px; margin-bottom: 28px;
+    display: flex; flex-direction: column;
+  }
+  h1 { font-size: 40px; margin-bottom: 10px; letter-spacing: .5px; }
+  h2 { font-size: 30px; margin-bottom: 24px; color: var(--accent); border-left: 4px solid var(--accent); padding-left: 14px; }
+  h3 { font-size: 20px; margin: 22px 0 10px; color: var(--fg); }
+  .sub { color: var(--dim); font-size: 17px; margin-bottom: 28px; }
+  p, li { font-size: 17px; line-height: 1.85; }
+  ul { padding-left: 24px; }
+  li { margin-bottom: 7px; }
+  code { background: #21262d; padding: 2px 7px; border-radius: 4px; font-size: 15px; font-family: "SF Mono", Menlo, monospace; }
+  pre { background: #0d1117; border: 1px solid var(--line); border-radius: 8px; padding: 16px 18px; overflow-x: auto; margin: 14px 0; }
+  pre code { background: none; padding: 0; font-size: 14px; line-height: 1.7; }
+  table { border-collapse: collapse; width: 100%; margin: 16px 0; font-size: 16px; }
+  th, td { border: 1px solid var(--line); padding: 10px 13px; text-align: left; }
+  th { background: #1f2530; font-weight: 600; color: var(--accent); }
+  td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
+  .ok { color: var(--ok); font-weight: 600; }
+  .bad { color: #f85149; font-weight: 600; }
+  .warn { color: var(--warn); font-weight: 600; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 16px; margin: 20px 0; }
+  .card { background: #0d1117; border: 1px solid var(--line); border-radius: 10px; padding: 20px; }
+  .card .k { font-size: 13px; color: var(--dim); text-transform: uppercase; letter-spacing: 1px; }
+  .card .v { font-size: 30px; font-weight: 700; margin: 8px 0 4px; }
+  .card .n { font-size: 13px; color: var(--dim); }
+  .accent { color: var(--accent); }
+  .tag { display: inline-block; background: #1f2530; border: 1px solid var(--line); border-radius: 5px; padding: 3px 10px; font-size: 14px; margin-right: 8px; }
+  .flow { background: #0d1117; border: 1px solid var(--line); border-radius: 10px; padding: 20px; font-family: "SF Mono", Menlo, monospace; font-size: 13px; line-height: 1.75; white-space: pre; overflow-x: auto; color: var(--fg); }
+  .foot { margin-top: auto; padding-top: 22px; color: var(--dim); font-size: 13px; border-top: 1px solid var(--line); display: flex; justify-content: space-between; }
+  .cover { justify-content: center; text-align: center; min-height: 84vh; }
+  .cover .meta { color: var(--dim); font-size: 16px; line-height: 2.1; margin-top: 26px; }
+  @media print {
+    body { padding: 0; background: #fff; }
+    .slide { page-break-after: always; border: none; margin: 0; min-height: 100vh; }
+  }
+</style>
+</head>
+<body>
+
+<!-- 1 封面 -->
+<div class="slide cover">
+  <h1>面向具身智能的国产操作系统<br>ACT 模型适配与实时推理优化</h1>
+  <p class="sub">全国大学生计算机系统能力大赛 · 操作系统设计赛 · OS 功能挑战赛道（中西部与华南区域赛）</p>
+  <div class="meta">
+    赛题编号 <strong class="accent">proj57</strong>　|　队伍 <strong class="accent">朝朝暮暮队</strong>（T2026105649912854）<br>
+    参赛学校：华南农业大学<br>
+    队员：邱子钊（队长）、吴家宝、乔馨雅<br>
+    指导教师：王金凤
+  </div>
+</div>
+
+<!-- 2 摘要 -->
+<div class="slide">
+  <h2>摘要：三条核心结论</h2>
+  <div class="grid">
+    <div class="card">
+      <div class="k">结论一</div>
+      <div class="v" style="font-size:19px;">预处理要分层对齐</div>
+      <div class="n">缩放层逐位一致，解码器差异仍影响 8 帧</div>
+    </div>
+    <div class="card">
+      <div class="k">结论二</div>
+      <div class="v" style="font-size:19px;">方向优先选 fp16</div>
+      <div class="n">fp16 最小余弦 0.99986；w8a8 校准待重测</div>
+    </div>
+    <div class="card">
+      <div class="k">结论三</div>
+      <div class="v" style="font-size:19px;">驱动层解决硬约束</div>
+      <div class="n">rknpu 上限补丁已入库；carveout 有在先工作</div>
+    </div>
+  </div>
+  <p>本工作将动作预测模型 <strong>ACT</strong> 部署到国产操作系统 <strong>StarryOS</strong>：
+  自研 C11 程序 <code>act_infer</code> 承载 ORT 与 RKNN 双后端，覆盖 <strong>任务三（QEMU）</strong> 与 <strong>任务二（RK3588 NPU）</strong>；
+  <strong>任务一（SG2002 TPU）</strong> 使用 BF16 cvimodel 与系统工具 <code>model_runner</code> 验证。</p>
+  <ul>
+    <li>三平台 <strong>StarryOS</strong> 各两帧黄金向量方向<strong>全部正确</strong></li>
+    <li>666 帧回归（在 RK3588 <strong>Ubuntu</strong> 下、固定 <code>state=0</code>）：整体 <span class="warn">98.80%</span>（658/666），非临界 623/623</li>
+    <li>RK3588 NPU <code>rknn_run</code>：Ubuntu <span class="ok">17–19 ms</span>（长跑 22.5 ms 无内存增长）；StarryOS 实测 <span class="warn">51.6–55.7 ms</span></li>
+  </ul>
+  <div class="foot"><span>朝朝暮暮队 · proj57</span><span>2 / 14</span></div>
+</div>
+
+<!-- 3 赛题与目标 -->
+<div class="slide">
+  <h2>赛题任务与验收标准</h2>
+  <table>
+    <tr><th>任务</th><th>平台</th><th>内存约束</th><th>推理后端</th><th>本队状态</th></tr>
+    <tr><td>任务一</td><td>荔枝派 SG2002</td><td class="num">256 MB</td><td>TPU</td><td class="ok">✅ 两帧全对（.npz 输入）</td></tr>
+    <tr><td>任务二</td><td>RK3588（本队用鲁班猫5）</td><td class="num">4 / 8 GB</td><td>NPU</td><td class="ok">✅ StarryOS 两帧全对</td></tr>
+    <tr><td>任务三</td><td>QEMU（StarryOS）</td><td class="num">—</td><td>CPU</td><td class="ok">✅ 两帧全对</td></tr>
+  </table>
+  <h3>评审优先级 → 本队应对</h3>
+  <ul>
+    <li><strong>推理正确性（权重最高）</strong>：建立黄金向量门禁 <code>check_golden.sh</code>，任何导致方向翻转的改动一律拒绝合入</li>
+    <li><strong>工程实现质量</strong>：官方要求的五项指标全部实测并给出测量方法</li>
+    <li><strong>AI 使用说明</strong>：写明工具版本、提示词、AI 与人工分工</li>
+  </ul>
+  <p style="font-size:14px;color:var(--dim);">补充：666 帧回归目前在鲁班猫5 的 Ubuntu 下完成（整体 98.80%），StarryOS 真板当前入库实测范围为两帧黄金向量。</p>
+  <div class="foot"><span>朝朝暮暮队 · proj57</span><span>3 / 14</span></div>
+</div>
+
+<!-- 4 架构 -->
+<div class="slide">
+  <h2>总体架构：任务二/三共用 act_infer，任务一走 TPU 工具链</h2>
+  <div class="flow">官方 checkpoint ──► 静态 ONNX（固定 latent，导出 4D / 5D）
+                            │
+        ┌───────────────────┴────────────────────┐
+        ▼                                        ▼
+  RKNN fp16 / ONNX FP32                    BF16 cvimodel
+  ┌──────────────────────────┐            ┌──────────────────────────┐
+  │ 自研 act_infer（C11）    │            │ model_runner（系统工具） │
+  │ 板上 JPEG+缩放+stats解析 │            │ 输入为主机 .npz + Py 解析│
+  │ ORT / RKNN 双后端切换    │            └────────────┬─────────────┘
+  └────────────┬─────────────┘                         ▼
+               ▼                              任务一 SG2002 TPU
+  任务三 QEMU（--backend ort）                  （Linux / StarryOS）
+  任务二 RK3588（--backend rknn）</div>
+  <h3>设计意图与代码边界</h3>
+  <ul>
+    <li><strong>任务二与任务三</strong>共用 <code>act_infer</code> 与同一套 C 预处理/判据 → 数值差异主要来自后端与 OS</li>
+    <li><strong>任务一未并入 act_infer</strong>：使用 TPU-MLIR 生成的 cvimodel 与官方 <code>model_runner</code>，预处理目前由主机完成</li>
+  </ul>
+  <div class="foot"><span>朝朝暮暮队 · proj57</span><span>4 / 14</span></div>
+</div>
+
+<!-- 5 预处理 -->
+<div class="slide">
+  <h2>关键问题一：预处理必须复刻 PIL 的量化行为</h2>
+  <h3>现象</h3>
+  <p>板端自实现的 JPEG 解码 + 缩放结果与 torchvision 参考存在像素差异。</p>
+  <h3>根因</h3>
+  <p>PIL 的两趟三角滤波重采样（含抗锯齿）在每一趟中间结果上有特定的量化舍入行为，
+  这不是单纯的插值核差异。</p>
+  <h3>解决与分层结果</h3>
+  <div class="grid">
+    <div class="card"><div class="k">缩放层（相同输入像素）</div><div class="v ok">max diff = 0</div><div class="n">与 PIL 缩放 100% 逐位一致</div></div>
+    <div class="card"><div class="k">端到端（含 stb_image 解码）</div><div class="v" style="color:var(--warn);">max 2 LSB</div><div class="n">97.6–98.1% 像素一致（4 帧抽样）</div></div>
+  </div>
+  <p><span class="tag">边界</span>解码器不同（stb_image vs libjpeg）仍会引入像素差，
+  在 666 帧上造成 <strong>8 帧方向翻转</strong>。因此本项只宣称“缩放层逐位复刻”，
+  后续替换 libjpeg 消除解码差异。</p>
+  <div class="foot"><span>朝朝暮暮队 · proj57</span><span>5 / 14</span></div>
+</div>
+
+<!-- 6 量化 -->
+<div class="slide">
+  <h2>关键问题二：量化方案由实测决定，不由直觉决定</h2>
+  <table>
+    <tr><th>方案</th><th class="num">模型体积</th><th class="num">rknn_run（Ubuntu）</th><th class="num">最小余弦</th><th>方向表现</th><th>采用</th></tr>
+    <tr><td>w8a8 全 int8</td><td class="num">53 MB</td><td class="num">12.5 ms</td><td class="num">0.289（塌缩）</td><td class="bad">方向出错</td><td class="bad">否</td></tr>
+    <tr><td>auto-hybrid</td><td class="num">95 MB</td><td class="num">12.9 ms</td><td class="num bad">0.979</td><td class="bad">部分帧翻转</td><td class="bad">否</td></tr>
+    <tr><td><strong>fp16</strong></td><td class="num"><strong>97.15 MiB</strong></td><td class="num"><strong>17–19 ms</strong></td><td class="num ok"><strong>0.99986</strong></td><td class="ok">黄金帧全对</td><td class="ok">主方案</td></tr>
+  </table>
+  <h3>校准脚本的核查更正（诚实披露）</h3>
+  <p>经核查，当前 <code>tools/make_calib_dataset.py</code> 仍固定校准 <code>state=[0,0]</code>，导致状态分布偏窄，
+  因此 w8a8 的 0.289 不能视为 INT8 上限定论。<strong>fp16 不做校准、不受此影响</strong>，
+  选 fp16 的依据是 fp16 实测最小余弦 0.99986；INT8 改读 parquet 真实 state 后的重测列为后续工作。</p>
+  <div class="foot"><span>朝朝暮暮队 · proj57</span><span>6 / 14</span></div>
+</div>
+
+<!-- 7 平台约束 -->
+<div class="slide">
+  <h2>关键问题三：平台约束必须从驱动与设备树层解决</h2>
+  <h3>RK3588 · rknpu 单次分配上限</h3>
+<pre><code>// drivers/npu/rockchip-npu/src/gem.rs
+const MAX_ALLOCATION_BYTES: usize = 64 * 1024 * 1024;   // :47
+if allocation_size &gt; MAX_ALLOCATION_BYTES {              // :206
+    return Err(RknpuError::OutOfMemory);
+}</code></pre>
+  <p>约 96.6 MiB 模型缓冲被前置大小检查直接拒绝 → 上限提高至 128 MiB，补丁已入库
+  <code>tools/lubancat/rknpu-alloc-cap.patch</code>。</p>
+  <h3>其他三个平台级问题</h3>
+  <ul>
+    <li><strong>SG2002 ION 分配</strong>：在 manbo 已公开的 carveout 思路上自研 bump 分配变体跑通（驱动 diff 待导出为 .patch）</li>
+    <li><strong>U-Boot FIT 缺陷</strong>：该版本 <code>bootm</code> 路径无法启动自定义镜像 → 改用 <code>booti</code> 绕过</li>
+    <li><strong>GELU 不能换 ReLU</strong>：提速尝试后 <code>frame_000227</code> 方向被判反 → 保留 GELU，BF16 与 fp32 余弦 0.99999</li>
+  </ul>
+  <div class="foot"><span>朝朝暮暮队 · proj57</span><span>7 / 14</span></div>
+</div>
+
+<!-- 8 回归 -->
+<div class="slide">
+  <h2>关键问题四：8 个方向不一致帧的归因与边界</h2>
+  <p>666 帧回归（RK3588 Ubuntu，固定 <code>state=0</code>）整体一致率 <span class="warn">98.80%</span>（658/666），
+  fp32 ORT 与 fp16 RKNN 的不一致帧<strong>完全相同</strong>。</p>
+  <ul>
+    <li>fp32 ORT 无量化也翻转同样 8 帧 + resize 本身逐位一致 → 指向 <strong>stb_image 与 libjpeg 解码差异</strong></li>
+    <li>8 帧参考 <code>|L−R|</code> 为 2.64e-5～1.56e-4（近直行）；全部落在 <code>&lt; 5e-4</code> 的 43 帧内</li>
+    <li><strong>5e-4 是分析口径而非官方豁免线</strong>：官方方向判据下的成绩就是 658/666</li>
+  </ul>
+  <div class="grid">
+    <div class="card">
+      <div class="k">整体一致率（主指标）</div><div class="v" style="color:var(--warn);">98.80%</div>
+      <div class="n">658 / 666　按官方方向一致性判据</div>
+    </div>
+    <div class="card">
+      <div class="k">非临界帧一致率（辅助分析）</div><div class="v ok">100%</div>
+      <div class="n">623 / 623　仅用于说明误差来源</div>
+    </div>
+  </div>
+  <p>下一步以替换 <strong>libjpeg</strong> 解码重跑 666 帧为优先验证，不以临界帧口径申请豁免。</p>
+  <div class="foot"><span>朝朝暮暮队 · proj57</span><span>8 / 14</span></div>
+</div>
+
+<!-- 9 五项指标 -->
+<div class="slide">
+  <h2>官方要求五项指标（StarryOS 与 Ubuntu 分列）</h2>
+  <table style="font-size:15px;">
+    <tr><th>赛题要求</th><th>StarryOS 目标环境</th><th>Ubuntu / Linux 对照</th></tr>
+    <tr><td>可执行文件</td><td>act_infer 370 KB（任务一为系统 model_runner）</td><td>act_infer 370 KB</td></tr>
+    <tr><td>模型大小</td><td>ONNX 193.26 MiB / RKNN 97.15 MiB / BF16 约 96 MB</td><td>同左</td></tr>
+    <tr><td>运行时内存</td><td>QEMU VmHWM 约 330 MiB；真板两项待补测</td><td>ORT 294 MB；RKNN 110.2 / 206.9 MiB</td></tr>
+    <tr><td>推理时长</td><td>QEMU ~17.0 s；RK3588 51.6–55.7 ms；SG2002 91.2–92.4 ms</td><td>ORT 72 ms；RKNN 17–19 ms；SG2002 Linux 86.2 ms</td></tr>
+    <tr><td>左右转标志数据</td><td>三平台两帧黄金向量全对</td><td>666 帧 658/666（98.80%）</td></tr>
+  </table>
+  <h3>三平台时延与加载对照</h3>
+  <table style="font-size:15px;">
+    <tr><th>环境</th><th>后端</th><th class="num">模型加载</th><th class="num">单次推理</th><th>黄金向量</th></tr>
+    <tr><td>RK3588（Ubuntu）</td><td>RKNN fp16</td><td class="num">210 ms</td><td class="num">17–19 ms（回归均值 20.9）</td><td class="ok">全对</td></tr>
+    <tr><td>RK3588（StarryOS）</td><td>RKNN fp16</td><td class="num">3015 / 1796 ms</td><td class="num warn">55.7 / 51.6 ms</td><td class="ok">全对</td></tr>
+    <tr><td>QEMU TCG（StarryOS）</td><td>ORT CPU</td><td class="num">44.3 / 23.8 s</td><td class="num">17.06 / 17.02 s</td><td class="ok">全对</td></tr>
+    <tr><td>SG2002（StarryOS）</td><td>TPU BF16</td><td class="num">—</td><td class="num">92.4 / 91.2 ms</td><td class="ok">全对</td></tr>
+  </table>
+  <p style="font-size:15px;">QEMU 取归档日志 <code>task3_qemu_pass.log</code>。StarryOS 加载慢 9–16×、推理慢约 2.4× 的具体原因尚待分段归因。</p>
+  <div class="foot"><span>朝朝暮暮队 · proj57</span><span>9 / 14</span></div>
+</div>
+
+<!-- 10 稳定性 -->
+<div class="slide">
+  <h2>工程实现质量：稳定性与可复现</h2>
+  <h3>连续 1000 次推理（RK3588 Ubuntu Linux，NPU fp16，warmup 50）</h3>
+  <table>
+    <tr><th>项</th><th>结果</th></tr>
+    <tr><td>平均单次</td><td>22.5 ms（短跑 17–19 ms，持续负载下变慢约 20%）</td></tr>
+    <tr><td>VmHWM（峰值）</td><td>206.9 MiB —— 与单次推理<strong>完全相同</strong>，不随次数增长</td></tr>
+    <tr><td>结束 VmRSS</td><td>110.2 MiB —— 与单次推理相同</td></tr>
+    <tr><td>输出</td><td>第 1000 次仍为 <code>direction=left</code>，无数值漂移</td></tr>
+  </table>
+  <p><strong>结论：该 1000 次测试未观察到内存增长。</strong>峰值 206.9 MiB 来自模型加载临时缓冲，稳态 110.2 MiB。
+  持续负载下耗时上升约 20%，未单独测温度，不归因于具体原因。</p>
+  <h3>可复现性</h3>
+  <ul>
+    <li>黄金门禁 + 666 帧基线比对 + 主机单元测试（<code>run_tests.sh</code>）+ CI 独立报告防复用</li>
+    <li>fp16 RKNN 模型以 3 个 &lt;50 MB 分块入库（SHA-256 拼接校验），ORT/RKNN 运行库随附；<code>model.pt</code>、ONNX 与 SG2002 cvimodel 由脚本/容器生成</li>
+  </ul>
+  <div class="foot"><span>朝朝暮暮队 · proj57</span><span>10 / 14</span></div>
+</div>
+
+<!-- 11 对比 -->
+<div class="slide">
+  <h2>与类似项目对比（按同路线列数字）</h2>
+  <table style="font-size:14px;">
+    <tr><th>路线 / 对比对象</th><th>本队实测</th><th>对方公开结果</th><th>客观结论</th></tr>
+    <tr><td>QEMU CPU<br><span style="color:var(--dim);">czwdysj deploy（riscv64）</span></td>
+        <td>aarch64；板上 JPEG+缩放全链路；约 17.0 s；VmHWM ~330 MiB</td>
+        <td>主机离线转 float32 bin；16.29 / 17.92 s；VmHWM ~213 MiB</td>
+        <td>耗时同量级、本队内存更高；<strong>本队赢在板上完整预处理闭环</strong></td></tr>
+    <tr><td>RK3588 StarryOS<br><span style="color:var(--dim);">czwdysj rk3588（Orange Pi）</span></td>
+        <td>NPU 51.6–55.7 ms；加载 1.8–3.0 s；97.15 MiB；2 帧</td>
+        <td>NPU run 33.76 ms（fp16）/ 33.61 ms（hybrid 50.23 MiB）；10 图</td>
+        <td><strong>本队 StarryOS 速度暂不占优</strong>；差异在自研板上预处理与 666 帧回归</td></tr>
+    <tr><td>SG2002 StarryOS<br><span style="color:var(--dim);">manbo sg2002</span></td>
+        <td>BF16 91.2–92.4 ms（Info 日志）；约 96 MB；npz 输入</td>
+        <td>BF16 84 ms（日志降级）；mixed INT8 85 MB / 68–71 ms；carveout patch 已入库</td>
+        <td><strong>复现与分配变体验证</strong>；速度与工程完整度暂不及对方</td></tr>
+  </table>
+  <p style="color:var(--dim);font-size:14px;">数据来源：对方公开 README（未在本地复跑对方代码，硬件/SDK 版本存在差异）。三个参考仓库均无 LICENSE，本队仅参考思路、未复制代码；不宣称“唯一覆盖三平台”。</p>
+  <div class="foot"><span>朝朝暮暮队 · proj57</span><span>11 / 14</span></div>
+</div>
+
+<!-- 12 AI -->
+<div class="slide">
+  <h2>AI 使用说明</h2>
+  <p>全流程使用 <strong class="accent">DeepSeek-V4.1</strong>，覆盖代码初稿、代码评审修复、文档撰写与跨平台调试。</p>
+  <h3>提示词结构：「任务描述 + 接口契约 + 验收标准」</h3>
+  <pre><code>用 C11 实现 ACT 模型推理程序，单文件双后端（ONNX Runtime / RKNN）经 CMake 开关切换。
+输入契约：单帧 JPEG + 2 维轮速状态；输出契约：8×3 动作 chunk。
+预处理需与 torchvision 的 Resize + ImageNet 归一化对齐（设定目标 uint8 ≤ 1）。
+验收标准：两帧黄金向量方向与参考一致且数值差 &lt; 1e-3。</code></pre>
+  <h3>AI 与人工的分工</h3>
+  <table>
+    <tr><th>AI 生成</th><th>人工完成（并经实测确认）</th></tr>
+    <tr><td>C11 推理程序初版（接口、CMake 开关、参数解析）</td><td><strong>数值判据确认</strong>：黄金向量期望值、stats.json 归一化取舍、frame_000227 方向翻转根因</td></tr>
+    <tr><td>Python 工具链（ONNX 导出、校准集、RKNN 转换、回归）</td><td><strong>分层误差复核</strong>：缩放层达 max diff=0；端到端实测 max 2 LSB 如实披露</td></tr>
+    <tr><td>文档初稿（metrics / deploy / attribution）</td><td><strong>量化方案决策</strong>：识别 w8a8 塌缩，改 fp16 并给出对照</td></tr>
+    <tr><td>按 CODE_REVIEW 清单修复 P1/P2/P3</td><td><strong>全部板端实测与结果判读</strong></td></tr>
+  </table>
+  <p><strong>AI 产出经人工编译、单测与板端实测核对后采纳</strong>；未达提示词目标值（如 ≤1 LSB）时按实测结果披露并归因。</p>
+  <div class="foot"><span>朝朝暮暮队 · proj57</span><span>12 / 14</span></div>
+</div>
+
+<!-- 13 分工 -->
+<div class="slide">
+  <h2>团队分工</h2>
+  <table>
+    <tr><th>成员</th><th>负责内容</th></tr>
+    <tr><td><strong>邱子钊</strong>（队长）</td><td>整体架构与推理程序、跨平台移植、量化方案选型、666 帧回归、文档体系</td></tr>
+    <tr><td><strong>吴家宝</strong></td><td>任务一 SG2002 TPU 路线、设备树 carveout 与 ION 分配、BF16 转换与板端验证</td></tr>
+    <tr><td><strong>乔馨雅</strong></td><td>任务二 RK3588 NPU 路线、rknpu 补丁、StarryOS FIT 与 rootfs 注入、演示素材</td></tr>
+  </table>
+  <h3>指导教师</h3>
+  <p>王金凤（华南农业大学《操作系统》国家级一流本科课程负责人、计算机科学与工程系副主任）。</p>
+  <h3>协作方式</h3>
+  <ul>
+    <li>任务二/三共用 <code>act_infer</code> 与板上预处理判据；任务一独立走 model_runner 路线，统一以官方黄金帧校验</li>
+    <li>各平台出现的方向偏差先在门禁上复现定位，修复并跨平台核对后再合入</li>
+  </ul>
+  <div class="foot"><span>朝朝暮暮队 · proj57</span><span>13 / 14</span></div>
+</div>
+
+<!-- 14 结论 -->
+<div class="slide">
+  <h2>结论</h2>
+  <p>本工作在 StarryOS 上完成了 ACT 三平台部署验证：任务二/三自研 <code>act_infer</code> 实现板上完整预处理与推理，任务一以 TPU BF16 cvimodel 跑通 TPU 推理；三平台 StarryOS 黄金帧方向全对。</p>
+  <h3>当前扎实的部分与明确的边界</h3>
+  <ul>
+    <li><strong>板上完整流水线</strong>：任务二/三在 C 端闭环（区别于离线 float bin），resize 层与 PIL 逐位一致</li>
+    <li><strong>根因与补丁</strong>：RK3588 rknpu 64→128 MiB 补丁已入库；SG2002 carveout 为在先思路上的变体验证</li>
+    <li><strong>如实披露的待闭合项</strong>：666 帧整体 98.80%（待换 libjpeg 验证）；StarryOS 内存/全量回归与 SG2002 驱动 diff 待补；<strong>演示视频待录并回填百度网盘链接</strong></li>
+  </ul>
+  <p>所有指标、回归原始 JSON、第三方归属与 AI 使用说明均已按可核查口径记录在仓库 <code>docs/</code> 与 README。</p>
+  <div class="foot"><span>朝朝暮暮队 · proj57　T2026105649912854</span><span>14 / 14</span></div>
+</div>
+
+</body>
+</html>

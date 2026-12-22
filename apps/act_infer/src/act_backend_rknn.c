@@ -1,4 +1,11 @@
-/* act_backend_rknn.c —— RKNN 后端（任务二：RK3588 NPU） */
+/* act_backend_rknn.c —— RKNN 后端（任务二：RK3588 NPU）
+ *
+ * SPDX-License-Identifier: Apache-2.0
+ * 本封装代码为本项目编写，以 Apache-2.0 授权。
+ * 第三方依赖声明：链接 Rockchip RKNN Runtime（librknnrt.so）并使用官方 rknn_api.h；
+ * 相关头文件与运行库版权归 Rockchip 所有，遵循 Rockchip SDK 分发条款，
+ * 不纳入本文件的 Apache-2.0 授权范围。
+ */
 
 #include "act_backend.h"
 

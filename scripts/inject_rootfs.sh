@@ -63,8 +63,9 @@ if [ ${#missing[@]} -gt 0 ]; then
   cmake --build build -j\$(nproc)
 
 仓库自带 apps/act_infer/models/act_fp16.rknn，任务二用 --backend rknn 即可。
-任务三的 apps/act_infer/models/act.onnx（194 MB）不入库，按 README 用
-scripts/fetch_assets.sh + tools/export_onnx.py 生成。
+任务三的 apps/act_infer/models/act.onnx（193.26 MiB）不入库，生成并放到注入路径：
+  bash scripts/fetch_assets.sh && python3 tools/export_onnx.py
+cp build/act.onnx apps/act_infer/models/act.onnx
 EOF
     exit 1
 fi
@@ -134,7 +135,7 @@ printf 'sif %s mode 0100755\n' "$(dq /etc/profile.d/act_golden.sh)" >> "$CMDS"
 stage "$RKNN_LIB" /usr/lib/librknnrt.so
 stage "$ORT_LIB"  /usr/lib/libonnxruntime.so.1
 
-echo "== 写入 $IMG（backend=$BACKEND）"
+echo "== 写入 ${IMG}（backend=${BACKEND}）"
 # 保留 debugfs 的真实退出码；过滤版本提示不能吞掉失败状态。
 set +e
 debugfs -w -f "$CMDS" "$WORK_IMG" >"$LOG" 2>&1
@@ -142,7 +143,7 @@ write_rc=$?
 set -e
 grep -viE '^debugfs [0-9]' "$LOG" || true
 if [ "$write_rc" -ne 0 ]; then
-    echo "debugfs 写入失败（退出码 $write_rc）" >&2
+    echo "debugfs 写入失败（退出码 ${write_rc}）" >&2
     exit 1
 fi
 if grep -qE '^(write|do_write_internal):' "$LOG"; then

@@ -8,7 +8,8 @@ export LD_LIBRARY_PATH="$ROOT/third_party/onnxruntime/lib/aarch64:$ROOT/apps/act
 
 echo "=== [1/3] 构建 ==="
 cmake -S apps/act_infer -B build -DACT_BACKEND_ORT=ON -DACT_BACKEND_RKNN=ON
-cmake --build build -j"$(nproc)"
+NCPU="$(nproc 2>/dev/null || sysctl -n hw.ncpu 2>/dev/null || echo 2)"
+cmake --build build -j"$NCPU"
 
 echo "=== [2/3] 黄金向量门禁 ==="
 bash scripts/check_golden.sh ./build/act_infer rknn apps/act_infer/models/act_fp16.rknn
@@ -17,7 +18,7 @@ echo "=== [3/3] 全量 666 帧回归（--require-full）==="
 REPORT_DIR="$ROOT/build/reports"
 mkdir -p "$REPORT_DIR"
 # 每次运行使用独立报告路径并清除旧稳定报告，绝不读取上一次遗留结果。
-RUN_REPORT="$(mktemp "$REPORT_DIR/regress_ci_run.XXXXXXXX.json")"
+RUN_REPORT="$(mktemp "$REPORT_DIR/regress_ci_run.XXXXXXXX")"
 rm -f "$RUN_REPORT"
 rm -f "$REPORT_DIR/regress_ci.json"
 
@@ -29,7 +30,7 @@ python3 tools/regress.py --binary ./build/act_infer --backend rknn \
 regress_rc=$?
 set -e
 if [ ! -s "$RUN_REPORT" ]; then
-    echo "本次回归未生成有效报告（regress_rc=$regress_rc），CI 判失败" >&2
+    echo "本次回归未生成有效报告（regress_rc=${regress_rc}），CI 判失败" >&2
     exit 1
 fi
 

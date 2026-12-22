@@ -12,8 +12,8 @@ BUILD="${1:-$ROOT/build}"
 cd "$ROOT" || exit 1
 
 # 使用 mktemp 独占日志，避免并发覆盖与 /tmp 预置软链风险（M13）
-RKNN_LOG="$(mktemp "${TMPDIR:-/tmp}/selftest_rknn_XXXXXXXX.log")"
-ORT_LOG="$(mktemp "${TMPDIR:-/tmp}/selftest_ort_XXXXXXXX.log")"
+RKNN_LOG="$(mktemp "${TMPDIR:-/tmp}/selftest_rknn_XXXXXXXX")"
+ORT_LOG="$(mktemp "${TMPDIR:-/tmp}/selftest_ort_XXXXXXXX")"
 
 export LD_LIBRARY_PATH="$ROOT/third_party/onnxruntime/lib/aarch64:$ROOT/apps/act_infer/third_party/rknpu2:${LD_LIBRARY_PATH:-}"
 
@@ -72,7 +72,7 @@ if [ -x "$BUILD/act_infer" ]; then
                 apps/act_infer/models/act_fp16.rknn > "$RKNN_LOG" 2>&1; then
             ok "rknn GOLDEN PASS"
         else
-            bad "rknn 门禁（见 $RKNN_LOG）"
+            bad "rknn 门禁（见 ${RKNN_LOG}）"
         fi
 
     echo "-- 黄金向量（CPU，模型需自行生成）"
@@ -81,7 +81,7 @@ if [ -x "$BUILD/act_infer" ]; then
                 apps/act_infer/models/act.onnx > "$ORT_LOG" 2>&1; then
             ok "ort GOLDEN PASS"
         else
-            bad "ort 门禁（见 $ORT_LOG）"
+            bad "ort 门禁（见 ${ORT_LOG}）"
         fi
     else
         # 缺模型时应给出可执行指引而非笼统失败

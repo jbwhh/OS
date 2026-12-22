@@ -156,6 +156,8 @@ StarryOS 侧的内存预留机制不同，见 §6。
 
 **已跑通（2026-12-14）。** 两帧方向全对，`rc=0`，数值与 Linux 逐位一致：
 
+> **在先工作与交付完整性说明**：SG2002 的 ION carveout 路线已由 manbo 公开实现并开源同名补丁 `sg2002-starryos-tpu-ion-carveout.patch`（其 BF16 日志降级后为约 84 ms，mixed INT8/BF16 为 68–71 ms，均优于本节 91–92 ms）。本节为本队在该思路下的独立 bump 分配变体验证，不能表述为首次提出该方案。此外，本队对 `heap.rs` / `device.rs` 的具体改动目前仅记录在下述文字说明中，**尚未导出为 `.patch` 文件入库**。
+
 | 帧 | 期望 | StarryOS + carveout | Linux | StarryOS 耗时 |
 |---|---|---|---|---|
 | `frame_000000` | left | `-0.000684 / +0.007422` | 同值 | 92.4 ms |
@@ -201,8 +203,7 @@ setenv bootargs "root=/dev/mmcblk0p2 rw console=ttyS0,115200 init=/root/act/star
 bootm 0x82000000
 ```
 
-`init=/root/act/starry_init` 是静态 riscv64 程序：跑两帧、解析 npz、打印方向、
-`reboot`（源码 [`tools/licheerv/starry_init.c`](../tools/licheerv/starry_init.c)）。
+`init=/root/act/starry_init` 是静态 riscv64 引导程序（源码 [`tools/licheerv/starry_init.c`](../tools/licheerv/starry_init.c)）。它本身不直接做推理，而是 `fork/exec` 依次调用系统工具 `/usr/bin/model_runner`（读取主机生成的 `.npz`）与 `/usr/bin/python3 /root/act/npz_first.py`（解析输出并做反归一化/方向判断），最后执行 `reboot`。**注意**：辅助脚本 `npz_first.py` 位于当时板卡 `/root/act/` 下，尚未收录进本仓库（已在后续工作中列为补交项），因此在全新板卡上复现时需先补齐该脚本。
 不带 initramfs 时 `init=` 才生效——initramfs 的 `/init` 会 `switch_root` 并忽略它。
 
 ### 6.4 踩过的坑
@@ -228,7 +229,8 @@ StarryOS 侧与 Linux 侧的 ACT 推理**数值完全一致**，方向全对。S
 - [x] `tools/make_tpu_inputs.py`：生成 model_runner 的 npz 输入
 - [x] Linux 板端两帧验证（本页 §1）
 - [x] StarryOS 内核启动 + `/dev/cvi-tpu0` 可见（§6）
-- [x] 干净克隆：构建 + `GOLDEN PASS` + `SELFTEST PASS (56 checks)`
+- [x] 干净克隆（已入库代码范围内）：构建 + `GOLDEN PASS` + `selftest.sh` 自检通过（主机单元测试入口为 `apps/act_infer/tests/run_tests.sh`）
+- [ ] SG2002 驱动改动导出为 `.patch` 并补交 `npz_first.py`（当前仓库未包含这两项文件）
 - [x] Docker 重建 cvimodel：与手工版输出一致（`-0.000684 / +0.007422`，86.2 ms）
 - [x] StarryOS 上跑 ACT：**两帧方向全对，92.4 / 91.2 ms**（§6）
 - [ ] 666 帧全量回归（需要数据集；当前只有两帧黄金向量）

@@ -55,7 +55,7 @@ if [ -f "${MODEL}.sha256" ]; then
 fi
 
 for f in "${need[@]}"; do
-    [ -f "$f" ] || { echo "缺少 $f，先按 README 构建/生成" >&2; exit 1; }
+    [ -f "$f" ] || { echo "缺少 ${f}，先按 README 构建/生成" >&2; exit 1; }
 done
 
 DEST_PARENT="$(dirname -- "$DEST")"
@@ -87,7 +87,7 @@ finalize_failure() {
     exit 1
 }
 
-echo "== 在暂存目录组装（backend=$BACKEND, stage=$STAGE）"
+echo "== 在暂存目录组装（backend=$BACKEND, stage=${STAGE}）"
 install -m 0755 "$BIN"   "$STAGE/act_infer"
 install -m 0644 "$MODEL" "$STAGE/model"
 install -m 0644 "$STATS" "$STAGE/stats.json"
@@ -111,7 +111,7 @@ selfcheck_rc=$?
 set -e
 printf '%s\n' "$selfcheck_out" | tail -8
 if [ "$selfcheck_rc" -ne 0 ] || ! printf '%s' "$selfcheck_out" | grep -q "ACT_GOLDEN_RESULT pass=2 fail=0"; then
-    echo "本机自检未通过（退出码 $selfcheck_rc），部署中止；原安装与 hook 未改动" >&2
+    echo "本机自检未通过（退出码 ${selfcheck_rc}），部署中止；原安装与 hook 未改动" >&2
     exit 1
 fi
 
@@ -133,17 +133,17 @@ STAGE=""
 DEST_SWITCHED=1
 
 if [ -d "$HOOK" ]; then
-    finalize_failure "hook 路径是目录，无法写入：$HOOK（已恢复原安装）"
+    finalize_failure "hook 路径是目录，无法写入：${HOOK}（已恢复原安装）"
 fi
 if ! mkdir -p -- "$HOOK_DIR"; then
-    finalize_failure "无法创建 hook 目录 $HOOK_DIR（已恢复原安装）"
+    finalize_failure "无法创建 hook 目录 ${HOOK_DIR}（已恢复原安装）"
 fi
 if ! HOOK_TMP="$(mktemp "$HOOK_DIR/.act_golden.XXXXXX")"; then
     finalize_failure "无法在 $HOOK_DIR 创建临时 hook（已恢复原安装）"
 fi
 if ! cp -- "$HOOK_STAGE" "$HOOK_TMP" || ! chmod 0755 "$HOOK_TMP" || \
    ! mv -f -- "$HOOK_TMP" "$HOOK"; then
-    finalize_failure "写入 hook 失败：$HOOK（已恢复原安装）"
+    finalize_failure "写入 hook 失败：${HOOK}（已恢复原安装）"
 fi
 HOOK_TMP=""
 DEST_SWITCHED=0
@@ -155,7 +155,7 @@ ldconfig 2>/dev/null || true
 
 cat <<EOF
 
-部署完成。文件位于 $DEST，StarryOS 以相同路径可见（共用根分区）。
+部署完成。文件位于 ${DEST}，StarryOS 以相同路径可见（共用根分区）。
 
 经 U-Boot 启动 StarryOS 后，在串口 shell 执行：
   export LD_LIBRARY_PATH=/usr/lib

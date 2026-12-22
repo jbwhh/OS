@@ -15,47 +15,50 @@
 | 推理后端 | ONNX Runtime 1.31.1 CPU EP |
 | 黄金向量 | `frame_000000` → left ✅，`frame_000227` → right ✅ |
 | 预处理 | **板上完成**：stb_image 解码 JPEG + PIL 逐位兼容缩放 + ImageNet 归一化 |
-| 单次推理 | 约 17 s（TCG），模型加载 45 s，峰值 RSS 329 MB |
+| 单次推理 | 约 17.0 s（TCG，两帧各 3 次均值 17.06 / 17.02 s），模型加载 44.3 / 23.8 s，VmHWM 最大 337,756 kB（约 330 MiB） |
 
 ## 2. 实测输出
 
 原始日志：[`apps/act_infer/assets/logs/task3_qemu_pass.log`](../apps/act_infer/assets/logs/task3_qemu_pass.log)
-（由 `scripts/run_qemu.sh` 于 2026-12-05 产生，退出码 0）
+（`scripts/run_qemu.sh` / 自检脚本于 2026-12-05 产生并入库，commit `ca1c664`）。以下为该文件**原文完整内容**（每帧独立启动一次进程，各跑 `--iters 3`）：
 
-```
+```text
 ACT_GOLDEN_START backend=ort
 kernel=Linux 10.0.0
---- CPU backend (no NPU dependency) ---
---- frame_000000 (expected left)
-preprocess_ms=63.4
-model_load_ms=45373.1
-inference_ms=50743.4 (iters=3, avg=16914.5)
-first_step left_vel=-0.001611 right_vel=+0.007257 gripper=+0.000000
+preprocess_ms=66.7
+model_load_ms=44339.3
+inference_ms=51165.8 (iters=3, avg=17055.3)
+first_step left_vel=-0.001611 right_vel=+0.007257 gripper=-0.000000
 direction=left
-memory VmHWM=329328kB VmRSS=329328kB
---- frame_000227 (expected right)
-first_step left_vel=+0.006096 right_vel=-0.000456 gripper=+0.000000
+memory VmHWM=329332kB VmRSS=329332kB
+preprocess_ms=51.1
+model_load_ms=23760.3
+inference_ms=51063.6 (iters=3, avg=17021.2)
+first_step left_vel=+0.006096 right_vel=-0.000456 gripper=-0.000000
 direction=right
+memory VmHWM=337756kB VmRSS=337756kB
 ACT_GOLDEN_RESULT pass=2 fail=0 backend=ort
 STARRY_ACT_CPU_BOOT_OK
 ```
 
-数值与 Ubuntu 主机上的同一条程序逐位相同：
+与 PyTorch 参考对比（首步 `left_vel / right_vel`）：
 
-| 帧 | PyTorch 参考 | StarryOS + QEMU |
-|---|---|---|
-| `frame_000000` | `-0.001581 / +0.007236` | `-0.001611 / +0.007257` |
-| `frame_000227` | `+0.006117 / -0.000452` | `+0.006096 / -0.000456` |
+| 帧 | PyTorch 参考 | StarryOS + QEMU 实测（与 Ubuntu 上同一 C 程序相同） | 差值量级 | 方向 |
+|---|---|---|---|---|
+| `frame_000000` | `-0.001581 / +0.007236` | `-0.001611 / +0.007257` | 约 3e-5 | left ✅ |
+| `frame_000227` | `+0.006117 / -0.000452` | `+0.006096 / -0.000456` | 约 3e-5 | right ✅ |
 
-差值约 `3e-5`，来自 JPEG 解码器的 ±1~2 LSB 差异（见 `docs/preprocess.md`），
-方向判定不受影响。
+QEMU 中的输出与 Ubuntu 上同一 C 程序（ORT CPU）数值一致；与 PyTorch 参考相差约 `3e-5`，
+原因是板上使用 `stb_image` 解码 JPEG 而非 PIL 的 libjpeg（见 `docs/preprocess.md`），
+但方向判定均正确。早期离线 float32 输入阶段曾测得单次平均约 25.8 s（见 `docs/deploy.md` §3.3 历史记录），
+本页统一采用当前板上预处理归档日志口径。
 
 ## 3. 复现
 
 ### 3.1 一键准备
 
 ```bash
-bash scripts/setup_starryos.sh          # 克隆 tgoskits、装工具链、拉 rootfs、改 QEMU 配置、编译内核
+bash scripts/setup_starryos.sh          # 克隆并编译 tgoskits/StarryOS（锁定 a30dc89）、拉 rootfs、改 QEMU 配置；缺失主机工具会打印安装提示
 ```
 
 脚本会先检查四项前置，缺哪项就打印对应安装命令：
@@ -70,9 +73,16 @@ bash scripts/setup_starryos.sh          # 克隆 tgoskits、装工具链、拉 r
 ### 3.2 构建并注入
 
 ```bash
-cmake -S apps/act_infer -B build -DACT_BACKEND_ORT=ON -DACT_BACKEND_RKNN=ON
-cmake --build build -j$(nproc)
+# 0) 干净克隆首次需先生成 act.onnx（model.pt 由 fetch_assets.sh 拉取；Python 需 torch/onnx/onnxruntime）
+bash scripts/fetch_assets.sh
+python3 tools/export_onnx.py
+cp build/act.onnx apps/act_infer/models/act.onnx   # inject_rootfs.sh 固定读取该路径
 
+# 1) 编译 aarch64 的 act_infer（在 aarch64 Linux 原生编译；x86_64 主机加 -DCMAKE_C_COMPILER=aarch64-linux-gnu-gcc）
+cmake -S apps/act_infer -B build -DACT_BACKEND_ORT=ON -DACT_BACKEND_RKNN=ON
+cmake --build build -j"$(nproc)"
+
+# 2) 注入 rootfs（必须在 QEMU 未运行时执行）
 bash scripts/inject_rootfs.sh \
     ~/tgoskits/target/axbuild/rootfs/rootfs-aarch64-debian.img \
     --backend ort
@@ -144,7 +154,7 @@ QEMU 的 TCG 没有硬件加速，单次推理 17 s，看起来「很慢」—�
 
 - 同一份 C 程序，同一份模型，同一批 JPEG
 - 在 StarryOS 内核上完成解码、缩放、归一化、推理、后处理
-- 输出与主机 PyTorch 参考逐位一致
+- 输出与 Ubuntu 上同一 C 程序（ORT CPU）逐位一致，与 PyTorch 参考差约 3e-5 且方向一致
 
 这证明了程序没有依赖 Linux 特有的 syscall 行为（`/proc/self/status` 读取
 在 StarryOS 上也工作），也证明了 rootfs 注入、动态链接、库查找路径都对。
