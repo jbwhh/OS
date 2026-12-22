@@ -22,7 +22,6 @@
 #     model load is roughly 5 minutes wall clock.
 set -uo pipefail
 
-ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 WORK="${TGOSKITS_DIR:-$HOME/tgoskits}"
 ROOTFS=""
 TIMEOUT=1800
@@ -113,10 +112,10 @@ QEMU_ARGS=(
     -m 1024M
     -nographic
     -cpu cortex-a53
-    -device nvme,drive=disk0,serial=tgoskits,max_ioqpairs=64,msix_qsize=65
+    -device "nvme,drive=disk0,serial=tgoskits,max_ioqpairs=64,msix_qsize=65"
     -drive "id=disk0,if=none,format=raw,file=$ROOTFS"
-    -device virtio-net-pci,netdev=net0
-    -netdev user,id=net0
+    -device "virtio-net-pci,netdev=net0"
+    -netdev "user,id=net0"
     -smp "$SMP"
     -machine virt
     -kernel "$KERNEL"

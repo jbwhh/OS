@@ -1,5 +1,7 @@
 # 上传到 GitHub
 
+> **历史备忘说明**：本文件为早期向 GitHub 推送时的内部操作记录，保留作过程存档，不作为评委复现指南。当前提交以 EduX GitLab（`main` 分支）为准：`act_fp16.rknn` 已拆分为 3 个 <50 MB 分块入库并由脚本自动拼接，ORT/RKNN 运行库已随仓库附带；`model.pt`、ONNX 与 SG2002 `cvimodel` 由脚本/容器生成。体积与路径以根目录 `README.md` 与 `docs/metrics.md` 为准。文中旧引用 README「模型生成」一节现对应 `docs/deploy.md` §4。
+
 先把体积说清楚，避免按体积选错方案（实测值，非估算）：
 
 | 项 | 值 |

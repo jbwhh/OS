@@ -119,7 +119,7 @@ val_out="$(python3 -c "$PYCHECK" "$DST")"
 val_rc=$?
 if [ "$val_rc" -ne 0 ]; then
   cleanup_parts
-  echo "JPEG 批量校验进程失败（退出码 $val_rc）" >&2
+  echo "JPEG 批量校验进程失败（退出码 ${val_rc}）" >&2
   exit 1
 fi
 parse_validation "$val_out"
@@ -151,7 +151,7 @@ if [ "${#bad_cache[@]}" -gt 0 ]; then
   retry_rc=$?
   if [ "$retry_rc" -ne 0 ]; then
     cleanup_parts
-    echo "JPEG 批量校验进程失败（退出码 $retry_rc）" >&2
+    echo "JPEG 批量校验进程失败（退出码 ${retry_rc}）" >&2
     exit 1
   fi
   parse_validation "$retry_out"
@@ -180,7 +180,7 @@ for n in $(seq 0 665); do
   fi
 done
 
-ok=$(ls -l frame_*.jpg 2>/dev/null | awk '$5>0' | wc -l)
+ok=$(ls -l frame_*.jpg 2>/dev/null | awk '$5>0' | wc -l | tr -d '[:space:]')
 echo "frames=$ok/666 in $DST"
 # 校验 0-665 文件名齐全，缺帧则非零退出，避免不完整数据集被当作全集
 missing=0

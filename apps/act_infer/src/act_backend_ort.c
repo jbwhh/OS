@@ -1,4 +1,11 @@
-/* act_backend_ort.c —— ONNX Runtime C API 后端（任务三：QEMU / CPU） */
+/* act_backend_ort.c —— ONNX Runtime C API 后端（任务三：QEMU / CPU）
+ *
+ * SPDX-License-Identifier: Apache-2.0
+ * 本封装代码为本项目编写，以 Apache-2.0 授权。
+ * 第三方依赖声明：调用 Microsoft ONNX Runtime C API（MIT License，
+ * Copyright (c) Microsoft Corporation）。头文件与 aarch64 运行库位于
+ * third_party/onnxruntime/，MIT 许可全文见 third_party/onnxruntime/LICENSE。
+ */
 
 #include "act_backend.h"
 

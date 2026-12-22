@@ -276,7 +276,7 @@ static ActBackend *create_backend(const char *backend_name)
 typedef struct {
     char *path;
     float *buf;
-    int status; /* 0=ok, 1=decode error, 2=preprocess error */
+    int status; /* 0=ok, 1=decode error, 2=preprocess error, 3=oom */
     double preprocess_ms;
 } BatchItem;
 
@@ -318,7 +318,7 @@ static void *batch_producer(void *arg)
         it->preprocess_ms = 0.0;
         it->status = 0;
         if (!it->path) {
-            it->status = 1;
+            it->status = 3;
         } else {
             int w = 0, h = 0, c = 0;
             unsigned char *rgb = act_load_image(line, &w, &h, &c);
@@ -413,8 +413,9 @@ static int run_batch_pipeline(ActBackend *backend, FILE *lf,
 
         int item_failed = 0;
         if (status != 0) {
-            report_image_error(json, img_path,
-                               status == 1 ? "无法解码图像" : "图像预处理失败");
+            const char *msg = status == 1 ? "无法解码图像" :
+                              status == 2 ? "图像预处理失败" : "内存分配失败";
+            report_image_error(json, img_path, msg);
             any_error = 1;
             item_failed = 1;
         }

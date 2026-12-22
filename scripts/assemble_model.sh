@@ -38,7 +38,7 @@ trap 'rm -f -- "$tmp"' EXIT
 LC_ALL=C cat -- "${parts[@]}" > "$tmp"
 got="$(model_hash "$tmp")"
 if [ "$got" != "$expected" ]; then
-    echo "assemble_model: 拼接后 SHA-256 不匹配（实际 $got，预期 $expected）" >&2
+    echo "assemble_model: 拼接后 SHA-256 不匹配（实际 ${got}，预期 ${expected}）" >&2
     exit 1
 fi
 mv -f -- "$tmp" "$MODEL"
