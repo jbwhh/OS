@@ -1,4 +1,5 @@
 # Auto-run the golden-vector self check on first login.
+# shellcheck shell=sh
 # Installed by scripts/inject_rootfs.sh to /etc/profile.d/act_golden.sh.
 #
 # NOTE: keep this file pure ASCII. StarryOS boots busybox ash with

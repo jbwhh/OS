@@ -83,7 +83,7 @@ if [ ! -f "$MODEL" ]; then
     case "$MODEL" in
         *.onnx)
             cat >&2 <<'EOF'
-apps/act_infer/models/act.onnx（194 MB）不入库，按 README「模型生成」一节产生：
+apps/act_infer/models/act.onnx（193.26 MiB）不入库；模型生成见 README「快速运行与验证」与 docs/deploy.md §4：
   bash scripts/fetch_assets.sh
   python3 tools/freeze_reference.py --all
   python3 tools/export_onnx.py
@@ -119,7 +119,7 @@ check() {
         echo "PASS $frame -> $expected"
         pass=$((pass + 1))
     else
-        echo "FAIL $frame: direction/first_step 校验未过（期望 $expected）"
+        echo "FAIL $frame: direction/first_step 校验未过（期望 ${expected}）"
         printf '%s\n' "$out" | tail -3
         fail=$((fail + 1))
     fi

@@ -1,4 +1,15 @@
-/* act_preprocess.c —— JPEG 解码、PIL 兼容双线性缩放、ImageNet 归一化、状态归一化 */
+/* act_preprocess.c —— JPEG 解码、PIL 兼容双线性缩放、ImageNet 归一化、状态归一化
+ *
+ * SPDX-License-Identifier: Apache-2.0
+ * 本文件为本项目编写的 C 实现，以 Apache-2.0 授权。
+ *
+ * 第三方组件与算法来源声明（依据竞赛技术方案 3.2 于源码头部注明）：
+ *  - JPEG 解码：调用 stb_image.h（作者 Sean Barrett 及贡献者），采用公有领域（Unlicense）
+ *    或 MIT 双许可；头文件位于 apps/act_infer/third_party/stb_image.h，保留其原始许可说明。
+ *  - 双线性缩放算法规则：参考 Pillow（PIL fork）ImagingResample 的两趟三角滤波、抗锯齿
+ *    支撑域与 22 位定点舍入规则。Pillow 遵循 MIT-CMU License，版权归 Secret Labs AB、
+ *    Fredrik Lundh 及 Pillow 贡献者所有。本文件未复制 Pillow 源文件。
+ */
 
 #include "act_preprocess.h"
 

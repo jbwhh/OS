@@ -16,7 +16,6 @@
 #   - qemu-system-aarch64
 set -euo pipefail
 
-ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 WORK="${TGOSKITS_DIR:-$HOME/tgoskits}"
 REV="a30dc89"
 
