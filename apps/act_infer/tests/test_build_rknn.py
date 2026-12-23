@@ -16,6 +16,7 @@ BUILD_RKNN = ROOT / "tools" / "build_rknn.py"
 class FakeRKNN:
     instances = []
     config_ret = 0
+    build_ret = 0
     step1_ret = 0
     step1_mode = "normal"
 
@@ -33,7 +34,8 @@ class FakeRKNN:
         return 0
 
     def build(self, **kwargs):
-        return 0
+        self.build_kwargs = kwargs
+        return FakeRKNN.build_ret
 
     def hybrid_quantization_step1(self, **kwargs):
         if FakeRKNN.step1_ret != 0:
@@ -88,6 +90,7 @@ class BuildRknnTest(unittest.TestCase):
     def setUp(self):
         FakeRKNN.instances = []
         FakeRKNN.config_ret = 0
+        FakeRKNN.build_ret = 0
         FakeRKNN.step1_ret = 0
         FakeRKNN.step1_mode = "normal"
         self.tmp = tempfile.TemporaryDirectory()
@@ -162,6 +165,27 @@ class BuildRknnTest(unittest.TestCase):
         FakeRKNN.config_ret = -1
         args = SimpleNamespace(onnx="model file.onnx", out="out/fp16.rknn")
         rc = self.mod.cmd_fp16(args)
+        self.assertNotEqual(rc, 0)
+        self.assertTrue(all(inst.released for inst in FakeRKNN.instances))
+
+    def test_int8_builds_with_dataset_and_checks_return(self):
+        args = SimpleNamespace(onnx="model file.onnx", calib="calib set.txt",
+                               out="out/int8.rknn")
+        rc = self.mod.cmd_int8(args)
+        self.assertEqual(rc, 0)
+        out = self.caller / "out" / "int8.rknn"
+        self.assertTrue(out.is_file())
+        self.assertEqual(out.read_bytes(), b"exported-rknn")
+        self.assertEqual(len(FakeRKNN.instances), 1)
+        self.assertEqual(FakeRKNN.instances[0].build_kwargs.get("dataset"),
+                         "calib set.txt")
+        self.assertTrue(FakeRKNN.instances[0].build_kwargs.get("do_quantization"))
+        self.assertTrue(FakeRKNN.instances[0].released)
+
+        FakeRKNN.instances = []
+        FakeRKNN.build_ret = -7
+        rc = self.mod.cmd_int8(SimpleNamespace(
+            onnx="model file.onnx", calib="calib set.txt", out="out/int8.rknn"))
         self.assertNotEqual(rc, 0)
         self.assertTrue(all(inst.released for inst in FakeRKNN.instances))
 

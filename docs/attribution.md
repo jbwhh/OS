@@ -29,6 +29,8 @@
 | [manbo1234/proj57-starryos-sg2002-act](https://github.com/manbo1234/proj57-starryos-sg2002-act) | **无 LICENSE** | **仅参考思路**（BF16 cvimodel 路线、StarryOS 上运行 model_runner、**ION carveout 内存预留思路与缺口（对方仓库已公开同名 `.patch`）**、热路径日志降级经验），未复制代码；本队在 carveout 分配器上实现了独立的 bump + `live` 计数复位变体 |
 | [maekawatoshiki/altius](https://github.com/maekawatoshiki/altius) | MIT/Apache 双许可 | 备选纯 Rust ONNX 运行时，未采用 |
 | [tonyzhaozh/act](https://github.com/tonyzhaozh/act) | MIT | ACT 论文原始实现，用于理解模型结构 |
+| [I&S-ViT](https://arxiv.org/abs/2311.10126) / [zysxmu/IaS-ViT](https://github.com/zysxmu/IaS-ViT) | 论文（TPAMI 2025）；代码仓库无 LICENSE | 参考 post-LayerNorm 通道尺度重参数化公式（Stage 2），独立实现 `tools/reparam_layernorm.py`，未复制代码 |
+| [RepQ-ViT](https://github.com/zkkli/RepQ-ViT) | Apache-2.0 | 参考 scale reparameterization 公式对照，未复制代码 |
 
 > 所有外部仓库的完整副本存放在开发机 `repos/` 目录（不随交付仓库上传），
 > 仅作对照阅读，交付代码不包含其内容。
@@ -53,7 +55,7 @@
 ### 3.2 AI 生成
 
 - `apps/act_infer/src/*.c` 的初版代码骨架（接口设计、CMake 双后端开关、参数解析）
-- `tools/export_onnx.py`、`export_onnx4d.py`、`make_calib_dataset.py`、`build_rknn.py`、`regress.py`
+- `tools/export_onnx.py`、`export_onnx4d.py`、`make_calib_dataset.py`、`build_rknn.py`、`regress.py`、`reparam_layernorm.py`、`probe_action_head_quant.py`
 - 文档初稿（本文件、`metrics.md`、`deploy.md`）
 
 ### 3.3 人工完成
@@ -73,3 +75,4 @@
 | ONNX 导出 | `onnx.checker` + ORT 推理对比 PyTorch，最大绝对误差 5.2e-08（4D）/ 7.2e-07（5D） |
 | RKNN 转换 | 同帧对比 ORT fp32 输出，计算余弦相似度与最大绝对差 |
 | 回归脚本 | 666 帧全量跑通，输出与实际 `act_infer` 行为一致 |
+| LayerNorm 重参数化工具 | 黄金帧 ONNX 改写前后 FP32 最大绝对差 8.34e-7；主机单测；板端全 int8 A/B 复测 |

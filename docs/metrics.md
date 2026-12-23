@@ -55,9 +55,62 @@ QEMU 数据全部取自归档原始日志 [`apps/act_infer/assets/logs/task3_qem
 
 ```bash
 python3 tools/build_rknn.py fp16   --onnx build/act_4d.onnx --out apps/act_infer/models/act_fp16.rknn
+python3 tools/build_rknn.py int8   --onnx build/act_4d.onnx --out build/rknn/act_int8.rknn \
+                                   --calib build/rknn/calib/dataset.txt
 python3 tools/build_rknn.py hybrid --onnx build/act_4d.onnx --out apps/act_infer/models/act_hybrid.rknn \
                                    --calib build/rknn/calib/dataset.txt
 ```
+
+### 4.1 post-LayerNorm 通道尺度重参数化实验（I&S-ViT / RepQ-ViT）
+
+参考 I&S-ViT（IEEE TPAMI 2025）与 RepQ-ViT（ICCV 2023）的 Stage 2 思路，本仓库
+新增了严格等价的离线重参数化工具与板端 A/B 流程，用于验证“把 post-LayerNorm 激活的
+per-channel 尺度折叠为 layer-wise 尺度”能否改善 RK3588 的全 int8 精度。
+完整实验记录见 [`docs/重参数化实验总结.md`](重参数化实验总结.md)。
+
+- `tools/reparam_layernorm.py`：在 ONNX 上做等价仿射折叠（LayerNorm affine +
+  后续 Linear/MHA 权重偏置 + 位置编码 Add 常量），支持 `--scope final`
+  （仅 `decoder.norm -> action_head`）与 `--scope all`（22 个 LayerNorm / 45 个投影 /
+  13 处位置编码 Add）；改写前后黄金帧 FP32 最大绝对变化 **8.34e-7**。
+- `tools/probe_action_head_quant.py`：离线动作头激活 8-bit 探针（16 帧均匀校准，
+  650 帧评估，方向以同输入 FP32 第一步左右轮速为参考）。
+- `tools/build_rknn.py int8`：同一配置（`kl_divergence` + channel weight）生成全 int8 RKNN。
+
+离线动作头探针（仅动作头输入激活 int8，权重与其余网络保持 FP32）：
+
+| 650 帧离线探针 | 常规 per-tensor int8 | 重参数化后 per-tensor int8 |
+|---|---|---|
+| 归一化 8×3 动作 MAE | 0.023069 | **0.002085**（与 per-channel 量化一致） |
+| 首步方向翻转 | 175 / 650 | **9 / 650** |
+| 其中临界帧（`abs(left-right) < 5e-4`） | 25 / 43 | 8 / 43 |
+| 其中非临界帧 | 150 / 607 | **1 / 607** |
+
+RK3588 板端全 int8 A/B（同一 128 帧校准集、`kl_divergence`、channel weight、core 3，
+666 帧 PIL 预处理输入，RKNN-Toolkit-Lite2 实测）：
+
+| 模型 | 体积 | 666 帧方向翻转 | 临界帧翻转 | 非临界帧翻转 | 动作 MAE（反归一化） |
+|---|---|---|---|---|---|
+| fp16（提交版） | 98 MB | 1/666* | 1/43 | 0/623 | 0.000084 |
+| 全 int8 原始 ONNX | 51 MB | 294/666 | 22/43 | 272/623 | 0.015806 |
+| 全 int8 + final LN 重参数化 | 51 MB | 254/666 | 24/43 | 230/623 | 0.014285 |
+| 全 int8 + 全部 22 个 LN 重参数化 | 51 MB | 225/666 | 23/43 | 202/623 | 0.014787 |
+| auto-hybrid + 全部 LN 重参数化（默认阈值） | 59 MB | 193/666 | 16/43 | 177/623 | 0.014531 |
+
+\* 本表用 PIL 预处理固定输入；C 程序板端 JPEG 解码回归的 fp16 为 8/666（全为临界帧），
+差异来自 JPEG 解码器，与量化无关（见 `docs/regression.md`）。`act_infer` 的 RKNN
+后端按现有契约只接受 FLOAT16/FLOAT32 输入的模型，因此 int8 A/B 只用于精度评估，
+不作为可提交部署路径。
+
+PyTorch 仿真中仅把全部 LayerNorm 输出按 per-channel int8 量化、其余保持 FP32 时，
+动作 MAE 5.6e-5、方向翻转 1/666（与 FP32 基线相同），说明重参数化在离线数学上有效；
+但 RK3588 全 int8 模型还会对权重、注意力/Softmax、GELU、残差与输入激活做量化，
+剩余误差主要由这些量化点主导。**结论：仅 Stage 2 重参数化不能使全 int8 达标，
+提交仍用 fp16**；若继续推进需要 I&S-ViT 的 Stage 1/3 通道量化优化与权重量化，
+或保留混合量化 fp16 回退策略。
+
+> 校准集说明：`tools/make_calib_dataset.py` 当前固定使用 `state=[0,0]`（与推理默认
+> 输入一致）；上述 int8 / 混合量化 / 重参数化数据均基于该固定 state 校准集。
+> 改用 parquet 真实 state 需要重新生成校准集并复测。
 
 ## 6. 官方要求五项指标对照（StarryOS 目标值 + Ubuntu 对照值分列）
 
