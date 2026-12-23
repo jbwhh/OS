@@ -67,6 +67,9 @@ python3 "$ROOT/apps/act_infer/tests/test_build_rknn.py" -v
 echo "== 校准集生成（make_calib_dataset.py）测试"
 python3 "$ROOT/apps/act_infer/tests/test_make_calib_dataset.py" -v
 
+echo "== LayerNorm 重参数化测试"
+python3 "$ROOT/apps/act_infer/tests/test_reparam_layernorm.py" -v
+
 echo "== fetch_frames.sh 测试"
 python3 "$ROOT/apps/act_infer/tests/test_fetch_frames.py" -v
 

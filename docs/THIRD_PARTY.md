@@ -33,6 +33,8 @@
 - `czwdysj/act-starryos-rk3588`：混合量化流程、`core_mask` 用法、板端 benchmark 设计。
 - `czwdysj/act-starryos-deploy`：QEMU ORT 路线、rootfs 注入方式；其 `stats.json` 仅用于**校验**归一化参数。
 - `manbo1234/proj57-starryos-sg2002-act`：BF16 cvimodel 路线、ION carveout 预留思路（对方仓库已公开 `sg2002-starryos-tpu-ion-carveout.patch`）、热路径日志降级经验。本队 SG2002 carveout 为其思路下的分配器变体验证，非首次提出。
+- `zysxmu/IaS-ViT`（无 LICENSE；TPAMI 2025，arXiv:2311.10126）：参考 post-LayerNorm 通道尺度重参数化（Stage 2）公式，本仓库独立实现，未复制代码。
+- `zkkli/RepQ-ViT`（Apache-2.0；ICCV 2023）：scale reparameterization 公式对照，未复制代码。
 
 ## 备选未采用
 

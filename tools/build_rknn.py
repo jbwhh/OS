@@ -1,11 +1,14 @@
-"""ONNX -> RKNN 转换（fp16 与混合量化）。
+"""ONNX -> RKNN 转换（fp16、全 int8 与混合量化）。
 
 用法：
   build_rknn.py fp16  --onnx build/act_4d.onnx --out build/rknn/act_fp16.rknn
+  build_rknn.py int8  --onnx build/act_4d.onnx --out build/rknn/act_int8.rknn \
+                      --calib build/rknn/calib/dataset.txt
   build_rknn.py hybrid --onnx build/act_4d.onnx --out build/rknn/act_hybrid.rknn \
                        --calib build/rknn/calib/dataset.txt
 
-混合量化分两步：step1 产出量化配置 + 逐层分析结果，step2 按 qtable 生成最终 rknn。
+int8 走单步 build(do_quantization=True)；混合量化分两步：step1 产出量化配置 +
+逐层分析结果，step2 按 qtable 生成最终 rknn。
 """
 import argparse
 import json
@@ -79,6 +82,41 @@ def cmd_fp16(args) -> int:
         os.replace(tmp, out)
         size = out.stat().st_size
         print(json.dumps({"status": "ok", "out": args.out, "size": size}, indent=2))
+        return 0
+    finally:
+        rknn.release()
+
+
+def cmd_int8(args) -> int:
+    from rknn.api import RKNN
+
+    rknn = RKNN(verbose=True)
+    try:
+        ret = rknn.config(
+            target_platform=TARGET,
+            optimization_level=3,
+            quantized_algorithm="kl_divergence",
+            quantized_method="channel",
+        )
+        if ret != 0:
+            return _fail(f"config 失败: ret={ret}", 3)
+        ret = rknn.load_onnx(model=args.onnx)
+        if ret != 0:
+            return _fail(f"load_onnx 失败: ret={ret}", 3)
+        ret = rknn.build(do_quantization=True, dataset=args.calib)
+        if ret != 0:
+            return _fail(f"int8 build 失败: ret={ret}", 4)
+        out = Path(args.out)
+        out.parent.mkdir(parents=True, exist_ok=True)
+        tmp = out.with_name(out.name + ".part")
+        ret = rknn.export_rknn(str(tmp))
+        if ret != 0:
+            return _fail(f"export_rknn 失败: ret={ret}", 5)
+        if not tmp.is_file() or tmp.stat().st_size <= 0:
+            return _fail(f"export_rknn 未生成有效文件: {tmp}", 5)
+        os.replace(tmp, out)
+        print(json.dumps({"status": "ok", "out": args.out,
+                          "size": out.stat().st_size}, indent=2))
         return 0
     finally:
         rknn.release()
@@ -168,14 +206,18 @@ def cmd_hybrid(args) -> int:
 def main() -> int:
     ap = argparse.ArgumentParser()
     sub = ap.add_subparsers(dest="cmd", required=True)
-    for name in ("fp16", "hybrid"):
+    for name in ("fp16", "int8", "hybrid"):
         p = sub.add_parser(name)
         p.add_argument("--onnx", required=True)
         p.add_argument("--out", required=True)
-        if name == "hybrid":
+        if name in ("int8", "hybrid"):
             p.add_argument("--calib", required=True)
     args = ap.parse_args()
-    return cmd_fp16(args) if args.cmd == "fp16" else cmd_hybrid(args)
+    if args.cmd == "fp16":
+        return cmd_fp16(args)
+    if args.cmd == "int8":
+        return cmd_int8(args)
+    return cmd_hybrid(args)
 
 
 if __name__ == "__main__":
