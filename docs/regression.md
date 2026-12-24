@@ -15,7 +15,7 @@
 - 新路径消除了历史 8 帧 JPEG 解码差异，**候选达到 666/666**；fp16 仅剩 `frame_000571`（期望 `left`，输出 `straight`，落在 `1e-6` 直行阈值内，非方向翻转）。
 - 实测报告：`build_libjpeg/reports/regress_candidate.json`（候选 666/666）、`build_libjpeg/reports/regress_fp16.json`（fp16 665/666）。
 - `test_libjpeg_backend.c` 固定 Pillow 输出校验和坏文件错误路径；`bash apps/act_infer/tests/run_tests.sh` 全通过。
-- 该结果只验证 `backbone.6.1 + backbone.7.1` 的分组混合量化候选，**不能外推为整块视觉骨干均可 INT8**；未做 StarryOS 端到端验证。
+- 该结果只验证 `backbone.6.1 + backbone.7.1` 的分组混合量化候选，**不能外推为整块视觉骨干均可 INT8**。[StarryOS 真板](task2.md) §3.5 另测黄金帧 2/2，尚未在该系统执行 666 帧回归。
 
 ## 历史 stb_image 结论
 

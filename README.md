@@ -16,7 +16,7 @@
 
 本工作面向差速小车的动作预测任务，把 ACT（Action Chunking Transformer）模型部署到国产操作系统 StarryOS。模型输入单帧相机图像与二维轮速状态 `[left_vel, right_vel]`，输出 8 步动作序列 `[left_vel, right_vel, gripper_target]`。自研 C11 程序 `act_infer` 同时承载 ONNX Runtime（任务三 CPU）与 RKNN（任务二 NPU）两个后端；任务一（SG2002 TPU）使用 TPU-MLIR 转换的 BF16 cvimodel 和板端 `model_runner` 完成推理验证。
 
-在 RK3588 上，已找到并验证一个可部署的分组混合量化方案：基于全部 LayerNorm 重参数化 ONNX，仅 `backbone.6.1` 和 `backbone.7.1` 使用 INT8，其余网络保持 FP16；两条策略规则命中 16 个目标张量，编译图确认 INT8 算子全部位于这两个残差块内，输入 image/state 和输出 action 均为 FLOAT16。PIL 固定输入 666 帧方向错误 **0/666**（0/666 表示 666 帧中错误数为 0，不表示没有进行测试），模型大小 **95,812,046 字节**，板端单流推理约 **17.265 ms**（FP16 约 20.582 ms），C 黄金门禁 **2/2** 通过。历史 stb_image 路径的 C JPEG 回归为 658/666；新增 libjpeg 解码后端后，**候选 C JPEG 回归达到 666/666**，FP16 对照为 665/666（仅剩 `frame_000571` 被 `1e-6` 直行阈值判为 `straight`），原有 8 帧 JPEG 解码差异已消除，并非混合量化新增错误。该结论只适用于 `backbone.6.1 + backbone.7.1`，不能外推为整块视觉骨干均可 INT8；正式 fp16 提交模型未替换，StarryOS 端到端与 parquet 真实 state 校准尚未验证。
+在 RK3588 上，已验证分组混合量化候选：基于全部 LayerNorm 重参数化 ONNX，仅 `backbone.6.1` 和 `backbone.7.1` 使用 INT8，其余网络保持 FP16。模型大小 **95,812,046 字节**。Ubuntu 下固定 PIL 输入 666 帧方向错误数为 **0**，libjpeg C JPEG 回归 **666/666**，单流推理约 **17.265 ms**（FP16 约 20.582 ms）。在 [StarryOS 真板](docs/task2.md) §3.5 上，候选从 JPEG 解码到 RKNN NPU 推理的两帧黄金测试 **2/2** 通过；尚未在 StarryOS 跑 666 帧回归。正式 FP16 模型未替换，parquet 真实 state 校准尚未验证。
 
 ## 关键结果
 
@@ -26,6 +26,7 @@
 |---|---|---|---|---|---|
 | 任务三 QEMU | QEMU 6.2 aarch64 TCG + StarryOS（Debian rootfs） | `act_infer` / ORT CPU fp32 | **板上 C 端**（stb_image 解码 + PIL 缩放 + 归一化） | 2 帧黄金向量 | **2/2（100%）** |
 | 任务二 StarryOS | 鲁班猫5 V2（RK3588）+ StarryOS v1.4 | `act_infer` / RKNN fp16 | **板上 C 端** | 2 帧黄金向量 | **2/2（100%）** |
+| 任务二 StarryOS | 鲁班猫5 V2（RK3588）+ StarryOS v1.4 | `act_infer` / RKNN 分组混合候选 | **板上 C 端**（libjpeg） | 2 帧黄金向量 | **2/2（100%）** |
 | 任务一 StarryOS | LicheeRV Nano（SG2002，256 MB）+ StarryOS | `model_runner`（由 `starry_init` 调用）/ TPU BF16 | **主机预处理 `.npz`** | 2 帧黄金向量 | **2/2（100%）**，数值与 Linux 一致 |
 | 任务一 Linux 对照 | LicheeRV Nano（SG2002）+ Buildroot Linux 5.10 | `model_runner` / TPU BF16 | **主机预处理 `.npz`** | 2 帧黄金向量 | **2/2（100%）**，余弦 0.999993 / 0.999992 |
 | 任务二 Ubuntu 对照 | 鲁班猫5 V2（RK3588）+ Ubuntu 22.04 | `act_infer` / RKNN fp16 | 板上 C 端 | 666 帧（`state` 固定为 `0,0`） | **658/666（98.80%）**；非临界帧 623/623 |
@@ -57,7 +58,7 @@
 ## 已知边界与未闭合项（如实披露）
 
 - **8 帧方向不一致（stb_image 历史基线的来源）**：此前 stb_image 路径在 RK3588 Ubuntu 上的 666 帧回归为 658/666，8 个不一致帧的参考 `|left−right|` 均 ≤ 1.56e-4（接近直行），根因是 stb_image 与 Pillow/libjpeg 的解码差异，而非 fp16 量化。现已新增 `ACT_USE_LIBJPEG=ON` 后端（找不到 libjpeg 自动回退 stb_image），实测候选 C JPEG 回归 **666/666**，FP16 对照 **665/666**（仅剩 `frame_000571` 被 `1e-6` 直行阈值判为 `straight`，非方向翻转），这 8 帧既有 JPEG 解码差异已消除。`5e-4` 临界带只是分析口径，不是官方豁免条件；新结果按官方方向判据记录。详见 [`docs/regression.md`](docs/regression.md) 与 [`docs/preprocess.md`](docs/preprocess.md)。
-- **混合量化候选的适用范围与边界**：已找到并验证一个可部署的分组混合量化方案，基于全部 LayerNorm 重参数化 ONNX，仅将视觉骨干 `backbone.6.1`（5 个张量）与 `backbone.7.1`（11 个张量）设为 INT8，其余全部 FP16；编译图确认 INT8 算子只出现在这两个残差块内，输入/输出均为 FP16。固定 PIL 666 帧为 **0/666** 方向错误（0/666 表示 666 帧中错误数为 0，不表示没有进行测试）、模型精确大小 **95,812,046 字节**、板端单流约 **17.265 ms**（FP16 对照约 20.582 ms）、黄金门禁 **2/2**；C 程序 JPEG 回归历史 stb_image 路径为 658/666，新增 libjpeg 后端后**候选为 666/666**，FP16 对照为 665/666（仅剩 `frame_000571` 被直行阈值判为 `straight`）。整块视觉骨干 INT8 仍不达标（B0/B1 分别 11/666、6/666 方向错误；stem/layer1–4 单独 INT8 均引入新增临界错误），因此该结论只适用于 `backbone.6.1 + backbone.7.1`，不能外推为整块视觉骨干均可 INT8；候选尚未替换正式 fp16 模型，也未做 StarryOS 端到端验证。详见 [`docs/混合量化后续实验总结.md`](docs/混合量化后续实验总结.md) 与 [`docs/metrics.md`](docs/metrics.md) §4.2。
+- **混合量化候选的适用范围与边界**：编译图确认 INT8 算子只出现在 `backbone.6.1`（5 个目标张量）与 `backbone.7.1`（11 个目标张量），输入/输出均为 FP16。Ubuntu 的历史 stb_image 回归为 658/666，改用 libjpeg 后候选为 **666/666**，FP16 对照为 665/666（仅 `frame_000571` 被 `1e-6` 直行阈值判为 `straight`）。整块视觉骨干 INT8 仍不达标（B0/B1 分别有 11/666、6/666 方向错误；stem/layer1–4 单独 INT8 均引入新增临界错误）。详见 [`docs/混合量化后续实验总结.md`](docs/混合量化后续实验总结.md) 与 [`docs/metrics.md`](docs/metrics.md) §4.2。
 - **StarryOS 真板覆盖范围**：RK3588 与 SG2002 的 StarryOS 路径目前实测到两帧黄金向量（外加 Linux 侧重启自检），尚未在 StarryOS 内核内完成 666 帧全量回归和内存指标采集。
 - **任务一未走自研 `act_infer`**：SG2002 路线调用官方 `model_runner` 读取主机预生成的 `.npz`，并用 Python 脚本解析输出（`tools/licheerv/starry_init.c`）；`act_infer` 仅含 ORT 与 RKNN 后端。任务一的板上 JPEG 预处理尚未实现。参考实现 manbo 同样使用 `model_runner` + `.npz`。
 - **任务一增量归属与工程缺口**：SG2002 的 ION carveout 路线（含预留区思路）已由参考项目 manbo 公开实现并提交 `.patch`，且其结果更快（见对比表）。本队采用独立的 bump 分配器与 `live` 计数复位方案做了实测验证，但**可 `git apply` 的驱动源码 diff 尚未导出提交**，仓库内暂提供 DT 修改步骤、构建启动流程与修改说明（`tools/licheerv/README.md`）；此外 `starry_init.c` 调用的 `npz_first.py` 解析脚本也待补入仓库。SG2002 测试时内核日志仍为 `Info` 级别（串口打印开销未排除）。

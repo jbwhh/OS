@@ -144,7 +144,7 @@ PyTorch 仿真中仅把全部 LayerNorm 输出按 per-channel int8 量化、其�
   找不到自动回退 stb_image），实测候选 libjpeg 回归 666/666；历史 stb_image 的 8 帧差异已消除。
   回归报告：`build_libjpeg/reports/regress_candidate.json`、`build_libjpeg/reports/regress_fp16.json`。
 - 部署：`scripts/deploy_board.sh --model <candidate.rknn>` 可部署到独立目录（临时 DEST
-  自检 `pass=2 fail=0`）；StarryOS 端到端尚未验证。
+  自检 `pass=2 fail=0`）；[StarryOS 真板](task2.md) §3.5 另测黄金帧 2/2，推理均值分别为 70.3 / 42.3 ms（各 3 次），未跑 666 帧回归。
 
 > 校准集说明：`tools/make_calib_dataset.py` 当前固定使用 `state=[0,0]`（与推理默认
 > 输入一致）；上述 int8 / 混合量化 / 重参数化数据均基于该固定 state 校准集。

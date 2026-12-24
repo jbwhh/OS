@@ -6,8 +6,9 @@
 |---|---|
 | 鲁班猫5 V2 + Ubuntu 22.04（Linux） | 两帧方向全对；666 帧 98.80%（非临界帧 100%）；17–22 ms |
 | 鲁班猫5 V2 + StarryOS（v1.4 FIT） | 两帧方向全对（left/right），`rc=0`；55.7 / 51.6 ms |
+| 鲁班猫5 V2 + StarryOS（v1.4 FIT，分组混合候选） | 两帧方向全对，`rc=0`；70.3 / 42.3 ms，见 §3.5 |
 
-## 1. 黄金向量与全量回归
+## 1. FP16 历史黄金向量与全量回归
 
 | 帧 | 期望 | Ubuntu + RKNN | StarryOS + RKNN（v1.4） |
 |---|---|---|---|
@@ -97,6 +98,49 @@ booti 0x40080000 - 0x52a881d0
 `/etc/profile.d/act_golden.sh` 曾出现 `ACT_BACKEND=@ACT_BACKEND@`（占位符未替换），
 导致登录自检必然失败。`scripts/inject_rootfs.sh` 现在会替换为 `--backend` 的值；
 手工部署时确认 `ACT_BACKEND=rknn`。
+
+### 3.5 分组混合候选真板复测（2026-12-24）
+
+在 `c3555f2` 上使用上述 v1.4 FIT 和链接 libjpeg 的 `build/act_infer`。
+候选仅对 `backbone.6.1` 和 `backbone.7.1` 使用 INT8。部署前后核对
+`build/rknn/candidates/backbone_tail_int8/model.rknn` 与 `/opt/act_candidate/model`
+的 SHA-256 均为 `8d05a4d79cb0e6610e54bceb35a4f9dd50469517568f143b2585189a8748715d`。
+正式 `/opt/act/model` 保持 FP16。
+
+| JPEG | Ubuntu / StarryOS 首步左、右轮速（打印值一致） | StarryOS 方向 | 预处理 | 加载 | 推理（3 次均值） | rc |
+|---|---|---|---:|---:|---:|---:|
+| `frame_000000` | `-0.001526 / +0.007324` | left | 5.2 ms | 2855.6 ms | 70.3 ms | 0 |
+| `frame_000227` | `+0.006201 / -0.000391` | right | 5.3 ms | 1603.6 ms | 42.3 ms | 0 |
+
+复测时使用独立目录，含 `act_infer`、`model`、`stats.json`、两张 JPEG、
+`run_guest.sh` 和 `lib/{librknnrt.so,libonnxruntime.so.1}`。先在 Ubuntu 执行
+`/opt/act_candidate/run_guest.sh rknn`，确认 `ACT_GOLDEN_RESULT pass=2 fail=0`。
+原始 `starry_init.c` 固定读取 `/opt/act`，不能直接复用正式启动程序。
+从仓库根目录单独编译候选启动程序：
+
+```bash
+sed 's|/opt/act/|/opt/act_candidate/|g;s|"/usr/lib"|"/opt/act_candidate/lib:/usr/lib:/usr/lib/aarch64-linux-gnu"|' \
+  tools/lubancat/starry_init.c | sudo gcc -static -O2 -x c - -o /opt/act_candidate/starry_init
+```
+
+核对 FIT 大小和 MD5 与 §3.1 一致后，按 §3.3 手工启动，仅将 `init=` 改为
+`init=/opt/act_candidate/starry_init`，不保存 U-Boot 环境。串口节选（省略中间日志）：
+
+```text
+STARRY_TASK2_START
+[ 63.839260 1:4294967350 starry_kernel::pseudofs::dev::card1:635] rknpu_driver_ioctl: op = Submit
+backend=rknn-npu image=/opt/act_candidate/frame_000000.jpg
+direction=left
+STARRY_TASK2_DONE 000000 rc=0
+backend=rknn-npu image=/opt/act_candidate/frame_000227.jpg
+direction=right
+STARRY_TASK2_DONE 000227 rc=0
+STARRY_TASK2_ALL_DONE
+```
+
+`starry_init` 只打印返回码，不检查方向。此处对照黄金方向逐帧核验，结果 **2/2**。
+测试后自动重启，串口回到 `lubancat login:`。**666/666 是 Ubuntu 的 libjpeg
+回归结果**，本次没有在 StarryOS 跑全量回归，也不能据两帧计时认定提速。
 
 ## 4. 上游建议
 
