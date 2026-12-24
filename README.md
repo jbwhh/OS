@@ -31,7 +31,7 @@
 | 任务一 Linux 对照 | LicheeRV Nano（SG2002）+ Buildroot Linux 5.10 | `model_runner` / TPU BF16 | **主机预处理 `.npz`** | 2 帧黄金向量 | **2/2（100%）**，余弦 0.999993 / 0.999992 |
 | 任务二 Ubuntu 对照 | 鲁班猫5 V2（RK3588）+ Ubuntu 22.04 | `act_infer` / RKNN fp16 | 板上 C 端 | 666 帧（`state` 固定为 `0,0`） | **658/666（98.80%）**；非临界帧 623/623 |
 | 任务二 Ubuntu 对照 | 同上 | `act_infer` / ORT CPU fp32 | 板上 C 端 | 666 帧（`state` 固定为 `0,0`） | **658/666（98.80%）**；8 个误判帧与 RKNN 完全相同 |
-| 任务二 Ubuntu 对照 | 同上 | `act_infer` / RKNN **当前已验证混合候选**（重参数化 ONNX，仅 `backbone.6.1`/`backbone.7.1` INT8，其余 FP16） | 板上 C 端 / 固定 PIL 评测 | 666 帧（`state` 固定为 `0,0`） | 固定 PIL **0/666**；C JPEG **658/666**（8 差异帧与 fp16 基线相同，非临界 623/623）；黄金门禁 **2/2** |
+| 任务二 Ubuntu 对照 | 同上 | `act_infer` / RKNN **当前已验证混合候选**（重参数化 ONNX，仅 `backbone.6.1`/`backbone.7.1` INT8，其余 FP16） | 板上 C 端 / 固定 PIL 评测 | 666 帧（`state` 固定为 `0,0`） | 固定 PIL **0/666**；历史 stb_image **658/666**；libjpeg **666/666**；黄金门禁 **2/2** |
 
 ### 性能与资源（区分目标 OS 与对照环境）
 
@@ -44,7 +44,7 @@
 | RK3588 + Ubuntu，ORT CPU | `OrtRun` 稳态 **72 ms** | 550 ms | **294 MB**（原记录口径） | ONNX 193.26 MiB | 370 KB |
 | SG2002 Linux / StarryOS，TPU BF16 | **86.2 ms**（Linux）/ **92.4、91.2 ms**（StarryOS，单次） | 未单独记录 | 未测（待补测） | 约 96 MB（ION 申请约 94.2 MiB） | 系统工具 `model_runner`（大小未记录） |
 
-数据来源：QEMU 取自归档日志 [`task3_qemu_pass.log`](apps/act_infer/assets/logs/task3_qemu_pass.log)（`ca1c664`，2026-12-05）；RK3588 与 SG2002 取自 [`docs/metrics.md`](docs/metrics.md)、[`docs/task1.md`](docs/task1.md)、[`docs/task2.md`](docs/task2.md)。混合量化候选的完整配置、编译图边界、逐帧报告与复现命令见 [`docs/混合量化后续实验总结.md`](docs/混合量化后续实验总结.md)（模型产物位于 `build/rknn/candidates/backbone_tail_int8/`，不随仓库分发；固定 PIL 与 C JPEG 是两套口径）。
+数据来源：QEMU 取自归档日志 [`task3_qemu_pass.log`](apps/act_infer/assets/logs/task3_qemu_pass.log)（`ca1c664`，2026-12-05）；RK3588 与 SG2002 取自 [`docs/metrics.md`](docs/metrics.md)、[`docs/task1.md`](docs/task1.md)、[`docs/task2.md`](docs/task2.md)。混合量化候选的完整配置、编译图边界、逐帧报告与复现命令见 [`docs/混合量化后续实验总结.md`](docs/混合量化后续实验总结.md)；失败原因、修复依据和边界见 [`docs/混合量化问题分析与修复报告.md`](docs/混合量化问题分析与修复报告.md)（模型产物位于 `build/rknn/candidates/backbone_tail_int8/`，不随仓库分发；固定 PIL 与 C JPEG 是两套口径）。
 
 ### 黄金向量（官方 `infer.ipynb` 标注）
 
