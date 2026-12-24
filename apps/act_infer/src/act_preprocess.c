@@ -4,8 +4,10 @@
  * 本文件为本项目编写的 C 实现，以 Apache-2.0 授权。
  *
  * 第三方组件与算法来源声明（依据竞赛技术方案 3.2 于源码头部注明）：
- *  - JPEG 解码：调用 stb_image.h（作者 Sean Barrett 及贡献者），采用公有领域（Unlicense）
- *    或 MIT 双许可；头文件位于 apps/act_infer/third_party/stb_image.h，保留其原始许可说明。
+ *  - JPEG 解码：默认优先使用系统 libjpeg/libjpeg-turbo（与 Pillow/libjpeg 对齐），
+ *    未安装 libjpeg 时回退 stb_image.h；可用 CMake -DACT_USE_LIBJPEG=OFF 强制回退。
+ *    stb_image.h（作者 Sean Barrett 及贡献者）采用公有领域（Unlicense）或 MIT 双许可；
+ *    头文件位于 apps/act_infer/third_party/stb_image.h，保留其原始许可说明。
  *  - 双线性缩放算法规则：参考 Pillow（PIL fork）ImagingResample 的两趟三角滤波、抗锯齿
  *    支撑域与 22 位定点舍入规则。Pillow 遵循 MIT-CMU License，版权归 Secret Labs AB、
  *    Fredrik Lundh 及 Pillow 贡献者所有。本文件未复制 Pillow 源文件。
@@ -15,9 +17,15 @@
 
 #include <limits.h>
 #include <math.h>
+#include <setjmp.h>
 #include <stdint.h>
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+
+#if defined(ACT_USE_LIBJPEG)
+#include <jpeglib.h>
+#endif
 
 #define STB_IMAGE_IMPLEMENTATION
 #define STBI_ONLY_JPEG
@@ -30,9 +38,96 @@
 static const float MEAN[3] = {0.485f, 0.456f, 0.406f};
 static const float STD[3] = {0.229f, 0.224f, 0.225f};
 
+#if defined(ACT_USE_LIBJPEG)
+/* libjpeg-turbo 的 IDCT 与 Pillow 所用 libjpeg 一致；错误必须回传 NULL，不能终止进程。 */
+typedef struct {
+    struct jpeg_error_mgr pub;
+    jmp_buf jb;
+} ActJpegError;
+
+static void act_jpeg_error_exit(j_common_ptr cinfo)
+{
+    ActJpegError *err = (ActJpegError *)cinfo->err;
+    char msg[JMSG_LENGTH_MAX];
+    (*cinfo->err->format_message)(cinfo, msg);
+    fprintf(stderr, "[preprocess] JPEG decode error: %s\n", msg);
+    longjmp(err->jb, 1);
+}
+
+static unsigned char *act_load_image_libjpeg(const char *path, int *width,
+                                             int *height, int *channels)
+{
+    FILE *fp = NULL;
+    unsigned char *data = NULL;
+    struct jpeg_decompress_struct cinfo;
+    ActJpegError jerr;
+    int cinfo_created = 0;
+
+    if (!path) return NULL;
+    fp = fopen(path, "rb");
+    if (!fp) return NULL;
+
+    cinfo.err = jpeg_std_error(&jerr.pub);
+    jerr.pub.error_exit = act_jpeg_error_exit;
+    if (setjmp(jerr.jb)) {
+        if (cinfo_created) jpeg_destroy_decompress(&cinfo);
+        free(data);
+        fclose(fp);
+        return NULL;
+    }
+
+    jpeg_create_decompress(&cinfo);
+    cinfo_created = 1;
+    jpeg_stdio_src(&cinfo, fp);
+    if (jpeg_read_header(&cinfo, TRUE) != JPEG_HEADER_OK) {
+        longjmp(jerr.jb, 1);
+    }
+    cinfo.out_color_space = JCS_RGB;
+    if (!jpeg_start_decompress(&cinfo)) {
+        longjmp(jerr.jb, 1);
+    }
+    if (cinfo.output_width == 0 || cinfo.output_height == 0 ||
+        cinfo.output_width > ACT_MAX_INPUT_DIM ||
+        cinfo.output_height > ACT_MAX_INPUT_DIM ||
+        cinfo.output_components != 3) {
+        longjmp(jerr.jb, 1);
+    }
+    const size_t row_stride = (size_t)cinfo.output_width * 3u;
+    if (row_stride / 3u != cinfo.output_width ||
+        (size_t)cinfo.output_height > SIZE_MAX / row_stride) {
+        longjmp(jerr.jb, 1);
+    }
+    data = (unsigned char *)malloc(row_stride * (size_t)cinfo.output_height);
+    if (!data) {
+        fprintf(stderr, "[preprocess] JPEG output allocation failed\n");
+        longjmp(jerr.jb, 1);
+    }
+    while (cinfo.output_scanline < cinfo.output_height) {
+        JSAMPROW row = data + (size_t)cinfo.output_scanline * row_stride;
+        if (jpeg_read_scanlines(&cinfo, &row, 1) != 1) {
+            longjmp(jerr.jb, 1);
+        }
+    }
+    if (!jpeg_finish_decompress(&cinfo)) {
+        longjmp(jerr.jb, 1);
+    }
+    const int out_w = (int)cinfo.output_width;
+    const int out_h = (int)cinfo.output_height;
+    jpeg_destroy_decompress(&cinfo);
+    fclose(fp);
+    if (width) *width = out_w;
+    if (height) *height = out_h;
+    if (channels) *channels = 3;
+    return data;
+}
+#endif
+
 unsigned char *act_load_image(const char *path, int *width, int *height,
                              int *channels)
 {
+#if defined(ACT_USE_LIBJPEG)
+    return act_load_image_libjpeg(path, width, height, channels);
+#else
     int w = 0, h = 0, c = 0;
     unsigned char *data = stbi_load(path, &w, &h, &c, 3);
     if (!data) {
@@ -42,6 +137,7 @@ unsigned char *act_load_image(const char *path, int *width, int *height,
     if (height) *height = h;
     if (channels) *channels = 3;
     return data;
+#endif
 }
 
 void act_free_image(unsigned char *data) { stbi_image_free(data); }

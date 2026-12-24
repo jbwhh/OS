@@ -18,6 +18,19 @@ echo "== 编译并运行 C 核心测试"
     -lm -o "$BUILD/test_core"
 "$BUILD/test_core" "$ROOT/apps/act_infer/assets/stats.json"
 
+if pkg-config --exists libjpeg 2>/dev/null || [ -f /usr/include/jpeglib.h ]; then
+    echo "== 编译并运行 libjpeg 解码后端测试"
+    "$CC" "${CFLAGS[@]}" -DACT_USE_LIBJPEG=1 \
+        "$ROOT/apps/act_infer/tests/test_libjpeg_backend.c" \
+        "$ROOT/apps/act_infer/src/act_preprocess.c" \
+        -lm -ljpeg -o "$BUILD/test_libjpeg_backend"
+    "$BUILD/test_libjpeg_backend" \
+        "$ROOT/apps/act_infer/assets/frame_000000.jpg" \
+        "$ROOT/apps/act_infer/assets/frame_000227.jpg"
+else
+    echo "== 跳过 libjpeg 后端测试（系统无 libjpeg，stb 回退路径已由 test_core 覆盖）"
+fi
+
 echo "== 编译 CLI stub 测试程序"
 "$CC" "${CFLAGS[@]}" -DACT_WITH_ORT=1 \
     "$ROOT/apps/act_infer/src/act_main.c" \
@@ -66,6 +79,9 @@ python3 "$ROOT/apps/act_infer/tests/test_reparam_layernorm.py" -v
 
 echo "== RKNN 混合实验评测工具测试"
 python3 "$ROOT/apps/act_infer/tests/test_eval_rknn_mixed.py" -v
+
+echo "== RKNN 编译图摘要测试"
+python3 "$ROOT/apps/act_infer/tests/test_summarize_rknn_graph.py" -v
 
 echo "== 候选模型独立构建脚本测试"
 python3 "$ROOT/apps/act_infer/tests/test_build_candidate.py" -v

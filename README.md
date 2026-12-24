@@ -16,7 +16,7 @@
 
 本工作面向差速小车的动作预测任务，把 ACT（Action Chunking Transformer）模型部署到国产操作系统 StarryOS。模型输入单帧相机图像与二维轮速状态 `[left_vel, right_vel]`，输出 8 步动作序列 `[left_vel, right_vel, gripper_target]`。自研 C11 程序 `act_infer` 同时承载 ONNX Runtime（任务三 CPU）与 RKNN（任务二 NPU）两个后端；任务一（SG2002 TPU）使用 TPU-MLIR 转换的 BF16 cvimodel 和板端 `model_runner` 完成推理验证。
 
-在 RK3588 上，量化方案以方向一致性优先于模型体积：早期 w8a8 与 auto-hybrid 出现方向错误，因此提交主模型选用 fp16（97.15 MiB）。另外，基于全部 LayerNorm 重参数化 ONNX 的**当前已验证混合量化候选**（仅 `backbone.6.1`/`backbone.7.1` INT8，其余 FP16，95,812,046 B）在固定 PIL 666 帧上为 0/666 方向错误、C JPEG 回归 658/666（8 个差异帧与 fp16 基线相同，JPEG 路径未达到 666/666）、黄金门禁 2/2、1000 次单流实测 17.821 ms；该候选**未替换正式 fp16 模型，也不代表整块视觉骨干都适合 INT8**。两帧官方黄金向量在 QEMU、RK3588 StarryOS 与 SG2002 上方向均正确；666 帧 C JPEG 回归在 RK3588 的 Ubuntu Linux 上整体一致率为 98.80%（658/666），差异来源与适用边界见下文说明。
+在 RK3588 上，已找到并验证一个可部署的分组混合量化方案：基于全部 LayerNorm 重参数化 ONNX，仅 `backbone.6.1` 和 `backbone.7.1` 使用 INT8，其余网络保持 FP16；两条策略规则命中 16 个目标张量，编译图确认 INT8 算子全部位于这两个残差块内，输入 image/state 和输出 action 均为 FLOAT16。PIL 固定输入 666 帧方向错误 **0/666**（0/666 表示 666 帧中错误数为 0，不表示没有进行测试），模型大小 **95,812,046 字节**，板端单流推理约 **17.265 ms**（FP16 约 20.582 ms），C 黄金门禁 **2/2** 通过。历史 stb_image 路径的 C JPEG 回归为 658/666；新增 libjpeg 解码后端后，**候选 C JPEG 回归达到 666/666**，FP16 对照为 665/666（仅剩 `frame_000571` 被 `1e-6` 直行阈值判为 `straight`），原有 8 帧 JPEG 解码差异已消除，并非混合量化新增错误。该结论只适用于 `backbone.6.1 + backbone.7.1`，不能外推为整块视觉骨干均可 INT8；正式 fp16 提交模型未替换，StarryOS 端到端与 parquet 真实 state 校准尚未验证。
 
 ## 关键结果
 
@@ -39,7 +39,7 @@
 | QEMU + StarryOS，ORT CPU（TCG） | **约 17.0 s**（两帧各 3 次均值 17.06 / 17.02 s） | 44.3 s / 23.8 s | VmHWM 最大 **337,756 kB**（约 330 MiB） | ONNX **193.26 MiB**（202,647,626 B） | 双后端二进制 370 KB |
 | RK3588 + StarryOS v1.4，RKNN fp16 | **55.7 / 51.6 ms**（3 次均值） | 3.0 s / 1.8 s | 未单独记录（待补测） | RKNN **97.15 MiB**（101,865,934 B） | 370 KB |
 | RK3588 + Ubuntu，RKNN fp16 | `rknn_run`：**17–19 ms**（短跑）/ **22.5 ms**（1000 次连续）/ **20.9 ms**（批量回归均值） | 210 ms | **110.2 MiB 稳态 / 206.9 MiB 峰值** | 97.15 MiB（101,865,934 B） | 370 KB |
-| RK3588 + Ubuntu，RKNN 混合候选（仅 `backbone.6.1`/`backbone.7.1` INT8，其余 FP16） | 1000 次单流 **17.821 ms**（本次复核 17.3–17.4 ms；fp16 对照 20.6–20.7 ms） | 约 200 ms | 约 105,540–109,200 kB 稳态 / 195,908–198,412 kB 峰值 | **95,812,046 B**（约 91.37 MiB） | 370 KB |
+| RK3588 + Ubuntu，RKNN 混合候选（仅 `backbone.6.1`/`backbone.7.1` INT8，其余 FP16） | stb_image 路径 1000 次单流 **17.265 ms**；libjpeg 路径本次 **19.135 ms**（FP16 对照约 20.582 ms） | 约 200 ms | 约 105,540–109,200 kB 稳态 / 195,908–198,412 kB 峰值 | **95,812,046 B**（约 91.37 MiB） | 370 KB |
 | RK3588 + Ubuntu，ORT CPU | `OrtRun` 稳态 **72 ms** | 550 ms | **294 MB**（原记录口径） | ONNX 193.26 MiB | 370 KB |
 | SG2002 Linux / StarryOS，TPU BF16 | **86.2 ms**（Linux）/ **92.4、91.2 ms**（StarryOS，单次） | 未单独记录 | 未测（待补测） | 约 96 MB（ION 申请约 94.2 MiB） | 系统工具 `model_runner`（大小未记录） |
 
@@ -56,8 +56,8 @@
 
 ## 已知边界与未闭合项（如实披露）
 
-- **8 帧方向不一致（98.80% 的来源）**：666 帧回归在 RK3588 的 **Ubuntu Linux** 上完成，且参考与推理均固定 `state=[0,0]`（与官方 `infer.ipynb` 默认 `STATE=None` 一致）。8 个不一致帧的参考 `|left−right|` 均 ≤ 1.56e-4（接近直行）；缩放算子在相同输入像素下与 PIL 逐位一致（`max diff = 0`），端到端差异来自 `stb_image` 与 libjpeg 的解码差（最大 2 个 uint8 LSB），而非 fp16 量化（fp32 的 ORT 与 fp16 的 RKNN 错在同一批帧）。`5e-4` 临界带只是分析口径，**不是官方豁免条件**——按官方判据当前就是 658/666，下一步应换用 libjpeg 解码消除差异，而不是依赖“非临界帧 100%”解释。详见 [`docs/regression.md`](docs/regression.md) 与 [`docs/preprocess.md`](docs/preprocess.md)。
-- **混合量化候选的适用范围与边界**：当前已验证候选基于全部 LayerNorm 重参数化 ONNX，仅将视觉骨干 `backbone.6.1`（5 个张量）与 `backbone.7.1`（11 个张量）设为 INT8，其余全部 FP16；编译图确认 INT8 算子只出现在这两个残差块内，输入/输出均为 FP16。固定 PIL 666 帧为 **0/666** 方向错误、模型精确大小 **95,812,046 字节**、1000 次单流实测 **17.821 ms**（复核 17.3–17.4 ms）、黄金门禁 **2/2**；C 程序 JPEG 回归为 **658/666**，8 个差异帧与 fp16 基线完全相同，**JPEG 路径未达到 666/666**。整块视觉骨干 INT8 仍不达标（B0/B1 分别 11/666、6/666 方向错误；stem/layer1–4 单独 INT8 均引入新增临界错误），因此**该结果不代表整块视觉骨干都适合 INT8**；候选尚未替换正式 fp16 模型，也未做 StarryOS 端到端验证。详见 [`docs/混合量化后续实验总结.md`](docs/混合量化后续实验总结.md) 与 [`docs/metrics.md`](docs/metrics.md) §4.2。
+- **8 帧方向不一致（stb_image 历史基线的来源）**：此前 stb_image 路径在 RK3588 Ubuntu 上的 666 帧回归为 658/666，8 个不一致帧的参考 `|left−right|` 均 ≤ 1.56e-4（接近直行），根因是 stb_image 与 Pillow/libjpeg 的解码差异，而非 fp16 量化。现已新增 `ACT_USE_LIBJPEG=ON` 后端（找不到 libjpeg 自动回退 stb_image），实测候选 C JPEG 回归 **666/666**，FP16 对照 **665/666**（仅剩 `frame_000571` 被 `1e-6` 直行阈值判为 `straight`，非方向翻转），这 8 帧既有 JPEG 解码差异已消除。`5e-4` 临界带只是分析口径，不是官方豁免条件；新结果按官方方向判据记录。详见 [`docs/regression.md`](docs/regression.md) 与 [`docs/preprocess.md`](docs/preprocess.md)。
+- **混合量化候选的适用范围与边界**：已找到并验证一个可部署的分组混合量化方案，基于全部 LayerNorm 重参数化 ONNX，仅将视觉骨干 `backbone.6.1`（5 个张量）与 `backbone.7.1`（11 个张量）设为 INT8，其余全部 FP16；编译图确认 INT8 算子只出现在这两个残差块内，输入/输出均为 FP16。固定 PIL 666 帧为 **0/666** 方向错误（0/666 表示 666 帧中错误数为 0，不表示没有进行测试）、模型精确大小 **95,812,046 字节**、板端单流约 **17.265 ms**（FP16 对照约 20.582 ms）、黄金门禁 **2/2**；C 程序 JPEG 回归历史 stb_image 路径为 658/666，新增 libjpeg 后端后**候选为 666/666**，FP16 对照为 665/666（仅剩 `frame_000571` 被直行阈值判为 `straight`）。整块视觉骨干 INT8 仍不达标（B0/B1 分别 11/666、6/666 方向错误；stem/layer1–4 单独 INT8 均引入新增临界错误），因此该结论只适用于 `backbone.6.1 + backbone.7.1`，不能外推为整块视觉骨干均可 INT8；候选尚未替换正式 fp16 模型，也未做 StarryOS 端到端验证。详见 [`docs/混合量化后续实验总结.md`](docs/混合量化后续实验总结.md) 与 [`docs/metrics.md`](docs/metrics.md) §4.2。
 - **StarryOS 真板覆盖范围**：RK3588 与 SG2002 的 StarryOS 路径目前实测到两帧黄金向量（外加 Linux 侧重启自检），尚未在 StarryOS 内核内完成 666 帧全量回归和内存指标采集。
 - **任务一未走自研 `act_infer`**：SG2002 路线调用官方 `model_runner` 读取主机预生成的 `.npz`，并用 Python 脚本解析输出（`tools/licheerv/starry_init.c`）；`act_infer` 仅含 ORT 与 RKNN 后端。任务一的板上 JPEG 预处理尚未实现。参考实现 manbo 同样使用 `model_runner` + `.npz`。
 - **任务一增量归属与工程缺口**：SG2002 的 ION carveout 路线（含预留区思路）已由参考项目 manbo 公开实现并提交 `.patch`，且其结果更快（见对比表）。本队采用独立的 bump 分配器与 `live` 计数复位方案做了实测验证，但**可 `git apply` 的驱动源码 diff 尚未导出提交**，仓库内暂提供 DT 修改步骤、构建启动流程与修改说明（`tools/licheerv/README.md`）；此外 `starry_init.c` 调用的 `npz_first.py` 解析脚本也待补入仓库。SG2002 测试时内核日志仍为 `Info` 级别（串口打印开销未排除）。
@@ -170,7 +170,7 @@ sudo DEST=/opt/act_candidate bash scripts/deploy_board.sh --backend rknn \
   --model build/rknn/candidates/backbone_tail_int8/model.rknn
 ```
 
-候选固定 PIL 666 帧 0/666、模型 95,812,046 B、单流 17.821 ms（复核 17.3–17.4 ms）、黄金门禁 2/2；C JPEG 回归 658/666，8 个差异帧与 fp16 基线相同（**JPEG 路径未达到 666/666**）。该结果仅覆盖两个残差块，**不代表整块视觉骨干适合 INT8**。
+已找到并验证一个可部署的分组混合量化方案：固定 PIL 666 帧方向错误 **0/666**（0/666 表示 666 帧中错误数为 0，不表示没有进行测试）、模型 95,812,046 B、板端单流约 **17.265 ms**（FP16 对照约 20.582 ms）、黄金门禁 2/2；C JPEG 回归历史 stb_image 路径为 658/666，新增 libjpeg 后端后**候选达到 666/666**，FP16 对照为 665/666（仅剩 `frame_000571` 被直行阈值判为 `straight`），原有 8 帧 JPEG 解码差异已消除，原因是解码器而非混合量化新增错误。该结论只适用于 `backbone.6.1 + backbone.7.1`，不能外推为整块视觉骨干均可 INT8。
 
 ### 4. QEMU + StarryOS 验证（任务三）
 

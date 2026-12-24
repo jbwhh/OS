@@ -15,6 +15,8 @@
 - `librknnrt.so`、`rknn_api.h` 版权归 Rockchip，仅用于比赛目标的 RK3588 平台推理，
   再分发需遵循 Rockchip SDK 条款。
 - 上述组件均为二进制或单头文件，不参与本仓库源码的 Apache-2.0 授权。
+- JPEG 解码默认优先使用系统 `libjpeg` / `libjpeg-turbo`（`ACT_USE_LIBJPEG=ON`，不随仓库分发），
+  找不到库时自动回退随仓库附带的 `stb_image.h`；`ACT_USE_LIBJPEG=OFF` 可强制回退。
 
 详细借鉴与出处逐条记录见 [`docs/attribution.md`](../docs/attribution.md)
 与 [`docs/THIRD_PARTY.md`](../docs/THIRD_PARTY.md)。

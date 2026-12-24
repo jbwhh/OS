@@ -8,9 +8,12 @@
 
 `apps/act_infer/src/act_preprocess.c` 做了三件事：
 
-1. **JPEG 解码**：`stb_image`（单头文件，公有领域 / MIT）
-2. **缩放 320×240 → 224×224**：参考 PIL `ImagingResample` 的两趟三角滤波规则，C 代码重写
-3. **ImageNet 归一化**：`(v/255 - mean) / std`
+1. **JPEG 解码**：默认优先使用系统 `libjpeg` / `libjpeg-turbo`（与 Pillow/libjpeg 对齐）；找不到库时自动回退 `stb_image`（单头文件，公有领域 / MIT）。
+   通过 CMake 的 `-DACT_USE_LIBJPEG=ON|OFF` 控制，默认 `ON`；`-DACT_USE_LIBJPEG=OFF` 可强制使用 stb_image 回退。
+2. **缩放 320×240 → 224×224**：参考 PIL `ImagingResample` 的两趟三角滤波规则，C 代码重写。
+3. **ImageNet 归一化**：`(v/255 - mean) / std`。
+
+libjpeg 错误路径使用自定义 `error_exit`，坏 JPEG 或读取失败返回 `NULL`，不终止进程；输出形状仍严格校验，方向和 dtype 判据未改动。
 
 ## 2. 缩放算子的定点复刻
 
@@ -25,9 +28,9 @@
 | 定点量化 | `PRECISION_BITS = 32 - 8 - 2 = 22`；`kk = (int)(±0.5 + w * (1<<22))`，负数侧用 `-0.5` |
 | 累加舍入 | `ss` 从 `1 << (PRECISION_BITS-1)` 起（0.5 的定点表示），`clip8 = ss >> 22` |
 
-## 3. 实测一致性（4 帧抽样像素对比）
+## 3. 实测一致性
 
-用 4 帧官方数据对比 `torchvision`（PIL）路径：
+缩放层历史上已用 4 帧官方数据对比 `torchvision`（PIL）路径：
 
 | 测试项 | 结果 |
 |---|---|
@@ -37,24 +40,51 @@
 
 **结论必须分两层说**：
 - **缩放层**：当输入像素相同时，自研 C resize 与 PIL **逐位一致（max diff = 0）**。
-- **端到端预处理**：由于 JPEG 解码器不同，最终归一化前的 uint8 图像存在**最大 2 LSB** 的像素差（约 1.9–2.4% 像素不完全相同），**不能笼统写成“端到端 ≤ 1 LSB 或逐位对齐”**。（此前多份文档写“≤1 LSB”系把早期个别测试观察值当成了最大误差上限，已依据 `max diff = 2` 的实测记录更正。）
+- **端到端预处理**：使用 stb_image 时，由于 JPEG 解码器不同，最终归一化前的 uint8 图像存在**最大 2 LSB** 的像素差（约 1.9–2.4% 像素不完全相同），不能笼统写成“端到端 ≤ 1 LSB 或逐位对齐”。
 
-## 4. 解码器差异的来源与消除方式
+新增 libjpeg 后端在板上实测：关键帧 `frame_000000`、`frame_000227` 及此前出现方向差异的帧，**解码后的 RGB 像素与 Pillow `convert('RGB')` 逐字节一致（max diff = 0）**。同时通过 `test_libjpeg_backend.c` 固定 Pillow 输出校验和坏文件错误路径测试。
 
-JPEG 规范不约束唯一的 IDCT 实现：libjpeg 的整数近似与 stb_image 的浮点实现都属于合法解码器，差异在 ±2 个 8-bit LSB 内。
+## 4. 解码器差异的来源与消除实现
 
-**差异在工程上是可以消除的**：将 `act_preprocess.c` 中的 `stb_image` 替换为 libjpeg（`jpeg_read_scanlines`，并匹配参考的解码配置），即可使进入缩放器的像素与 PIL 解码结果一致，从而端到端对齐 torchvision。当前选择 `stb_image` 是为了保持单头文件、免额外链接库的部署便利，**代价就是下文第 5 节中残留的 8 帧方向不一致**——这不是“物理上无法消除”，而是“为了部署轻便暂未替换依赖”的取舍。考虑模型本体已占 97–193 MiB，引入 libjpeg（约数百 KB 量级）代价很小。
+JPEG 规范不约束唯一的 IDCT 实现：libjpeg/libjpeg-turbo 的整数近似与 stb_image 的实现都属于合法解码器，stb_image 路径的输入像素差异可达 ±2 个 8-bit LSB。
 
-## 5. 对方向判定的实际影响与后续修正优先级
+本次已将消除方案落实为可配置实现：
+- `ACT_USE_LIBJPEG=ON`（默认）：`find_package(JPEG QUIET)` 找到系统 libjpeg 时编译 libjpeg 后端并链接 `libjpeg.so`；
+- 找不到 libjpeg：保留 stb_image 回退，不阻塞构建；
+- `ACT_USE_LIBJPEG=OFF`：显式回退 stb_image。
+- 没有为了通过测试而修改 dtype、形状校验或 `1e-6` 直行方向判据。
 
-用全量 666 帧回归（RK3588 Ubuntu，`state=0,0`，见 `docs/regression.md`）：
+## 5. 对方向判定的实际影响：新旧路径结果
 
-- **整体方向一致率 98.80%（658/666）** —— 这是按官方判据的成绩。
-- 8 个不一致帧全部落在参考 `|left-right| < 5e-4` 范围内（共 43 帧），8 帧的参考 `|L−R|` 实际在 **2.64e-5 ～ 1.56e-4** 之间。
-- **fp32 ORT 与 fp16 RKNN 的 8 个不一致帧完全重合** —— 两者量化精度不同却错在相同帧上，且缩放算子本身已证明 `max diff = 0`，因此可推断这 8 帧差异来自 **stb_image 与参考解码器的 JPEG 输入像素差**，而非 RKNN fp16 量化。
-- **口径声明**：`5e-4` 不是官方豁免线。虽然这些帧物理上接近直行，按赛题“方向与参考一致”的评分文字仍记为方向不一致。`非临界帧 100%` 仅作为误差机理分析的辅助指标保留，不替代 98.80% 的整体指标。
+666 帧回归均在 RK3588 Ubuntu、`state=[0,0]`、C 程序直接读取 JPEG 原图下完成。
 
-**后续修正优先级**（按能否直接提高官方指标排序）：
-1. **最高优先级：改用 libjpeg 解码**（链接 `libjpeg` / `libjpeg-turbo`，替换 `stbi_load` 解码入口），然后在 666 帧上重跑回归，验证能否达到 **666/666**；若仍有残余不一致，再检查颜色空间转换与 IDCT 舍入配置并如实报告剩余误差。
-2. 辅助核对：保留 `--dump-image` 导出板上预处理后的 `224×224` 像素矩阵，与主机 PIL 解码+缩放结果逐像素比对，量化替换解码器前后的残差分布。
-3. 在 libjpeg 对照验证完成之前，对官方只报告整体一致率与误判帧明细，不以临界帧口径申请豁免。
+| 解码路径 | 分组混合量化候选（`backbone.6.1 + backbone.7.1` INT8，其余 FP16） | 正式 fp16 基线 |
+|---|---:|---:|
+| stb_image（历史结果） | **658/666**（8 个差异帧与 fp16 基线相同） | 658/666 |
+| **libjpeg（本次实测）** | **666/666（100%）** | **665/666** |
+
+- 历史 stb_image 路径的 8 个不一致帧为 `frame_000008..11`、`frame_000219..221`、`frame_000379`，来自 stb_image 与参考解码器的像素差异，不是混合量化新增错误。
+- 新 libjpeg 路径下，**候选模型消除了这 8 帧既有 JPEG 解码差异，达到 666/666**。
+- fp16 基线在新路径下仅剩 `frame_000571`：期望 `left`，程序输出 `straight`。该帧首步左右轮速差落在 `1e-6` 直行阈值内，**不是方向翻转**，也不是混合量化新增错误；候选模型在同一帧仍通过。
+- 实测报告：`build_libjpeg/reports/regress_candidate.json`（候选 666/666）、`build_libjpeg/reports/regress_fp16.json`（fp16 665/666）。
+
+## 6. 复现
+
+```bash
+# 构建（默认启用 libjpeg；无 libjpeg 时回退 stb_image）
+cmake -S apps/act_infer -B build_libjpeg -DACT_BACKEND_ORT=ON -DACT_BACKEND_RKNN=ON
+cmake --build build_libjpeg -j"$(nproc)"
+
+# 666 帧 C JPEG 回归
+python3 tools/regress.py --binary ./build_libjpeg/act_infer --backend rknn \
+  --model build/rknn/candidates/backbone_tail_int8/model.rknn \
+  --frames-dir official_assets/dataset/videos/observation.images.fpv/chunk-000 \
+  --reference apps/act_infer/assets/reference_all.json --stats apps/act_infer/assets/stats.json \
+  --core 3 --jobs 4 --batch --require-full \
+  --out build_libjpeg/reports/regress_candidate.json
+
+# 主机端测试（包含 libjpeg 对齐与错误路径）
+bash apps/act_infer/tests/run_tests.sh
+```
+
+`5e-4` 临界带仍只是误差分析口径，不是官方豁免线；本次结果按官方方向判据记录，不因候选达到 666/666 就外推到整块视觉骨干 INT8。

@@ -81,6 +81,7 @@ class BuildCandidateTest(unittest.TestCase):
         self.assertEqual((out / "policy.json").read_bytes(), POLICY.read_bytes())
         self.assertTrue((out / "quantization.applied.cfg").is_file())
         self.assertTrue((out / "step2_report.json").is_file())
+        self.assertTrue((out / "compiled_graph_summary.json").is_file())
         self.assertIn("# rc=0", (out / "step1.log").read_text())
         self.assertIn("# rc=0", (out / "step2.log").read_text())
         self.assertIn("hybrid-step1", (out / "step1.log").read_text())

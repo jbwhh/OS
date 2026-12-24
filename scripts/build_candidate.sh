@@ -100,6 +100,14 @@ fi
 
 cp -- "$POLICY" "$OUT/policy.json"
 
+# 从 step2 实际编译日志提取 dtype 与量化边界，避免只凭模型体积判断策略生效。
+if ! "$INFO_PYTHON" "$ROOT/tools/summarize_rknn_graph.py" \
+    --log "$OUT/step2.log" --out "$OUT/compiled_graph_summary.json" \
+    --step2-report "$OUT/step2_report.json" > "$OUT/graph_summary.log" 2>&1; then
+    tail -20 "$OUT/graph_summary.log" >&2 || true
+    fail "编译图摘要生成失败（见 $OUT/graph_summary.log 与 $OUT/step2.log）"
+fi
+
 "$INFO_PYTHON" - "$OUT" "$ONNX" "$CALIB" "$POLICY" <<'PY'
 import hashlib, json, sys
 from pathlib import Path

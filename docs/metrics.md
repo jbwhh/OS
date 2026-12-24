@@ -37,7 +37,7 @@ QEMU 数据全部取自归档原始日志 [`apps/act_infer/assets/logs/task3_qem
 
 ## 3. 全量回归（666 帧，判据 = 与 PyTorch 参考方向一致）
 
-目前 666 帧回归**仅在 RK3588 Ubuntu Linux 上完成**，且所有帧 `state` 固定为 `[0,0]`（与官方 `infer.ipynb` 默认 `STATE=None` 一致）。结果：RKNN fp16 与 ORT CPU 均为 **658/666（98.80%）**，误判帧完全重合。详见 [`regression.md`](regression.md)。
+目前 666 帧回归**仅在 RK3588 Ubuntu Linux 上完成**，且所有帧 `state` 固定为 `[0,0]`（与官方 `infer.ipynb` 默认 `STATE=None` 一致）。历史 stb_image 路径 RKNN fp16 与 ORT CPU 均为 **658/666（98.80%）**，误判帧完全重合。新增 libjpeg 后端后，分组混合量化候选为 **666/666**，fp16 为 **665/666**（仅剩 `frame_000571` 被 `1e-6` 直行阈值判为 `straight`，非方向翻转），原有 8 帧 JPEG 解码差异已消除。详见 [`regression.md`](regression.md) 与 [`preprocess.md`](preprocess.md)。
 
 ## 4. 混合量化精度取舍（含校准集局限更正）
 
@@ -48,7 +48,7 @@ QEMU 数据全部取自归档原始日志 [`apps/act_infer/assets/logs/task3_qem
 | **fp16** | **97.15 MiB**（101,865,934 B） | `rknn_run` 17–19 ms（1000 次单流 20.7 ms 量级） | **0.99986** | 黄金帧全对；PIL 固定输入 1/666；C JPEG 回归 658/666 | **✅ 提交版** |
 | auto-hybrid | 95 MB | 12.9 ms | 0.979（另一记录最高 0.9999，部分帧低于 0.999） | 部分帧方向翻转（如 `frame_000050`） | 否 |
 | w8a8 全 int8 | 53 MB | 12.5 ms | 0.289（早期校准产物） | 输出塌缩，方向错误 | 否 |
-| **当前已验证候选**：重参数化 ONNX + `backbone.6.1`/`backbone.7.1` INT8，其余 FP16 | **95,812,046 B**（约 91.37 MiB） | 1000 次单流 **17.821 ms**（本次复测 17.3–17.4 ms） | 0.999879（666 帧最小余弦） | 固定 PIL 666 帧 **0/666**；C JPEG 回归 658/666（8 差异帧与 fp16 相同）；黄金门禁 2/2 | 否（实验候选，未替换 fp16） |
+| **当前已验证候选**：重参数化 ONNX + `backbone.6.1`/`backbone.7.1` INT8，其余 FP16 | **95,812,046 B**（约 91.37 MiB） | stb_image 路径 1000 次单流 **17.265 ms**；libjpeg 路径本次 **19.135 ms**（FP16 对照约 20.582 ms） | 0.999879（666 帧最小余弦） | 固定 PIL 666 帧 **0/666**（实际完成 666 帧测试、错误数为 0）；C JPEG 回归 stb 路径 658/666、libjpeg 路径 **666/666**；黄金门禁 2/2 | 否（实验候选，未替换 fp16） |
 
 > **重要更正（校准集口径）**：上文原写“`tools/make_calib_dataset.py` 的校准集 state 取自 parquet 真实值”，与代码不符。经核查，**当前 `tools/make_calib_dataset.py` 第 35 行仍是 `state = normalize_state([0.0, 0.0], stats)`**，即用常量 `[0,0]` 作为全部校准样本的状态输入，导致 `state` 分布偏窄，是造成 w8a8 量化尺度失配（输出塌缩）的可能原因之一。因此 **0.289 与 0.979 均是固定 `state=[0,0]` 校准条件下得到的实测值，不能作为 INT8 或混合量化精度上限的定论**。在把校准脚本改为读取 parquet 真实 `observation.state` 并重新转换模型重测之前，本队不宣称“INT8 在本模型上必然不可用”，只陈述“当前已测产物不达标，故提交 fp16”。重测已列入后续计划。
 
@@ -109,16 +109,21 @@ PyTorch 仿真中仅把全部 LayerNorm 输出按 per-channel int8 量化、其�
 提交仍用 fp16**；若继续推进需要 I&S-ViT 的 Stage 1/3 通道量化优化与权重量化，
 或保留混合量化 fp16 回退策略。
 
-### 4.2 当前已验证候选：重参数化 ONNX + backbone.6.1/backbone.7.1 INT8（其余 FP16）
+### 4.2 已找到并验证一个可部署的分组混合量化方案：重参数化 ONNX + backbone.6.1/backbone.7.1 INT8（其余 FP16）
 
-状态：**当前已验证候选**（实验候选，未替换正式 fp16 提交模型，未提交/推送 Git）。
+状态：**已找到并验证一个可部署的分组混合量化方案**（当前已验证候选，未替换正式 fp16 提交模型，未提交/推送 Git）。
 详细实验矩阵、日志与复现命令见 [`docs/混合量化后续实验总结.md`](混合量化后续实验总结.md)。
+
+统一结论：
+- PIL 固定输入 666 帧方向错误 **0/666**；0/666 表示 666 帧中错误数为 0，不表示没有进行测试。
+- 该结论只适用于 `backbone.6.1 + backbone.7.1`，不能外推为整块视觉骨干均可 INT8。
+- 历史 stb_image 路径的 C JPEG 回归为 **658/666**，8 个差异帧与 FP16 基线相同，原因是 JPEG 解码差异，而非混合量化新增错误；新增 libjpeg 后端后，**候选 C JPEG 回归为 666/666**，FP16 对照为 **665/666**（仅剩 `frame_000571` 被直行阈值判为 `straight`，非方向翻转）。
 
 - 策略：`tools/policies/backbone_tail_int8_rest_fp16.json` 基于全部 LayerNorm 重参数化
   ONNX，仅将 `backbone.6.1`（5 个张量）与 `backbone.7.1`（11 个张量）共 16 个目标张量设为
   INT8，其余 280 个张量经 default float16 覆盖；`step2_report.json` 记录规则命中数量与名单。
 - 编译图已核实（非仅看体积）：`compiled_graph_summary.json` 显示输入 image/state 与输出
-  action 均为 FLOAT16，编译图 229 个 FLOAT16 算子 + 10 个 INT8 算子；INT8 算子全部位于
+  action 均为 FLOAT16，编译图 230 个 FLOAT16 算子 + 10 个 INT8 算子（共 240 个）；INT8 算子全部位于
   `backbone.6.1`/`backbone.7.1` 内（含块输出 INT8→FLOAT16 边界转换），其它模块无 INT8。
 - 固定 PIL 666 帧复测：**0/666 方向错误**（临界 0/43、非临界 0/623；校准 0/128、非校准 0/538），
   反归一化 MAE 0.0001186484、归一化 MAE 0.0012891068、最小余弦 0.99987856。
@@ -128,12 +133,16 @@ PyTorch 仿真中仅把全部 LayerNorm 输出按 per-channel int8 量化、其�
   `8d05a4d79cb0e6610e54bceb35a4f9dd50469517568f143b2585189a8748715d`；保留的历史实验产物
   字节数相同、逐帧输出一致，SHA-256 `b4b7ab...`，差异来自 SDK 导出元数据）。
 - 现有 C/RKNN 程序可直接加载候选（输入 image/state FP16、输出 action FP16、zero-copy 启用，
-  未放宽 dtype/形状/方向判据）：黄金门禁 **2/2**；C JPEG 回归 **658/666**，8 个差异帧
-  （`frame_000008..11,000219..221,000379`）与 fp16 基线完全相同，非临界帧 623/623，
-  **JPEG 路径未达到 666/666**；1000 次单流实测 **17.821 ms**（本次复测 17.265/17.436 ms，
-  fp16 基线 20.582–20.747 ms），VmRSS 约 105.5–109.2 MB、VmHWM 约 195.9–198.4 MB。
+  未放宽 dtype/形状/方向判据）：黄金门禁 **2/2**；历史 stb_image 路径 C JPEG 回归 **658/666**，8 个差异帧
+  （`frame_000008..11,000219..221,000379`）与 fp16 基线完全相同，非临界帧 623/623；
+  新增 libjpeg 后端后**候选 C JPEG 回归为 666/666**，FP16 对照为 **665/666**（仅剩 `frame_000571` 被直行阈值判为 `straight`），
+  原有 8 帧 JPEG 解码差异已消除；1000 次单流实测 **17.265 ms**（历史同口径 17.821 ms；独立重建 17.436 ms，
+  FP16 基线 20.582–20.747 ms），VmRSS 约 105.5–109.2 MB、VmHWM 约 195.9–198.4 MB。
 - 边界：整块视觉骨干 INT8 不达标（B0 11/666、B1 6/666 方向错误；stem/layer1–4 单独 INT8
   均引入新增临界错误），本候选只验证了两个残差块，不能外推为整块视觉骨干适合 INT8。
+- 解码器修复：`apps/act_infer` 新增 `ACT_USE_LIBJPEG`（默认 ON，找到系统 libjpeg 时使用，
+  找不到自动回退 stb_image），实测候选 libjpeg 回归 666/666；历史 stb_image 的 8 帧差异已消除。
+  回归报告：`build_libjpeg/reports/regress_candidate.json`、`build_libjpeg/reports/regress_fp16.json`。
 - 部署：`scripts/deploy_board.sh --model <candidate.rknn>` 可部署到独立目录（临时 DEST
   自检 `pass=2 fail=0`）；StarryOS 端到端尚未验证。
 

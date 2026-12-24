@@ -19,6 +19,7 @@
 | [官方 proj57](https://github.com/chenlongos/proj57) | `modeling_act.py` / `configuration_act.py`，加载 checkpoint 与导出 ONNX | 赛题材料 |
 | [rknn-toolkit2](https://github.com/airockchip/rknn-toolkit2) | ONNX → RKNN 转换 | Rockchip |
 | [TPU-MLIR](https://github.com/sophgo/tpu-mlir) | ONNX → MLIR → BF16 cvimodel（任务一） | Apache-2.0 |
+| [libjpeg-turbo](https://github.com/libjpeg-turbo/libjpeg-turbo) | `act_preprocess.c` 的 libjpeg JPEG 解码后端（系统 `libjpeg.so`；不随仓库分发，找不到时回退 stb_image） | BSD 风格许可（以系统包版权文件为准） |
 
 ## 算法参考（未复制源文件）
 
