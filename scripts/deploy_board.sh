@@ -12,6 +12,8 @@
 # 用法（在鲁班猫5 的 Ubuntu 里执行，需要 root）：
 #   sudo bash scripts/deploy_board.sh            # 默认 rknn 后端
 #   sudo bash scripts/deploy_board.sh --backend ort
+#   sudo DEST=/opt/act_candidate bash scripts/deploy_board.sh --backend rknn \
+#        --model build/rknn/candidates/backbone_tail_int8/model.rknn
 #
 # 前置：已构建 build/act_infer（见 README）
 # 可在暂存目录完成组装与自检后再切换；失败时保留原安装目录和 hook。
@@ -21,10 +23,12 @@ ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 DEST="${DEST:-/opt/act}"
 HOOK="${ACT_GOLDEN_HOOK:-/etc/profile.d/act_golden.sh}"
 BACKEND="rknn"
+MODEL_OVERRIDE=""
 
 while [ $# -gt 0 ]; do
     case "$1" in
         --backend) BACKEND="${2:?}"; shift 2 ;;
+        --model) MODEL_OVERRIDE="${2:?}"; shift 2 ;;
         *) echo "未知参数: $1" >&2; exit 2 ;;
     esac
 done
@@ -44,8 +48,8 @@ ORT_LIB="$ROOT/third_party/onnxruntime/lib/aarch64/libonnxruntime.so.1.31.1"
 need=("$BIN" "$STATS" "$GOLDEN/frame_000000.jpg" "$GOLDEN/frame_000227.jpg" \
       "$GUEST/run_guest.sh" "$GUEST/act_golden.sh")
 case "$BACKEND" in
-    rknn) MODEL="$ROOT/apps/act_infer/models/act_fp16.rknn"; need+=("$MODEL" "$RKNN_LIB" "$ORT_LIB") ;;
-    ort)  MODEL="$ROOT/apps/act_infer/models/act.onnx";      need+=("$MODEL" "$RKNN_LIB" "$ORT_LIB") ;;
+    rknn) MODEL="${MODEL_OVERRIDE:-$ROOT/apps/act_infer/models/act_fp16.rknn}"; need+=("$MODEL" "$RKNN_LIB" "$ORT_LIB") ;;
+    ort)  MODEL="${MODEL_OVERRIDE:-$ROOT/apps/act_infer/models/act.onnx}";      need+=("$MODEL" "$RKNN_LIB" "$ORT_LIB") ;;
     *) echo "--backend 只支持 ort 或 rknn" >&2; exit 2 ;;
 esac
 

@@ -64,6 +64,15 @@ python3 "$ROOT/apps/act_infer/tests/test_build_rknn.py" -v
 echo "== LayerNorm 重参数化测试"
 python3 "$ROOT/apps/act_infer/tests/test_reparam_layernorm.py" -v
 
+echo "== RKNN 混合实验评测工具测试"
+python3 "$ROOT/apps/act_infer/tests/test_eval_rknn_mixed.py" -v
+
+echo "== 候选模型独立构建脚本测试"
+python3 "$ROOT/apps/act_infer/tests/test_build_candidate.py" -v
+
+echo "== deploy_board 模型覆盖测试"
+python3 "$ROOT/apps/act_infer/tests/test_deploy_board.py" -v
+
 echo "== fetch_frames.sh 测试"
 python3 "$ROOT/apps/act_infer/tests/test_fetch_frames.py" -v
 
