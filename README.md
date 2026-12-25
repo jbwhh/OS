@@ -79,13 +79,7 @@
 
 方向判据：差速小车左轮慢于右轮判左转（`left_vel < right_vel` → `left`）；`|left-right| < 1e-6` 判 `straight`。
 
-### 可视化总览（演示 GIF 与论文风格指标图）
-
-<p align="center">
-  <img src="docs/figures/demo_sg2002_starryos.gif" alt="SG2002 StarryOS 666 帧回归归档日志回放" width="760">
-</p>
-
-<p align="center"><sub>SG2002 StarryOS 666 帧回归归档日志回放（日志动画，非实时录屏；原始输出与 Linux 逐字节一致）</sub></p>
+### 可视化总览（指标图）
 
 ![666 帧方向错误对比](docs/figures/fig_accuracy_666.png)
 
@@ -93,7 +87,7 @@
 
 ![RK3588 量化消融](docs/figures/fig_quantization_ablation.png)
 
-> 图 1–3 与 GIF 的数据来源、生成命令及口径边界见 [`docs/figures/README.md`](docs/figures/README.md)。
+> 图 1–3 的数据来源、生成命令及口径边界见 [`docs/figures/README.md`](docs/figures/README.md)。
 
 ## 已知边界与未闭合项（如实披露）
 
@@ -238,6 +232,7 @@ tools/                 ONNX 导出、参考冻结、校准集生成、RKNN 转�
 scripts/               部署、rootfs 注入、QEMU 启动断言、CI、模型拼接、候选构建与门禁脚本
 third_party/onnxruntime/  ORT 头文件、aarch64 运行库与 MIT LICENSE
 docs/  report/  video/   设计文档、技术报告与演示视频说明
+  figures/             论文风格指标图、SG2002 666 帧回放数据（CSV）与图源说明
 ```
 
 ## 后续工作（按优先级）
