@@ -7,6 +7,7 @@
 | 文件 | 内容 | 数据来源 |
 |---|---|---|
 | `demo_sg2002_starryos.gif` | SG2002 StarryOS 666 帧回归的终端回放动画（17 帧、8.4 s、约 56 KB） | `apps/act_infer/assets/logs/task1_starryos_666.log`；Linux/StarryOS 原始输出逐字节一致（SHA-256 `ac863ae6...d162b6d`） |
+| `fig_perf_overview.png` | 三平台单次推理时延 / 运行时内存 / 模型体积三联横条图（对数横轴，StarryOS 与对照环境分色） | `README.md`「性能与资源」表与 `docs/metrics.md`；数据在 `tools/make_perf_overview.py` 中内置，仅渲染不重新测量 |
 | `fig_accuracy_666.png` | 各后端/预处理在 666 帧上的方向错误数与一致率对比 | `docs/regression.md`、`docs/task1.md` §1.1、`docs/metrics.md` |
 | `fig_sg2002_error_analysis.png` | SG2002 BF16 666 帧误差分析：参考/预测首步 `L-R` 散点、临界/非临界错误率、`L-R` 偏差分布 | `data/sg2002_666_frames.csv`（由 SG2002 666 帧逐帧输出与 `reference_all.json` 生成） |
 | `fig_quantization_ablation.png` | RK3588 Ubuntu 固定 PIL 输入下的量化消融（模型体积 vs 666 帧方向错误） | `docs/metrics.md` §4.1/§4.2、`docs/混合量化后续实验总结.md` |
@@ -18,6 +19,7 @@
 
 ```bash
 python3 tools/make_paper_figures.py    # 生成 3 张 220-dpi PNG
+python3 tools/make_perf_overview.py       # 生成性能总览三联图
 python3 tools/make_demo_gif.py         # 从归档日志生成 GIF 回放
 ```
 

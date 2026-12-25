@@ -39,8 +39,8 @@
 | 二　RK3588 NPU 实时推理 | 鲁班猫5 V2 + StarryOS | ✅ 门禁 | `act_infer` / RKNN fp16，两帧黄金向量 **2/2**；StarryOS 侧验证至黄金门禁级，666 帧回归在 Ubuntu 对照环境完成 |
 | 三　QEMU aarch64 CPU 推理 | QEMU aarch64 + StarryOS | ✅ 门禁 | `act_infer` / ORT CPU fp32，**板上 C 端**完成 JPEG 解码 + PIL 缩放 + 归一化，两帧黄金向量 **2/2** |
 | 板上完整预处理流水线 | 任务二 / 任务三 | ✅ 逐位 | C 语言重写 PIL 两趟双线性定点重采样，resize 对 PIL 像素逐位一致；新增 libjpeg 后端后，**板端 C JPEG 回归** 666 帧方向错误由 8 帧降为 **0 帧** |
-| 量化选型与分组混合候选 | 任务二 | ✅ 候选 | 仓库提交模型为 **FP16**（`act_fp16.rknn`，97.15 MiB）：不做校准量化，666 帧最小余弦 **0.99986**，方向正确率最高。另建分组混合候选（`backbone.6.1`+`backbone.7.1` INT8、其余 FP16，95,812,046 B）：**固定 PIL 评测口径** 666 帧方向错误 **0/666**，**板端 C JPEG 回归** 666/666，单流 17.265 ms（FP16 对照 20.582 ms）。该候选当前**仅在固定 `state=[0,0]` 的旧校准集下验证**，parquet 真实 state 校准与 StarryOS 666 帧回归待补测，故本次提交仍采用已充分验证的 FP16 |
-| 全量回归与内存对照 | 任务一 / 任务二 / 任务三 | ⚠️ 部分 | 666 帧回归已在 RK3588 Ubuntu、SG2002 Buildroot Linux 与 **SG2002 StarryOS** 完成（SG2002 两系统原始输出逐字节一致，642/666）；运行时内存在 **RK3588 Ubuntu**（RKNN 稳态 110 MiB / 峰值 207 MiB）与 **SG2002 Buildroot Linux**（VmHWM 14 MiB）采集归档；RK3588/QEMU StarryOS 与 SG2002 StarryOS 的内存未单独采集，以 Linux 对照值口径呈现（见 `docs/metrics.md`） |
+| 量化选型与分组混合候选 | 任务二 | ✅ 候选 | 提交模型 **FP16**（不依赖校准，方向正确率最高）；分组混合候选（`backbone.6.1`+`backbone.7.1` INT8）固定 PIL 口径 **0/666**、板端 C JPEG **666/666**，但仅在固定 `state=0,0` 校准集下验证 |
+| 全量回归与内存对照 | 任务一 / 任务二 / 任务三 | ⚠️ 部分 | 666 帧回归：RK3588 Ubuntu、SG2002 Linux 与 **SG2002 StarryOS**（642/666，两系统逐字节一致）；内存采集于 Linux 对照侧，**目标 OS 侧未单独采集** |
 
 ## 关键结果
 
@@ -59,16 +59,20 @@
 
 ### 性能与资源（区分目标 OS 与对照环境）
 
-| 路径 / 环境 | 单次推理时延 | 模型加载 | 内存占用 | 模型体积 | 可执行文件 |
-|---|---|---|---|---|---|
-| QEMU + StarryOS，ORT CPU（TCG） | **约 17.0 s**（两帧各 3 次均值 17.06 / 17.02 s） | 44.3 s / 23.8 s | VmHWM 最大 **337,756 kB**（约 330 MiB） | ONNX **193.26 MiB**（202,647,626 B） | 双后端二进制 370 KB |
-| RK3588 + StarryOS v1.4，RKNN fp16 | **55.7 / 51.6 ms**（3 次均值） | 3.0 s / 1.8 s | — | RKNN **97.15 MiB**（101,865,934 B） | 370 KB |
-| RK3588 + Ubuntu，RKNN fp16 | `rknn_run`：**17–19 ms**（短跑）/ **22.5 ms**（1000 次连续）/ **20.9 ms**（批量回归均值） | 210 ms | **110.2 MiB 稳态 / 206.9 MiB 峰值** | 97.15 MiB（101,865,934 B） | 370 KB |
-| RK3588 + Ubuntu，RKNN 混合候选（仅 `backbone.6.1`/`backbone.7.1` INT8，其余 FP16） | stb_image 路径 1000 次单流 **17.265 ms**；libjpeg 路径本次 **19.135 ms**（FP16 对照约 20.582 ms） | 约 200 ms | 约 105,540–109,200 kB 稳态 / 195,908–198,412 kB 峰值 | **95,812,046 B**（约 91.37 MiB） | 370 KB |
-| RK3588 + Ubuntu，ORT CPU | `OrtRun` 稳态 **72 ms** | 550 ms | **294 MB**（原记录口径） | ONNX 193.26 MiB | 370 KB |
-| SG2002 Linux / StarryOS，TPU BF16 | **86.2 ms**（Linux 单次）/ **92.4、91.2 ms**（StarryOS 两帧单次）；666 帧均值 **86.342 ms**（Linux）/ **90.691 ms**（StarryOS） | 666 帧批量一次加载 **8.703 s**（Linux）/ **18.359 s**（StarryOS） | Linux 批量脚本 VmPeak **115,704 kB**、稳态 RSS **14,288 kB**；StarryOS 模型分配于 carveout `0x89500000`（98,766,992 B），进程 RSS 未采集 | 约 96 MB（ION 申请约 94.2 MiB） | `model_runner`（2 帧）/ `tools/licheerv/tpu_ctypes_batch.py`（666 帧） |
+![三平台推理性能与资源占用](docs/figures/fig_perf_overview.png)
 
-> 数据来源：QEMU 取自归档日志 [`task3_qemu_pass.log`](apps/act_infer/assets/logs/task3_qemu_pass.log)；RK3588 与 SG2002 取自 [`docs/metrics.md`](docs/metrics.md)。混合量化候选的配置、复现命令与边界见 [`docs/混合量化后续实验总结.md`](docs/混合量化后续实验总结.md) 与 [`docs/混合量化问题分析与修复报告.md`](docs/混合量化问题分析与修复报告.md)。
+<p align="center"><sub>三平台单次推理时延 / 运行时内存 / 模型体积（横轴对数）。深色为目标 OS（StarryOS），浅色为对照环境；SG2002 上 StarryOS 与 Linux 在 666 帧全量回归中原始输出逐字节一致。</sub></p>
+
+| 路径 / 环境 | 模型加载 | 可执行文件 |
+|---|---|---|
+| QEMU + StarryOS，ORT CPU（TCG） | 44.3 s / 23.8 s | 双后端二进制 370 KB |
+| RK3588 + StarryOS v1.4，RKNN fp16 | 3.0 s / 1.8 s | 370 KB |
+| RK3588 + Ubuntu，RKNN fp16 | 210 ms | 370 KB |
+| RK3588 + Ubuntu，RKNN 混合候选（`backbone.6.1`/`backbone.7.1` INT8，其余 FP16） | 约 200 ms | 370 KB |
+| RK3588 + Ubuntu，ORT CPU | 550 ms | 370 KB |
+| SG2002 Linux / StarryOS，TPU BF16 | 666 帧批量一次加载 8.703 s（Linux）/ 18.359 s（StarryOS） | `model_runner`（2 帧）/ `tools/licheerv/tpu_ctypes_batch.py`（666 帧） |
+
+> 时延、内存与模型体积见图；完整数值口径见数据来源与 `docs/metrics.md`。QEMU 取自归档日志 [`task3_qemu_pass.log`](apps/act_infer/assets/logs/task3_qemu_pass.log)；RK3588 与 SG2002 取自 [`docs/metrics.md`](docs/metrics.md)、[`docs/task1.md`](docs/task1.md)、[`docs/task2.md`](docs/task2.md)。混合量化候选的配置、复现命令与边界见 [`docs/混合量化后续实验总结.md`](docs/混合量化后续实验总结.md) 与 [`docs/混合量化问题分析与修复报告.md`](docs/混合量化问题分析与修复报告.md)。
 
 ### 黄金向量（官方 `infer.ipynb` 标注）
 
