@@ -1,9 +1,26 @@
 # 全量回归（666 帧）
 
-判据：推理程序 `act_infer` 输出的 `direction` 与 PyTorch 参考（`tools/freeze_reference.py --all`）逐帧比对是否一致。
-**运行环境**：本报告 666 帧回归在鲁班猫5（RK3588）的 **Ubuntu Linux** 上运行；命令直接读取 JPEG 原图，解码与缩放在本进程内完成。所有帧的状态输入固定为 `state=[0,0]`（与官方 `infer.ipynb` 默认 `STATE=None` 一致，未遍历真实 `observation.state` 变化）。
+判据：推理输出 `direction` 与 PyTorch 参考（`tools/freeze_reference.py --all`）逐帧比对是否一致。
+**运行环境**：RK3588 部分在鲁班猫5（RK3588）的 **Ubuntu Linux** 上运行，命令直接读取 JPEG 原图，解码与缩放在本进程内完成；SG2002 TPU 部分在 Buildroot Linux 与 StarryOS 上用主机 PIL 预处理后的 raw 流运行（见下文 SG2002 节）。所有帧的状态输入固定为 `state=[0,0]`（与官方 `infer.ipynb` 默认 `STATE=None` 一致，未遍历真实 `observation.state` 变化）。
 
-## 最新修复结果：libjpeg 后端（本次实测）
+## SG2002 TPU BF16（Linux 与 StarryOS，666 帧，2026-12-25）
+
+输入口径：`tools/licheerv/make_raw_inputs_666.py` 按固定 PIL 预处理生成 602,120 B/帧原始流（image 602,112 B + state 8 B），`state=[0,0]` 按 `stats.json` 归一化；板端用 ctypes 调用 cviruntime，模型只加载一次，`CVI_NN_Forward` 逐帧循环。
+
+| 环境 | 总帧 | 方向一致 | 方向错误 | 临界帧（`|L-R|<5e-4`）错误 | 非临界帧错误 | 模型加载 | 单帧推理均值 | 666 帧纯推理 |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| SG2002 Buildroot Linux | 666 | **642（96.40%）** | 24 | 16 / 43 | 8 / 623 | 8.703 s | 86.342 ms | 57.504 s |
+| SG2002 StarryOS（carveout） | 666 | **642（96.40%）** | 24 | 16 / 43 | 8 / 623 | 18.359 s | 90.691 ms | 60.400 s |
+
+- 两环境原始输出**逐字节一致**（SHA-256 `ac863ae6fb004afae53f3e6ec05bb31aaf8180f628c2f2281fd5e1cc5d162b6d`），24 个错误帧完全相同。
+- 错误分布：20 帧参考 `left` → 预测 `right`，4 帧 `left` → 预测 `straight`（`frame_000018/000059/000108/000184`）；全部来自参考 `left` 的帧。首步 `L-R` 平均偏差 **+5.57e-4**（平均绝对 5.75e-4），说明 BF16 量化存在系统性正偏，参考 `L-R` 较小的帧容易翻转。
+- 完整错误帧列表（24 帧）：
+  `frame_000012`、`frame_000014`、`frame_000018`、`frame_000019`、`frame_000051`、`frame_000052`、`frame_000053`、`frame_000054`、`frame_000059`、`frame_000092`、`frame_000108`、`frame_000130`、`frame_000173`、`frame_000184`、`frame_000196`、`frame_000197`、`frame_000198`、`frame_000216`、`frame_000235`、`frame_000299`、`frame_000341`、`frame_000468`、`frame_000571`、`frame_000662`。
+- 动作误差：归一化动作 chunk 余弦均值 **0.999990**、最小 **0.999843**；反归一化 chunk MAE **2.435e-4**、最大 0.005014；首步 MAE **2.564e-4**、最大 1.327e-3。
+- 边界：该结果说明 BF16 96 MB 模型的真实全量方向一致率为 642/666，**不是 100%**；其中 8 个错误帧位于 `5e-4` 临界带之外。`5e-4` 只是分析口径，官方方向判据下如实记 642/666。输入为主机预处理，未做板上 JPEG 解码；StarryOS 运行结束时 `reboot(RB_AUTOBOOT)` 的 SBI ColdReboot 在本板不生效，需要物理复位。
+- 日志与复现脚本：[`task1_linux_666.log`](../apps/act_infer/assets/logs/task1_linux_666.log)、[`task1_starryos_666.log`](../apps/act_infer/assets/logs/task1_starryos_666.log)、[`make_raw_inputs_666.py`](../tools/licheerv/make_raw_inputs_666.py)、[`tpu_ctypes_batch.py`](../tools/licheerv/tpu_ctypes_batch.py)、[`summarize_666.py`](../tools/licheerv/summarize_666.py)、[`starry_init_666.c`](../tools/licheerv/starry_init_666.c)。
+
+## 最新修复结果：libjpeg 后端（RK3588，本次实测）
 
 `act_preprocess.c` 现支持 `ACT_USE_LIBJPEG=ON`（默认，找到系统 libjpeg 时使用，找不到自动回退 stb_image；`OFF` 可强制 stb）。新增 libjpeg 后端没有修改 dtype、形状校验或 `1e-6` 直行方向判据。
 
@@ -15,7 +32,7 @@
 - 新路径消除了历史 8 帧 JPEG 解码差异，**候选达到 666/666**；fp16 仅剩 `frame_000571`（期望 `left`，输出 `straight`，落在 `1e-6` 直行阈值内，非方向翻转）。
 - 实测报告：`build_libjpeg/reports/regress_candidate.json`（候选 666/666）、`build_libjpeg/reports/regress_fp16.json`（fp16 665/666）。
 - `test_libjpeg_backend.c` 固定 Pillow 输出校验和坏文件错误路径；`bash apps/act_infer/tests/run_tests.sh` 全通过。
-- 该结果只验证 `backbone.6.1 + backbone.7.1` 的分组混合量化候选，**不能外推为整块视觉骨干均可 INT8**。[StarryOS 真板](task2.md) §3.5 另测黄金帧 2/2；本报告的 666 帧回归范围为 Ubuntu 环境。
+- 该结果只验证 `backbone.6.1 + backbone.7.1` 的分组混合量化候选，**不能外推为整块视觉骨干均可 INT8**。[StarryOS 真板](task2.md) §3.5 另测黄金帧 2/2；本节 RK3588 666 帧回归范围为 Ubuntu 环境（SG2002 666 帧见上文）。
 
 ## 历史 stb_image 结论
 
