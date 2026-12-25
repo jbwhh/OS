@@ -40,7 +40,7 @@
 | 三　QEMU aarch64 CPU 推理 | QEMU aarch64 + StarryOS | ✅ 门禁 | `act_infer` / ORT CPU fp32，**板上 C 端**完成 JPEG 解码 + PIL 缩放 + 归一化，两帧黄金向量 **2/2** |
 | 板上完整预处理流水线 | 任务二 / 任务三 | ✅ 逐位 | C 语言重写 PIL 两趟双线性定点重采样，resize 对 PIL 像素逐位一致；新增 libjpeg 后端后，**板端 C JPEG 回归** 666 帧方向错误由 8 帧降为 **0 帧** |
 | 量化选型与分组混合候选 | 任务二 | ✅ 候选 | 提交模型 **FP16**（不依赖校准，方向正确率最高）；分组混合候选（`backbone.6.1`+`backbone.7.1` INT8）固定 PIL 口径 **0/666**、板端 C JPEG **666/666**，但仅在固定 `state=0,0` 校准集下验证 |
-| 全量回归与内存对照 | 任务一 / 任务二 / 任务三 | ⚠️ 部分 | 666 帧回归：RK3588 Ubuntu、SG2002 Linux 与 **SG2002 StarryOS**（642/666，两系统逐字节一致）；内存采集于 Linux 对照侧，**目标 OS 侧未单独采集** |
+| 全量回归与内存对照 | 任务一 / 任务二 / 任务三 | ⚠️ 部分 | 666 帧回归：RK3588 Ubuntu、SG2002 Linux 与 **SG2002 StarryOS**（642/666，两系统逐字节一致）；内存方面 QEMU StarryOS 已采集，**RK3588 与 SG2002 的 StarryOS 侧未单独采集**，现以 Linux 对照值口径呈现 |
 
 ## 关键结果
 
@@ -86,13 +86,11 @@
 
 ## 已知边界与未闭合项（如实披露）
 
-以下边界按「问题 / 现状 / 影响面」逐条列出，文档链接指向完整记录。
-
 | 边界 | 现状 | 详见 |
 |---|---|---|
-| **8 帧方向不一致已消除** | 根因是 stb_image 与 Pillow/libjpeg 的解码差异，非 fp16 量化。新增 `ACT_USE_LIBJPEG=ON` 后端（无 libjpeg 自动回退 stb_image）后该差异消失：libjpeg 口径下分组混合候选 **666/666**、FP16 对照 **665/666**（仅 `frame_000571` 被 `1e-6` 直行阈值判为 `straight`，非方向翻转）。`5e-4` 临界带仅为分析口径，不是官方豁免条件 | [`docs/regression.md`](docs/regression.md) · [`docs/preprocess.md`](docs/preprocess.md) |
-| **分组混合候选的适用范围** | INT8 仅作用于 `backbone.6.1` 与 `backbone.7.1`（输入/输出仍为 FP16），**不能外推为整块视觉骨干均可 INT8**（整块 INT8 的 B0/B1 分别有 11/666、6/666 方向错误）。该候选仅在固定 `state=[0,0]` 旧校准集下验证，parquet 真实 state 校准与 StarryOS 666 帧回归待补测，故本次提交仍采用已充分验证的 FP16。固定 PIL 评测口径（已完成 666 帧测试）方向错误 **0/666** | [`docs/混合量化后续实验总结.md`](docs/混合量化后续实验总结.md) · [`docs/metrics.md`](docs/metrics.md) §4.2 |
-| **StarryOS 真板覆盖范围** | RK3588 与 SG2002 的 StarryOS 路径均实测到两帧黄金向量（外加 Linux 侧重启自检）；**SG2002 StarryOS 已完成 666 帧全量回归**（642/666，与 Linux 原始输出逐字节一致），RK3588/QEMU StarryOS 尚未做 666 帧全量回归。运行时内存仅在 Linux 对照侧采集（RK3588 Ubuntu / SG2002 Buildroot），**目标 OS 侧未单独采集** | [`docs/regression.md`](docs/regression.md) · [`docs/metrics.md`](docs/metrics.md) |
+| **8 帧方向不一致已消除** | 根因是 stb_image 与 Pillow/libjpeg 的解码差异，非 fp16 量化；新增 `ACT_USE_LIBJPEG=ON` 后端后该差异消失，libjpeg 口径下分组混合候选 **666/666**、FP16 对照 **665/666** | [`docs/regression.md`](docs/regression.md) · [`docs/preprocess.md`](docs/preprocess.md) |
+| **分组混合候选的适用范围** | INT8 仅作用于 `backbone.6.1` 与 `backbone.7.1`（输入/输出仍为 FP16），**不能外推为整块视觉骨干均可 INT8**。该候选仅在固定 `state=[0,0]` 旧校准集下验证，parquet 真实 state 校准与 StarryOS 666 帧回归待补测，故本次提交仍采用已充分验证的 FP16。固定 PIL 评测口径（已完成 666 帧测试）方向错误 **0/666** | [`docs/混合量化后续实验总结.md`](docs/混合量化后续实验总结.md) · [`docs/metrics.md`](docs/metrics.md) §4.2 |
+| **StarryOS 真板覆盖范围** | RK3588 与 SG2002 的 StarryOS 路径均实测到两帧黄金向量（外加 Linux 侧重启自检）；**SG2002 StarryOS 已完成 666 帧全量回归**（642/666，与 Linux 原始输出逐字节一致），RK3588 StarryOS 尚未做 666 帧全量回归。内存方面，QEMU StarryOS 已采集（VmHWM 最大 337,756 kB），但 **RK3588 与 SG2002 的 StarryOS 侧未单独采集**，现以 Linux 对照值口径呈现 | [`docs/regression.md`](docs/regression.md) · [`docs/metrics.md`](docs/metrics.md) |
 | **SG2002 BF16 666 帧精度边界** | Linux 与 StarryOS 均为 **642/666（96.40%）**；24 帧错误中 16 帧位于参考 `\|L−R\|<5e-4` 临界带内、8 帧在带外，余弦均值 0.99999。该结果不能仅用黄金两帧或临界帧口径替代 | [`docs/task1.md`](docs/task1.md) §1.1 · [`docs/regression.md`](docs/regression.md) |
 | **任务一推理链路的端侧形态** | SG2002 TPU 路线由官方 `model_runner` 跑两帧黄金向量、666 帧全量由 `tpu_ctypes_batch.py` 直调 `libcviruntime.so` 流式回归（避免每次重载 96 MB 模型），两者均读**主机预生成的 `.npz` / raw 预处理数据**，板上 JPEG 解码与缩放尚未实现；`act_infer` 当前仅含 ORT 与 RKNN 两个后端。参考实现 manbo 同样使用 `model_runner` + `.npz` | [`tools/licheerv/starry_init.c`](tools/licheerv/starry_init.c) · [`docs/task1.md`](docs/task1.md) §1.1 |
 | **任务一增量归属** | SG2002 的 ION carveout 路线（含预留区思路）已由参考项目 manbo 公开实现并提交 `.patch`，且其结果更快（见对比表）。本队采用独立的 bump 分配器与 `live` 计数复位方案做了实测验证，驱动与 DT 改动已导出为可 `git apply` 的补丁 | [`tools/licheerv/sg2002-starryos-tpu-ion-carveout.patch`](tools/licheerv/sg2002-starryos-tpu-ion-carveout.patch) · [`tools/licheerv/`](tools/licheerv/) |
