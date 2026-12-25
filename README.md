@@ -40,7 +40,7 @@
 | 三　QEMU aarch64 CPU 推理 | QEMU aarch64 + StarryOS | ✅ 门禁 | `act_infer` / ORT CPU fp32，**板上 C 端**完成 JPEG 解码 + PIL 缩放 + 归一化，两帧黄金向量 **2/2** |
 | 板上完整预处理流水线 | 任务二 / 任务三 | ✅ 逐位 | C 语言重写 PIL 两趟双线性定点重采样，resize 对 PIL 像素逐位一致；新增 libjpeg 后端后，**板端 C JPEG 回归** 666 帧方向错误由 8 帧降为 **0 帧** |
 | 量化选型与分组混合候选 | 任务二 | ✅ 候选 | 仓库提交模型为 **FP16**（`act_fp16.rknn`，97.15 MiB）：不做校准量化，666 帧最小余弦 **0.99986**，方向正确率最高。另建分组混合候选（`backbone.6.1`+`backbone.7.1` INT8、其余 FP16，95,812,046 B）：**固定 PIL 评测口径** 666 帧方向错误 **0/666**，**板端 C JPEG 回归** 666/666，单流 17.265 ms（FP16 对照 20.582 ms）。该候选当前**仅在固定 `state=[0,0]` 的旧校准集下验证**，parquet 真实 state 校准与 StarryOS 666 帧回归待补测，故本次提交仍采用已充分验证的 FP16 |
-| 全量回归与内存对照 | 任务一 / 任务二 / 任务三 | ⚠️ 部分 | 666 帧回归已在 RK3588 Ubuntu、SG2002 Buildroot Linux 与 **SG2002 StarryOS** 完成内存：RK3588 Ubuntu RKNN 稳态 110 MiB / 峰值 207 MiB，SG2002 Linux VmHWM 14 MiB |
+| 全量回归与内存对照 | 任务一 / 任务二 / 任务三 | ⚠️ 部分 | 666 帧回归已在 RK3588 Ubuntu、SG2002 Buildroot Linux 与 **SG2002 StarryOS** 完成（SG2002 两系统原始输出逐字节一致，642/666）；运行时内存在 **RK3588 Ubuntu**（RKNN 稳态 110 MiB / 峰值 207 MiB）与 **SG2002 Buildroot Linux**（VmHWM 14 MiB）采集归档；RK3588/QEMU StarryOS 与 SG2002 StarryOS 的内存未单独采集，以 Linux 对照值口径呈现（见 `docs/metrics.md`） |
 
 ## 关键结果
 
