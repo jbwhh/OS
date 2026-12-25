@@ -24,6 +24,7 @@
 | [TPU-MLIR](https://github.com/sophgo/tpu-mlir) | Apache-2.0 | 1.31 wheel（GitHub Release）用于 ONNX → MLIR → BF16 cvimodel（cv181x） |
 | [stb_image.h](https://github.com/nothings/stb) | 公有领域 / MIT | JPEG 解码单头文件库（已随仓库附带于 `apps/act_infer/third_party/stb_image.h`） |
 | [Pillow (PIL fork)](https://github.com/python-pillow/Pillow) | MIT-CMU | 算法规则参考：`act_preprocess.c` 参考其 `ImagingResample` 两趟双线性抗锯齿与 22 位定点舍入规则重写 C 代码，未复制 Pillow 源文件；出处已在该源文件头部注明 |
+| [libjpeg-turbo](https://github.com/libjpeg-turbo/libjpeg-turbo) | BSD 风格许可（以系统包版权文件为准） | `act_preprocess.c` 的可选 libjpeg JPEG 解码后端（系统 `libjpeg.so`，不随仓库分发；找不到自动回退 stb_image），实测与 Pillow 解码逐字节一致 |
 | [czwdysj/act-starryos-rk3588](https://github.com/czwdysj/act-starryos-rk3588) | **无 LICENSE** | **仅参考思路**（混合量化流程、`core_mask` 用法、板端 benchmark 设计），未复制任何代码 |
 | [czwdysj/act-starryos-deploy](https://github.com/czwdysj/act-starryos-deploy) | **无 LICENSE** | **仅参考思路**（QEMU ORT 路线、rootfs 注入方式）；其一并提供的 `stats.json` 用于**校验**归一化参数，本仓库 `apps/act_infer/assets/stats.json` 为官方数据集元数据同值副本 |
 | [manbo1234/proj57-starryos-sg2002-act](https://github.com/manbo1234/proj57-starryos-sg2002-act) | **无 LICENSE** | **仅参考思路**（BF16 cvimodel 路线、StarryOS 上运行 model_runner、**ION carveout 内存预留思路与缺口（对方仓库已公开同名 `.patch`）**、热路径日志降级经验），未复制代码；本队在 carveout 分配器上实现了独立的 bump + `live` 计数复位变体 |

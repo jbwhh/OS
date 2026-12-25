@@ -169,7 +169,7 @@ python3 tools/export_onnx.py            # -> build/act.onnx (193.26 MiB = 202,64
 # ONNX（4D，RKNN 用）
 python3 tools/export_onnx4d.py          # -> build/act_4d.onnx
 
-# 校准集（默认从 parquet 按帧文件名匹配真实 observation.state；需先跑 fetch_assets.sh 拉取数据；
+# 校准集（默认按帧文件名从官方 parquet 匹配真实 observation.state；需先跑 fetch_assets.sh 拉取数据；
 # 若重生成校准集，需重新转换模型后再测精度，历史产物数字见 docs/metrics.md §4）
 python tools/make_calib_dataset.py --count 128
 

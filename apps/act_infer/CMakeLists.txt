@@ -52,6 +52,18 @@ if(NOT ACT_BACKEND_ORT AND NOT ACT_BACKEND_RKNN)
   message(FATAL_ERROR "至少启用一个后端")
 endif()
 
+option(ACT_USE_LIBJPEG "优先使用 libjpeg 解码 JPEG（与 Pillow/libjpeg 对齐，找不到时回退 stb_image）" ON)
+if(ACT_USE_LIBJPEG)
+  find_package(JPEG QUIET)
+  if(JPEG_FOUND)
+    add_definitions(-DACT_USE_LIBJPEG=1)
+    include_directories(${JPEG_INCLUDE_DIR})
+    list(APPEND ACT_EXTRA_LIBS ${JPEG_LIBRARIES})
+  else()
+    message(WARNING "未找到 libjpeg，回退 stb_image；可用 -DACT_USE_LIBJPEG=OFF 关闭该提示")
+  endif()
+endif()
+
 find_package(Threads REQUIRED)
 
 add_executable(act_infer ${ACT_SOURCES})

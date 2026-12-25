@@ -9,7 +9,7 @@ proj57 · 面向具身智能的国产操作系统 ACT 模型适配与实时推�
 | 路径 | 说明 |
 |---|---|
 | `src/act_main.c` | 参数解析、计时、`/proc/self/status` 内存统计、JSON/文本输出 |
-| `src/act_preprocess.c` | stb_image JPEG 解码 + PIL 兼容缩放 + ImageNet 归一化 |
+| `src/act_preprocess.c` | libjpeg/libjpeg-turbo 优先 JPEG 解码（找不到回退 stb_image）+ PIL 兼容缩放 + ImageNet 归一化 |
 | `src/act_backend_ort.c` | ONNX Runtime C API 后端（任务三） |
 | `src/act_backend_rknn.c` | RKNN C API 后端（任务二） |
 | `src/act_stats.c` | 官方 `stats.json` 最小解析器（零第三方依赖） |
@@ -26,6 +26,8 @@ bash apps/act_infer/scripts/build_host.sh
 # 或手动：
 cmake -S apps/act_infer -B build -DACT_BACKEND_ORT=ON -DACT_BACKEND_RKNN=ON
 cmake --build build -j8
+# JPEG 解码默认优先 libjpeg（与 Pillow/libjpeg 对齐）；找不到库自动回退 stb_image。
+# 强制使用 stb_image：-DACT_USE_LIBJPEG=OFF
 ```
 
 ## 运行（RK3588 Ubuntu 下黄金向量门禁，在仓库根执行）

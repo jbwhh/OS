@@ -1,0 +1,21 @@
+{
+  "name": "backbone_tail_int8_rest_fp16",
+  "description": "基于全部 LayerNorm 重参数化 ONNX：仅视觉骨干 backbone.6.1 与 backbone.7.1 使用 INT8，其余（视觉骨干其它块、图像投影、状态分支、Transformer、最终 LN、动作头与输出）保持 FP16。该策略已验证为候选，不代表整块视觉骨干都适合 INT8。",
+  "rules": [
+    {
+      "label": "vision_backbone_layer3_1",
+      "pattern": "^/vision_encoder/backbone/backbone\\.6/backbone\\.6\\.1/",
+      "dtype": "int8"
+    },
+    {
+      "label": "vision_backbone_layer4_1",
+      "pattern": "^/vision_encoder/backbone/backbone\\.7/backbone\\.7\\.1/",
+      "dtype": "int8"
+    }
+  ],
+  "default_dtype": "float16",
+  "exclude": [
+    "/Unsqueeze_1_output_0",
+    "/decoder/layers.0/multihead_attn/Mul_output_0"
+  ]
+}

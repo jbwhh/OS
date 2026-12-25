@@ -71,7 +71,7 @@ class DeployBoardTest(unittest.TestCase):
     def tearDown(self):
         self.tmp.cleanup()
 
-    def run_deploy(self, env_extra=None, path_prefix=None):
+    def run_deploy(self, env_extra=None, path_prefix=None, extra_args=None):
         env = os.environ.copy()
         env["DEST"] = str(self.dest)
         env["ACT_GOLDEN_HOOK"] = str(self.hook)
@@ -81,9 +81,11 @@ class DeployBoardTest(unittest.TestCase):
             env["PATH"] = str(path_prefix) + os.pathsep + env.get("PATH", "")
         if env_extra:
             env.update(env_extra)
+        cmd = ["bash", str(self.repo / "scripts" / "deploy_board.sh")]
+        if extra_args:
+            cmd.extend(extra_args)
         return subprocess.run(
-            ["bash", str(self.repo / "scripts" / "deploy_board.sh")],
-            cwd=str(self.base), env=env, capture_output=True, text=True,
+            cmd, cwd=str(self.base), env=env, capture_output=True, text=True,
             timeout=60)
 
     def assert_old_install_preserved(self):
@@ -141,6 +143,22 @@ class DeployBoardTest(unittest.TestCase):
         self.assertNotIn("OLD_HOOK", hook_text)
         self.assertEqual(list(self.dest.parent.glob(".act_stage.*")), [])
         self.assertEqual(list(self.dest.parent.glob("*.backup.*")), [])
+
+    def test_custom_model_override_deploys_candidate_without_touching_formal(self):
+        candidate = self.repo / "build" / "candidate model.rknn"
+        candidate.write_bytes(b"candidate-model-bytes")
+        formal = self.repo / "apps" / "act_infer" / "models" / "act_fp16.rknn"
+        p = self.run_deploy(extra_args=["--backend", "rknn", "--model", str(candidate)])
+        self.assertEqual(p.returncode, 0, p.stdout + p.stderr)
+        self.assertEqual((self.dest / "model").read_bytes(), b"candidate-model-bytes")
+        self.assertEqual(formal.read_bytes(), b"model")
+
+    def test_missing_custom_model_preserves_old_install(self):
+        p = self.run_deploy(extra_args=[
+            "--backend", "rknn", "--model", str(self.base / "missing.rknn")])
+        self.assertNotEqual(p.returncode, 0)
+        self.assertIn("缺少", p.stderr)
+        self.assert_old_install_preserved()
 
 
 if __name__ == "__main__":

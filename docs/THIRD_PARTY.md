@@ -19,6 +19,13 @@
 | [官方 proj57](https://github.com/chenlongos/proj57) | `modeling_act.py` / `configuration_act.py`，加载 checkpoint 与导出 ONNX | 赛题材料 |
 | [rknn-toolkit2](https://github.com/airockchip/rknn-toolkit2) | ONNX → RKNN 转换 | Rockchip |
 | [TPU-MLIR](https://github.com/sophgo/tpu-mlir) | ONNX → MLIR → BF16 cvimodel（任务一） | Apache-2.0 |
+| [libjpeg-turbo](https://github.com/libjpeg-turbo/libjpeg-turbo) | `act_preprocess.c` 的 libjpeg JPEG 解码后端（系统 `libjpeg.so`；不随仓库分发，找不到时回退 stb_image） | BSD 风格许可（以系统包版权文件为准） |
+
+## 算法参考（未复制源文件）
+
+- [Pillow (PIL fork)](https://github.com/python-pillow/Pillow)（许可：**MIT-CMU**，版权归 Secret Labs AB、Fredrik Lundh 及贡献者）：
+  `apps/act_infer/src/act_preprocess.c` 参考其 `ImagingResample` 两趟三角滤波、抗锯齿支撑域与 22 位定点舍入规则，用 C 独立编写实现。
+  该文件源码头部已注明 Pillow 算法来源与许可，同时注明所链接的 `stb_image.h`（公有领域 / MIT）出处，满足技术方案 3.2 的源码头部标注要求。
 
 ## 算法参考（未复制源文件）
 
