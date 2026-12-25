@@ -15,6 +15,10 @@
 
 PyTorch 参考行取自 `reference_all.json` 的黄金帧；ORT / RKNN / SG2002 数值为归档实测记录。SG2002 BF16 与 ORT 的余弦相似度为 **0.999993 / 0.999992**，最大绝对误差 0.0087。RKNN fp16 的 666 帧参考最小余弦为 **0.99986**（见 §4，与 SG2002 的 0.99999 区分）。
 
+![666 帧方向错误对比](figures/fig_accuracy_666.png)
+
+> 图：666 帧方向错误数对比（越低越好）；RK3588 为 Ubuntu 对照，SG2002 为主机 PIL 输入，混合量化为实验候选；详见 [`figures/README.md`](figures/README.md)。
+
 ## 2. 性能（按运行环境逐行区分）
 
 | 运行环境 | 后端 | 预处理位置 | 模型加载 | 单次推理 | 内存（稳态 / 峰值） | 模型体积 |
@@ -42,6 +46,10 @@ QEMU 数据全部取自归档原始日志 [`apps/act_infer/assets/logs/task3_qem
 - RK3588 历史 stb_image 路径 RKNN fp16 与 ORT CPU 均为 **658/666（98.80%）**，误判帧完全重合；新增 libjpeg 后端后，分组混合量化候选为 **666/666**，fp16 为 **665/666**（仅剩 `frame_000571` 被 `1e-6` 直行阈值判为 `straight`，非方向翻转），原有 8 帧 JPEG 解码差异已消除。
 - SG2002 BF16 在 Linux 与 StarryOS 上均为 **642/666（96.40%）**，两环境 666 帧原始输出逐字节一致（SHA-256 `ac863ae6...d162b6d`）：24 帧错误（20 帧 `left→right`、4 帧 `left→straight`，参考均为 `left`；临界带 `|L-R|<5e-4` 内 16/43，非临界带 8/623）；归一化动作余弦均值 0.999990、最小 0.999843，反归一化动作 MAE 2.435e-4，首步 `L-R` 平均偏差 `+5.57e-4`。详见 [`task1.md`](task1.md) §1.1、[`regression.md`](regression.md) 与 [`preprocess.md`](preprocess.md)。
 
+![SG2002 BF16 666 帧误差分析](figures/fig_sg2002_error_analysis.png)
+
+> 图：SG2002 BF16 666 帧误差分析。红色点为 24 个方向错误帧；`|L-R|<5e-4` 临界带只是分析口径，不是官方豁免线。逐帧数据见 `docs/figures/data/sg2002_666_frames.csv`。
+
 ## 4. 混合量化精度取舍（含校准集局限更正）
 
 **核心选型结论**：fp16 不做 INT8 校准，其精度不受校准集影响；在本模型与当前校准产物下，fp16 精度明显优于 auto-hybrid，因此作为提交主模型是稳妥选择。后续在固定校准集下完成分组验证的混合量化候选（重参数化 ONNX + `backbone.6.1`/`backbone.7.1` INT8，其余 FP16）见 §4.2；它仍是实验候选，尚未替换 fp16 提交模型，且**不代表整块视觉骨干都适合 INT8**。
@@ -64,6 +72,10 @@ python3 tools/build_rknn.py int8   --onnx build/act_4d.onnx --out build/rknn/act
 python3 tools/build_rknn.py hybrid --onnx build/act_4d.onnx --out apps/act_infer/models/act_hybrid.rknn \
                                    --calib build/rknn/calib/dataset.txt
 ```
+
+![RK3588 量化消融](figures/fig_quantization_ablation.png)
+
+> 图：RK3588 Ubuntu 固定 PIL 输入下的量化消融；混合候选（91.37 MiB、0/666）仅命中 `backbone.6.1`/`backbone.7.1`，未替换正式 fp16 提交模型；w8a8/auto-hybrid 行为旧零状态校准产物。
 
 ### 4.1 post-LayerNorm 通道尺度重参数化实验（I&S-ViT / RepQ-ViT）
 

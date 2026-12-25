@@ -79,6 +79,22 @@
 
 方向判据：差速小车左轮慢于右轮判左转（`left_vel < right_vel` → `left`）；`|left-right| < 1e-6` 判 `straight`。
 
+### 可视化总览（演示 GIF 与论文风格指标图）
+
+<p align="center">
+  <img src="docs/figures/demo_sg2002_starryos.gif" alt="SG2002 StarryOS 666 帧回归归档日志回放" width="760">
+</p>
+
+<p align="center"><sub>SG2002 StarryOS 666 帧回归归档日志回放（日志动画，非实时录屏；原始输出与 Linux 逐字节一致）</sub></p>
+
+![666 帧方向错误对比](docs/figures/fig_accuracy_666.png)
+
+![SG2002 BF16 666 帧误差分析](docs/figures/fig_sg2002_error_analysis.png)
+
+![RK3588 量化消融](docs/figures/fig_quantization_ablation.png)
+
+> 图 1–3 与 GIF 的数据来源、生成命令及口径边界见 [`docs/figures/README.md`](docs/figures/README.md)。
+
 ## 已知边界与未闭合项（如实披露）
 
 - **8 帧方向不一致（stb_image 历史基线的来源）**：此前 stb_image 路径在 RK3588 Ubuntu 上的 666 帧回归为 658/666，8 个不一致帧的参考 `|left−right|` 均 ≤ 1.56e-4（接近直行），根因是 stb_image 与 Pillow/libjpeg 的解码差异，而非 fp16 量化。现已新增 `ACT_USE_LIBJPEG=ON` 后端（找不到 libjpeg 自动回退 stb_image），实测候选 C JPEG 回归 **666/666**，FP16 对照 **665/666**（仅剩 `frame_000571` 被 `1e-6` 直行阈值判为 `straight`，非方向翻转），这 8 帧既有 JPEG 解码差异已消除。`5e-4` 临界带只是分析口径，不是官方豁免条件；新结果按官方方向判据记录。详见 [`docs/regression.md`](docs/regression.md) 与 [`docs/preprocess.md`](docs/preprocess.md)。

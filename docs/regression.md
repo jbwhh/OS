@@ -19,6 +19,7 @@
 - 动作误差：归一化动作 chunk 余弦均值 **0.999990**、最小 **0.999843**；反归一化 chunk MAE **2.435e-4**、最大 0.005014；首步 MAE **2.564e-4**、最大 1.327e-3。
 - 边界：该结果说明 BF16 96 MB 模型的真实全量方向一致率为 642/666，**不是 100%**；其中 8 个错误帧位于 `5e-4` 临界带之外。`5e-4` 只是分析口径，官方方向判据下如实记 642/666。输入为主机预处理，未做板上 JPEG 解码；StarryOS 运行结束时 `reboot(RB_AUTOBOOT)` 的 SBI ColdReboot 在本板不生效，需要物理复位。
 - 日志与复现脚本：[`task1_linux_666.log`](../apps/act_infer/assets/logs/task1_linux_666.log)、[`task1_starryos_666.log`](../apps/act_infer/assets/logs/task1_starryos_666.log)、[`make_raw_inputs_666.py`](../tools/licheerv/make_raw_inputs_666.py)、[`tpu_ctypes_batch.py`](../tools/licheerv/tpu_ctypes_batch.py)、[`summarize_666.py`](../tools/licheerv/summarize_666.py)、[`starry_init_666.c`](../tools/licheerv/starry_init_666.c)。
+- 可视化：[SG2002 BF16 666 帧误差分析图](figures/fig_sg2002_error_analysis.png)、[日志回放 GIF](figures/demo_sg2002_starryos.gif)；全部图与生成说明见 [`docs/figures/README.md`](figures/README.md)。
 
 ## 最新修复结果：libjpeg 后端（RK3588，本次实测）
 
