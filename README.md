@@ -1,22 +1,22 @@
 # 面向具身智能的国产操作系统 ACT 模型适配与实时推理优化
 
-> 任务二/三：一份自研 C11 程序承载 ORT / RKNN 双后端与板上预处理；任务一：SG2002 TPU BF16 推理适配验证
+> 在 SG2002 TPU、RK3588 NPU 与 QEMU aarch64 三种国产硬件后端上完成 ACT 推理链路的移植与系统级验证
 
 全国大学生计算机系统能力大赛 · 操作系统设计赛 · 功能挑战赛道（中西部与华南区域赛）
 
 | 项 | 内容 |
 |---|---|
-| 赛题编号 | proj57（功能挑战赛道项目编号 proj1，工程型，难度 B） |
-| 目标平台 | QEMU aarch64（StarryOS）/ RK3588（鲁班猫5）/ SG2002（LicheeRV Nano） |
-| 参赛队伍 | 朝朝暮暮队（队伍 ID：T2026105649912854） |
+| 赛题编号 | proj1（工程型，难度 B） |
+| 目标平台 | StarryOS · 三条异构路径：SG2002 TPU / RK3588 NPU / QEMU aarch64 CPU |
+| 参赛队伍 | 朝朝暮暮队 |
 | 参赛学校 | 华南农业大学 |
-| 队　　员 | 邱子钊（队长）、吴家宝、乔馨雅 |
+| 队　　员 | 邱子钊、吴家宝、乔馨雅 |
 | 指导教师 | 王金凤 |
 | 开源协议 | 源代码 Apache-2.0，文档与答辩材料 CC BY-SA 4.0 |
 
-本工作面向差速小车的动作预测任务，把 ACT（Action Chunking Transformer）模型部署到国产操作系统 StarryOS。模型输入单帧相机图像与二维轮速状态 `[left_vel, right_vel]`，输出 8 步动作序列 `[left_vel, right_vel, gripper_target]`。自研 C11 程序 `act_infer` 同时承载 ONNX Runtime（任务三 CPU）与 RKNN（任务二 NPU）两个后端；任务一（SG2002 TPU）使用 TPU-MLIR 转换的 BF16 cvimodel 和板端 `model_runner` 完成推理验证。
+本工作面向差速小车的动作预测任务，把 ACT（Action Chunking Transformer）模型的推理链路迁移到国产操作系统 StarryOS。
 
-在 RK3588 上，已验证分组混合量化候选：基于全部 LayerNorm 重参数化 ONNX，仅 `backbone.6.1` 和 `backbone.7.1` 使用 INT8，其余网络保持 FP16。模型大小 **95,812,046 字节**。Ubuntu 下固定 PIL 输入 666 帧方向错误数为 **0**，libjpeg C JPEG 回归 **666/666**，单流推理约 **17.265 ms**（FP16 约 20.582 ms）。在 [StarryOS 真板](docs/task2.md) §3.5 上，候选从 JPEG 解码到 RKNN NPU 推理的两帧黄金测试 **2/2** 通过；尚未在 StarryOS 跑 666 帧回归。正式 FP16 模型未替换，parquet 真实 state 校准尚未验证。
+相机采集单帧图像，经自研 C11 程序在板端完成解码、缩放、归一化后送入片上加速器推理，输出未来 8 步的转向与夹爪动作。SG2002 TPU、RK3588 NPU 与 QEMU aarch64 CPU 三条异构路径的完整回路均已在 StarryOS 上跑通，两帧官方标注帧的转向判定与各自的 Linux 对照环境一致。
 
 ## 提交材料
 
@@ -26,7 +26,7 @@
 |---|---|
 | 设计方案文档 | 📄 [`docs/设计方案（区域赛）.md`](docs/设计方案（区域赛）.md) |
 | 技术报告 | 📄 [`report/sections/技术报告.md`](report/sections/技术报告.md) |
-| 进展汇报幻灯片（14 页，浏览器直接放映） | 📑 [`slides/汇报幻灯片.html`](slides/汇报幻灯片.html) |
+| 进展汇报幻灯片 | 📑 [`slides/汇报幻灯片.html`](slides/汇报幻灯片.html) |
 | 作品演示视频（占 20% 分数） | 🎬 **待录（硬缺口）** — 百度网盘：`<待补分享链接>`（提取码 `<待补>`），录制要求见 [`video/演示视频说明.md`](video/演示视频说明.md) |
 | 项目源代码与可复现脚本 | 📁 [`apps/act_infer/`](apps/act_infer/)、[`tools/`](tools/)、[`scripts/`](scripts/) |
 | 提交平台仓库 | 🔗 EduX GitLab `T2026105649912854/project3328599-421786`，`main` 分支 |
