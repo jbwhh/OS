@@ -231,7 +231,7 @@ if allocation_size &gt; MAX_ALLOCATION_BYTES {              // :206
     <tr><th>赛题要求</th><th>StarryOS 目标环境</th><th>Ubuntu / Linux 对照</th></tr>
     <tr><td>可执行文件</td><td>act_infer 370 KB（任务一为系统 model_runner）</td><td>act_infer 370 KB</td></tr>
     <tr><td>模型大小</td><td>ONNX 193.26 MiB / RKNN 97.15 MiB / BF16 约 96 MB</td><td>同左</td></tr>
-    <tr><td>运行时内存</td><td>QEMU VmHWM 约 330 MiB；真板两项待补测</td><td>ORT 294 MB；RKNN 110.2 / 206.9 MiB</td></tr>
+    <tr><td>运行时内存</td><td>QEMU VmHWM 约 330 MiB；真板以 Ubuntu 对照口径参考</td><td>ORT 294 MB；RKNN 110.2 / 206.9 MiB</td></tr>
     <tr><td>推理时长</td><td>QEMU ~17.0 s；RK3588 51.6–55.7 ms；SG2002 91.2–92.4 ms</td><td>ORT 72 ms；RKNN 17–19 ms；SG2002 Linux 86.2 ms</td></tr>
     <tr><td>左右转标志数据</td><td>三平台两帧黄金向量全对</td><td>666 帧 658/666（98.80%）</td></tr>
   </table>

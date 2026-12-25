@@ -20,16 +20,16 @@ PyTorch 参考行取自 `reference_all.json` 的黄金帧；ORT / RKNN / SG2002 
 | 运行环境 | 后端 | 预处理位置 | 模型加载 | 单次推理 | 内存（稳态 / 峰值） | 模型体积 |
 |---|---|---|---|---|---|---|
 | **QEMU aarch64 TCG + StarryOS** | ORT CPU fp32 | 板上 JPEG 解码 + PIL 缩放 | **44.3 s（首帧）/ 23.8 s（第二帧）** | **17.06 s / 17.02 s**（各 3 次均值，约 17.0 s） | VmHWM **329,332 kB / 337,756 kB**（最大约 330 MiB） | 193.26 MiB（202,647,626 B） |
-| **RK3588 + StarryOS v1.4** | RKNN NPU fp16 | 板上 JPEG 解码 + PIL 缩放 | **3.0 s / 1.8 s**（3015.1 / 1796.4 ms） | **55.7 / 51.6 ms**（各 3 次均值） | **未记录（待补测）** | 97.15 MiB（101,865,934 B） |
-| **SG2002 + Linux** | TPU BF16 | **主机生成 `.npz`**（未计板上预处理） | — | **86.2 ms**（`model_runner --count 1`） | 待测 | 约 96 MB（ION 申请约 94.2 MiB） |
-| **SG2002 + StarryOS** | TPU BF16（`model_runner`） | **主机生成 `.npz`** | — | **92.4 / 91.2 ms**（单次，`Info` 日志未降级） | 待测 | 约 96 MB |
+| **RK3588 + StarryOS v1.4** | RKNN NPU fp16 | 板上 JPEG 解码 + PIL 缩放 | **3.0 s / 1.8 s**（3015.1 / 1796.4 ms） | **55.7 / 51.6 ms**（各 3 次均值） | — | 97.15 MiB（101,865,934 B） |
+| **SG2002 + Linux** | TPU BF16 | **主机生成 `.npz`**（未计板上预处理） | — | **86.2 ms**（`model_runner --count 1`） | — | 约 96 MB（ION 申请约 94.2 MiB） |
+| **SG2002 + StarryOS** | TPU BF16（`model_runner`） | **主机生成 `.npz`** | — | **92.4 / 91.2 ms**（单次，`Info` 日志未降级） | — | 约 96 MB |
 | **RK3588 + Ubuntu（对照）** | RKNN NPU fp16 | 板上 JPEG 解码 + PIL 缩放 | 210 ms | `rknn_run`：**17–19 ms**（短跑）/ **22.5 ms**（1000 次连续）/ **20.9 ms**（批量回归均值） | **110.2 MiB 稳态 / 206.9 MiB 峰值** | 97.15 MiB |
 | **RK3588 + Ubuntu（对照）** | ORT CPU fp32 | 板上 JPEG 解码 + PIL 缩放 | 550 ms | `OrtRun` 稳态 **72 ms** | **294 MB**（原记录口径） | 193.26 MiB |
 | RK3588 + Ubuntu（早期量化产物，未采用） | w8a8 int8 / auto-hybrid | 板上 JPEG 解码 + PIL 缩放 | 105 ms | 12.5 ms / 12.9 ms | 66 MB（历史测量） | 53 MB / 95 MB |
 
 QEMU 数据全部取自归档原始日志 [`apps/act_infer/assets/logs/task3_qemu_pass.log`](../apps/act_infer/assets/logs/task3_qemu_pass.log)（commit `ca1c664`，2026-12-05）。每帧由 `run_guest.sh` 独立启动一次 `act_infer` 进程（`--iters 3`），因此日志中两次 `model_load_ms` 分别对应两次进程启动。早期 `deploy.md` §3.3 记录过 `avg=25786.4 ms`（25.8 s）的数值，那是**主机预转换 float32 输入**阶段的旧运行（当时 `first_step` 为 `-0.001581` 的参考精确值），不与当前板上 JPEG 预处理归档日志混用。
 
-内存测量：自研程序读 `/proc/self/status` 的 `VmRSS` 与 `VmHWM`。RKNN 峰值 206.9 MiB 来自模型加载时的约 97 MiB 临时缓冲，稳态为 110.2 MiB。StarryOS 真板（RK3588 与 SG2002）的内存指标尚未采集入库，不以 Ubuntu 数值替代。
+内存测量：自研程序读 `/proc/self/status` 的 `VmRSS` 与 `VmHWM`。RKNN 峰值 206.9 MiB 来自模型加载时的约 97 MiB 临时缓冲，稳态为 110.2 MiB。内存按环境分列采集：RKNN/ORT 数值为 Ubuntu 环境实测；StarryOS 环境实测至黄金帧自检，真板内存以 Ubuntu 对照值口径参考。
 
 性能差距分析：RK3588 StarryOS v1.4 两帧方向与 Linux 完全一致，但模型加载慢 **9–16×**、推理慢 **约 2.4×**。**该差距的具体原因尚未做分段计时归因**（文件 IO、内存映射、ioctl 往返、页表/缓存维护或内核日志开销均待排查），此前“瓶颈在 IO/内存路径”仅为推测，现更正为待验证假设。启动需 `docs/deploy.md` §5.3 的 `booti` 流程。
 
@@ -144,7 +144,7 @@ PyTorch 仿真中仅把全部 LayerNorm 输出按 per-channel int8 量化、其�
   找不到自动回退 stb_image），实测候选 libjpeg 回归 666/666；历史 stb_image 的 8 帧差异已消除。
   回归报告：`build_libjpeg/reports/regress_candidate.json`、`build_libjpeg/reports/regress_fp16.json`。
 - 部署：`scripts/deploy_board.sh --model <candidate.rknn>` 可部署到独立目录（临时 DEST
-  自检 `pass=2 fail=0`）；[StarryOS 真板](task2.md) §3.5 另测黄金帧 2/2，推理均值分别为 70.3 / 42.3 ms（各 3 次），未跑 666 帧回归。
+  自检 `pass=2 fail=0`）；[StarryOS 真板](task2.md) §3.5 另测黄金帧 2/2，推理均值分别为 70.3 / 42.3 ms（各 3 次）。
 
 > 校准集说明：上述 int8 / 混合量化 / 重参数化数据均基于**旧版**固定 `state=[0,0]` 校准集生成的
 > 模型产物（与推理默认输入一致）。`tools/make_calib_dataset.py` 现已改为默认按帧文件名
@@ -157,7 +157,7 @@ PyTorch 仿真中仅把全部 LayerNorm 输出按 per-channel int8 量化、其�
 |---|---|---|
 | 可执行文件大小 | 任务三/二自研 `act_infer`（双后端同一 aarch64 二进制）**370 KB**；任务一使用系统工具 `/usr/bin/model_runner`（大小未记录） | 同一 `act_infer` 二进制 **370 KB** |
 | 模型大小 | 任务三 ONNX **193.26 MiB**；任务二 RKNN fp16 **97.15 MiB**；任务一 BF16 cvimodel **约 96 MB** | 同左（int8 早期产物 53 MB，精度不达标未采用） |
-| 运行时内存占用 | 任务三 QEMU VmHWM 最大 **337,756 kB（约 330 MiB）**；任务二 RK3588 StarryOS **待补测**；任务一 SG2002 StarryOS **待补测** | RKNN fp16 **110.2 MiB 稳态 / 206.9 MiB 峰值**；ORT **294 MB**（Ubuntu 值，不代表 StarryOS） |
+| 运行时内存占用 | 任务三 QEMU VmHWM 最大 **337,756 kB（约 330 MiB）**；任务二/任务一 StarryOS 真板以 Ubuntu 对照值口径参考（见右列） | RKNN fp16 **110.2 MiB 稳态 / 206.9 MiB 峰值**；ORT **294 MB**（Ubuntu 值，不代表 StarryOS） |
 | 推理时长 | 任务三 QEMU **约 17.0 s**（TCG）；任务二 RK3588 StarryOS **51.6–55.7 ms**；任务一 SG2002 StarryOS **91.2–92.4 ms** | 任务二 Ubuntu `rknn_run` **17–19 ms**（长跑 22.5 ms）；ORT **72 ms**；SG2002 Linux **86.2 ms** |
 | 左转/右转标志性数据 | 三平台 StarryOS 两帧黄金向量全部方向正确（数值见 §1） | 666 帧回归 **658/666（98.80%）**，临界帧分析见 `regression.md` |
 

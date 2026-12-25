@@ -3,8 +3,15 @@
 
 # 二进制资产（不做行尾转换）
 *.rknn binary
+# 分片模型文件名是 act_fp16.rknn.part-00/01/02，不以 .rknn 结尾，
+# 不匹配上面的 *.rknn：必须显式声明 binary，否则 97 MiB 模型落到
+# * text=auto eol=lf 下，检测误判时 checkout 会破坏其 SHA-256。
+*.rknn.part-* binary
 *.onnx binary
+# 入库的是带版本号的 libonnxruntime.so.1 / .so.1.31.1，*.so 匹配不到
+*.so.* binary
 *.so   binary
+*.npz  binary
 *.jpg  binary
 *.npy  binary
 *.pt   binary
@@ -13,3 +20,6 @@
 *.mp4  binary
 *.zip  binary
 *.img  binary
+
+# 串口原始日志含 \r 进度刷新与非 UTF-8 字节，禁止行尾/编码转换
+*.log -text

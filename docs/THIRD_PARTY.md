@@ -23,13 +23,7 @@
 
 ## 算法参考（未复制源文件）
 
-- [Pillow (PIL fork)](https://github.com/python-pillow/Pillow)（许可：**MIT-CMU**，版权归 Secret Labs AB、Fredrik Lundh 及贡献者）：
-  `apps/act_infer/src/act_preprocess.c` 参考其 `ImagingResample` 两趟三角滤波、抗锯齿支撑域与 22 位定点舍入规则，用 C 独立编写实现。
-  该文件源码头部已注明 Pillow 算法来源与许可，同时注明所链接的 `stb_image.h`（公有领域 / MIT）出处，满足技术方案 3.2 的源码头部标注要求。
-
-## 算法参考（未复制源文件）
-
-- [Pillow (PIL fork)](https://github.com/python-pillow/Pillow)（许可：**MIT-CMU**，版权归 Secret Labs AB、Fredrik Lundh 及贡献者）：
+- [Pillow (PIL fork)](https://github.com/python-pillow/Pillow)（许可：**MIT-CMU**，版权归 Secret Labs AB、Fredrik Lundh 及 Pillow 贡献者）：
   `apps/act_infer/src/act_preprocess.c` 参考其 `ImagingResample` 两趟三角滤波、抗锯齿支撑域与 22 位定点舍入规则，用 C 独立编写实现。
   该文件源码头部已注明 Pillow 算法来源与许可，同时注明所链接的 `stb_image.h`（公有领域 / MIT）出处，满足技术方案 3.2 的源码头部标注要求。
 
