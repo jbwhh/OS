@@ -28,8 +28,10 @@ done
 
 [ -f "$IMG" ] || { echo "找不到 rootfs 镜像: $IMG" >&2; exit 1; }
 command -v debugfs >/dev/null || { echo "需要 e2fsprogs 的 debugfs" >&2; exit 1; }
-# 复制到工作副本，后续所有注入/校验都在副本上进行（原镜像在校验通过前不变）
-cp -- "$IMG" "$WORK_IMG"
+# EXIT trap 必须在复制 2.5GB 工作副本之前就位：否则任何前置失败都会把
+# 残留的 .actwork 副本留在磁盘上（约 2.5 GB）。变量可能尚未定义，用
+# ${x:-} 兜底避免 trap 在 set -u 下报错。
+trap 'rm -rf "${STAGE:-}" "${CMDS:-}" "${LOG:-}" "${WORK_IMG:-}"' EXIT
 
 BIN="$ROOT/build/act_infer"
 STATS="$ROOT/apps/act_infer/assets/stats.json"
@@ -70,10 +72,13 @@ EOF
     exit 1
 fi
 
+# 所有前置条件校验通过后才复制 2.5GB 工作副本（原镜像在校验通过前不变）：
+# 干净克隆最常见的失败路径（缺构建产物/模型）现在不会白耗一次全量拷贝。
+cp -- "$IMG" "$WORK_IMG"
+
 STAGE="$(mktemp -d)"
 CMDS="$(mktemp)"
 LOG="$(mktemp)"
-trap 'rm -rf "$STAGE" "$CMDS" "$LOG" "$WORK_IMG"' EXIT
 
 # debugfs 命令文件使用双引号包裹路径，避免主机/临时路径含空格时被拆成多个参数。
 dq() {
@@ -203,8 +208,8 @@ cat <<EOF
 
 完成。在 StarryOS 串口 shell 执行：
   export LD_LIBRARY_PATH=/usr/lib
-  /opt/act/run_guest.sh
+  /opt/act/run_guest.sh $BACKEND
 
 或等首次登录自动触发（/etc/profile.d/act_golden.sh）。
-预期输出：ACT_GOLDEN_RESULT pass=2 fail=0
+预期输出：ACT_GOLDEN_RESULT pass=2 fail=0 backend=$BACKEND
 EOF

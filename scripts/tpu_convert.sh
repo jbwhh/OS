@@ -17,7 +17,10 @@
 #   - BF16 不需要校准集，转换一次约几分钟（qemu 模拟下更久）。
 set -euo pipefail
 
-ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+# pwd -P 取物理路径，与下方 realpath 的结果同口径：经软链接进入仓库时
+# （如 ~/proj57 -> /data/proj57），逻辑路径与物理路径前缀不一致会让
+# “路径必须在仓库内”的判断失败。
+ROOT="$(cd "$(dirname "$0")/.." && pwd -P)"
 ONNX="${1:-$ROOT/build/act_4d.onnx}"
 OUT_DIR="${2:-$ROOT/build/tpu}"
 IMAGE="${TPUC_IMAGE:-proj57-tpuc:1.31}"
@@ -34,6 +37,16 @@ docker info >/dev/null 2>&1 || die "docker 不可用（当前 shell 可能没有
 
 mkdir -p "$OUT_DIR"
 
+# 路径归一与仓库包含检查必须放在 docker build 之前：镜像构建首次要
+# 数十分钟，路径错误应当在昂贵的步骤之前就被拒绝。
+ONNX="$(realpath "$ONNX")"
+OUT_DIR="$(realpath -m "$OUT_DIR")"
+case "$ONNX" in "$ROOT"/*) ;; *) die "ONNX 必须位于仓库内（只挂载 ${ROOT}）: $ONNX" ;; esac
+case "$OUT_DIR" in "$ROOT"/*) ;; *) die "输出目录必须位于仓库内（只挂载 ${ROOT}）: $OUT_DIR" ;; esac
+# 容器内路径（仓库根挂到 /proj）
+rel_onnx="$(python3 -c 'import os,sys; print(os.path.relpath(sys.argv[1], sys.argv[2]))' "$ONNX" "$ROOT")"
+rel_out="$(python3 -c 'import os,sys; print(os.path.relpath(sys.argv[1], sys.argv[2]))' "$OUT_DIR" "$ROOT")"
+
 # aarch64 主机需要 binfmt 才能跑 amd64 镜像
 if [ "$(uname -m)" != "x86_64" ]; then
     [ -e /proc/sys/fs/binfmt_misc/qemu-x86_64 ] || die "missing binfmt qemu-x86_64
@@ -48,20 +61,16 @@ if ! docker image inspect "$IMAGE" >/dev/null 2>&1; then
         -t "$IMAGE" "$ROOT/tools/tpuc"
 fi
 
-# 容器只挂载仓库根，路径必须在仓库内
-ONNX="$(realpath "$ONNX")"
-OUT_DIR="$(realpath -m "$OUT_DIR")"
-case "$ONNX" in "$ROOT"/*) ;; *) die "ONNX 必须位于仓库内（只挂载 ${ROOT}）: $ONNX" ;; esac
-case "$OUT_DIR" in "$ROOT"/*) ;; *) die "输出目录必须位于仓库内（只挂载 ${ROOT}）: $OUT_DIR" ;; esac
-
-# 容器内路径（仓库根挂到 /proj）
-rel_onnx="$(python3 -c 'import os,sys; print(os.path.relpath(sys.argv[1], sys.argv[2]))' "$ONNX" "$ROOT")"
-rel_out="$(python3 -c 'import os,sys; print(os.path.relpath(sys.argv[1], sys.argv[2]))' "$OUT_DIR" "$ROOT")"
-
-# 路径通过环境变量传入，避免把 rel_onnx 直接拼进容器内 shell 源码（M17）
+# 路径通过环境变量传入，避免把 rel_onnx 直接拼进容器内 shell 源码（M17）。
+# 挂载安全：仓库根只读（:ro）——转换容器以 root 运行且镜像内容不完全受
+# 我们控制，读写挂载会让镜像内代码有能力改写 .git 与全部源码；真正需要
+# 写的只有输出目录，单独以读写模式叠挂在对应路径上。如需以非 root 身份
+# 运行可追加 --user "$(id -u):$(id -g)" -e HOME=/tmp。
 docker run --rm --platform "$PLATFORM" \
     -e REL_ONNX="$rel_onnx" \
-    -v "$ROOT":/proj -w "/proj/$rel_out" "$IMAGE" bash -lc '
+    -v "$ROOT":/proj:ro \
+    -v "$OUT_DIR":/proj/"$rel_out" \
+    -w "/proj/$rel_out" "$IMAGE" bash -lc '
         set -e
         model_transform.py \
             --model_name act4d \

@@ -189,8 +189,11 @@ class BuildRknnTest(unittest.TestCase):
         self.assertTrue(out.is_file())
         self.assertEqual(out.read_bytes(), b"exported-rknn")
         self.assertEqual(len(FakeRKNN.instances), 1)
-        self.assertEqual(FakeRKNN.instances[0].build_kwargs.get("dataset"),
-                         "calib set.txt")
+        # 输入路径在进入 run_dir 前解析为绝对路径（chdir 后相对路径会失效），
+        # 因此断言文件名与指向，而不是原始字符串。
+        dataset_arg = FakeRKNN.instances[0].build_kwargs.get("dataset")
+        self.assertTrue(str(dataset_arg).endswith("calib set.txt"))
+        self.assertTrue(Path(dataset_arg).is_file())
         self.assertTrue(FakeRKNN.instances[0].build_kwargs.get("do_quantization"))
         self.assertTrue(FakeRKNN.instances[0].released)
 
@@ -201,6 +204,18 @@ class BuildRknnTest(unittest.TestCase):
         self.assertNotEqual(rc, 0)
         self.assertTrue(all(inst.released for inst in FakeRKNN.instances))
 
+    def test_fp16_and_int8_do_not_pollute_caller_cwd(self):
+        # FakeRKNN.load_onnx 会在 cwd 写 check*.onnx；fp16/int8 与 hybrid
+        # 一样必须在独立 run_dir 内执行，结束时应清理 run_dir。
+        rc = self.mod.cmd_fp16(SimpleNamespace(
+            onnx="model file.onnx", out="out/fp16.rknn"))
+        self.assertEqual(rc, 0)
+        rc = self.mod.cmd_int8(SimpleNamespace(
+            onnx="model file.onnx", calib="calib set.txt", out="out/int8b.rknn"))
+        self.assertEqual(rc, 0)
+        self.assertFalse((self.caller / "check0_test.onnx").exists())
+        self.assertFalse(list((self.caller / "out").glob("fp16_run_*")))
+        self.assertFalse(list((self.caller / "out").glob("int8_run_*")))
 
     def _write_policy(self, data):
         p = self.caller / "policy.json"

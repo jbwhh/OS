@@ -9,8 +9,16 @@ import json
 import sys
 from pathlib import Path
 
-EXPECTED_FRAME_NAMES = {f"frame_{i:06d}.jpg" for i in range(666)}
+# 帧名口径：tools/regress.py 写入报告时统一去掉 ".jpg" 后缀
+# （见其 _frame_error/_run_one：item["frame"].replace(".jpg", "")），
+# 因此期望集合也不带后缀；对收到的帧名先归一化，兼容未来带后缀的写入方。
+EXPECTED_FRAME_NAMES = {f"frame_{i:06d}" for i in range(666)}
 VALID_DIRECTIONS = {"left", "right", "straight"}
+
+
+def normalize_frame_name(frame: str) -> str:
+    """去掉可能的 ".jpg" 后缀，与 regress.py 报告口径对齐。"""
+    return frame[:-4] if frame.endswith(".jpg") else frame
 
 
 def fail(msg: str) -> int:
@@ -62,6 +70,7 @@ def validate_report(report, require_full: bool) -> list[str]:
             if not isinstance(frame, str) or not frame:
                 errors.append(f"mismatch_frames[{idx}] 缺少 frame")
                 continue
+            frame = normalize_frame_name(frame)
             if frame in seen:
                 errors.append(f"mismatch_frames 存在重复帧 {frame}")
             seen.add(frame)
@@ -91,6 +100,7 @@ def validate_report(report, require_full: bool) -> list[str]:
             if not isinstance(frame, str) or not frame:
                 errors.append(f"error_frames[{idx}] 缺少 frame")
                 continue
+            frame = normalize_frame_name(frame)
             if frame in seen_err:
                 errors.append(f"error_frames 存在重复帧 {frame}")
             seen_err.add(frame)
@@ -143,10 +153,16 @@ def main(argv=None) -> int:
             return fail(f"找不到基线报告: {base_path}")
         try:
             base = json.loads(base_path.read_text())
-            base_mismatch = {f["frame"] for f in base.get("mismatch_frames", [])}
+            # 基线与本次报告两侧都归一化帧名，避免一侧带 .jpg 后缀时
+            # 同一帧被误判为“新增 mismatch”。
+            base_mismatch = {normalize_frame_name(f["frame"])
+                             for f in base.get("mismatch_frames", [])
+                             if isinstance(f, dict) and isinstance(f.get("frame"), str)}
         except Exception as exc:
             return fail(f"无法读取基线报告 {base_path}: {exc}")
-    cur_mismatch = {f["frame"] for f in report["mismatch_frames"]}
+    cur_mismatch = {normalize_frame_name(f["frame"])
+                    for f in report["mismatch_frames"]
+                    if isinstance(f, dict) and isinstance(f.get("frame"), str)}
     new = cur_mismatch - base_mismatch
     if new:
         return fail(f"新增 mismatch 帧 {sorted(new)[:10]}")

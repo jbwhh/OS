@@ -13,9 +13,8 @@
 import argparse
 import hashlib
 import json
-import math
+import math  # direction_of 的 NaN/Inf 判定
 import os
-import sys
 import time
 from pathlib import Path
 
@@ -85,6 +84,13 @@ def preprocess_image(path: Path) -> np.ndarray:
 
 
 def direction_of(left: float, right: float) -> str:
+    # 判据与 common.direction_of 一致（abs(d)<1e-6 判 straight）。
+    # 区别于参考实现：这里不能对 NaN/Inf 直接抛错——评估必须写完整报告并用
+    # nan_count 判定整体失败；此前对 NaN 静默返回 "left"（abs(NaN)<eps 与
+    # NaN>right 同为假），会把坏输出伪装成方向错误，故显式返回 "unknown"，
+    # 由调用方按方向不一致计入统计。
+    if not (math.isfinite(left) and math.isfinite(right)):
+        return "unknown"
     if abs(left - right) < STRAIGHT_THRESHOLD:
         return "straight"
     return "right" if left > right else "left"
@@ -96,12 +102,13 @@ def resolve_frames_dir(value: str) -> Path:
         if not p.is_dir():
             raise SystemExit(f"帧目录不存在: {p}")
         return p
+    # 候选必须是“真正包含 frame_*.jpg”的目录：
+    #  - official_assets 根目录只有 dataset/train 子目录，不含帧，却常在
+    #    只下过模型/parquet 时存在，会抢先命中并报“实际 0 帧”；
+    #  - 个人机器绝对路径在他人环境永不可达，且会遮住仓库内候选，删除。
     candidates = [
         ROOT / "official_assets" / "dataset" / "videos" /
         "observation.images.fpv" / "chunk-000",
-        ROOT / "official_assets",
-        Path("/home/cat/Project/OS_Competiotion/official_assets/dataset/"
-             "videos/observation.images.fpv/chunk-000"),
         ROOT / "apps" / "act_infer" / "assets",
     ]
     for c in candidates:
@@ -310,6 +317,7 @@ def main(argv=None) -> int:
         c_dir = direction_of(float(cf[0]), float(cf[1]))
         r_dir = rf.get("direction") or direction_of(
             float(rf["first_step"][0]), float(rf["first_step"][1]))
+        expected = rf.get("expected")
         c_den = cand_den[i]
         r_den = ref_den[i]
         rec = {
@@ -317,9 +325,13 @@ def main(argv=None) -> int:
             "calib": name in calib_set,
             "direction": c_dir,
             "ref_direction": r_dir,
-            "expected": rf.get("expected"),
+            "expected": expected,
             "ok_ref": c_dir == r_dir,
-            "ok_expected": c_dir == rf.get("expected"),
+            # 仅两个黄金帧带 expected（见 freeze_reference.py），其余 664 帧为
+            # null；此前直接 c_dir == rf.get("expected") 恒为 False，报告会把
+            # 664 帧全记成“预期未通过”。expected 缺失时输出 null，仅对带
+            # 期望值的帧做比较。
+            "ok_expected": (c_dir == expected) if expected is not None else None,
             "first_step": [float(x) for x in cf],
             "ref_first_step": [float(x) for x in rf["first_step"]],
             "d_first_step": float((cf[0] - cf[1]) - (rf["first_step"][0] - rf["first_step"][1])),
@@ -348,7 +360,9 @@ def main(argv=None) -> int:
         },
         "environment": {
             "sdk_version": sdk_version,
-            "rknnlite": "rknn-toolkit-lite2 2.5.0" if sdk_version is None else sdk_version,
+            # 取不到 SDK 版本时输出 unknown，绝不凭空填固定版本号——
+            # 本报告用途是环境审计可复核，伪造信息与该目的相悖。
+            "rknnlite": sdk_version if sdk_version is not None else "unknown",
             "core_mask": core_name,
             "load_and_init_ms": load_ms,
             "memory_kb_after": read_mem_kb(),

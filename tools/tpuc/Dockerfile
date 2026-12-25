@@ -23,17 +23,26 @@ RUN apt-get update \
  && rm -rf /var/lib/apt/lists/*
 
 # The wheel is a GitHub release asset, not on PyPI.
+# Integrity: the wheel (280 MB) is pinned by its official GitHub release
+# asset digest (api.github.com assets[].digest, v1.31) and verified with
+# sha256sum before install — a tampered or truncated download now fails
+# the build instead of being silently converted into a cvimodel.
+ARG TPU_MLIR_WHEEL_SHA256=5b52eda67bc5a57273b91a6ec65d2c47e24d2a5a307cb3256e8f48ee919f73f3
 # Keep the original filename: pip validates the wheel name.
 RUN wheel="/tmp/$(basename "$TPU_MLIR_WHEEL_URL")" \
  && curl -fsSL -o "$wheel" "$TPU_MLIR_WHEEL_URL" \
+ && echo "$TPU_MLIR_WHEEL_SHA256  $wheel" | sha256sum -c - \
  && pip3 install --no-cache-dir -i "$PIP_INDEX_URL" --no-deps "$wheel" \
  && rm -f "$wheel" \
  && pip3 install --no-cache-dir -i "$PIP_INDEX_URL" \
       "numpy==1.24.3" "onnx==1.14.1" "protobuf==3.20.3" "tqdm==4.65.0" "pillow==10.0.0" \
       "plotly==5.15.0" "scipy==1.11.1" "opencv-python-headless==4.8.0.74" "graphviz==0.20.1" \
-      flatbuffers pandas "scikit-learn==1.6.1" "scikit-image==0.21.0" \
+      "flatbuffers==23.5.26" "pandas==1.5.3" "scikit-learn==1.6.1" "scikit-image==0.21.0" \
       "onnxruntime==1.16.3" "onnxruntime_extensions==0.14.0" \
-      "transformers==5.6.2" "onnxsim==0.4.17" psutil pyyaml
+      "onnxsim==0.4.17" "psutil==5.9.5" "pyyaml==6.0.1"
+# transformers==5.6.2 已移除：TPU-MLIR 1.31 的转换链路（model_transform.py /
+# model_deploy.py）不依赖 transformers，仓库内也没有任何脚本引用它，
+# 留着只会白白拉大镜像并扩大依赖面。
 
 # OnnxOpt.py imports torch unconditional but only uses it for custom ops,
 # which this model does not have. Keep the import optional instead of pulling

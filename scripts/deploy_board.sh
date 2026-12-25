@@ -24,6 +24,13 @@ DEST="${DEST:-/opt/act}"
 HOOK="${ACT_GOLDEN_HOOK:-/etc/profile.d/act_golden.sh}"
 BACKEND="rknn"
 MODEL_OVERRIDE=""
+# 原始参数必须在解析循环 shift 之前留底：root 提示里的 "$*" 在循环后已为空，
+# 提示语会把 --backend/--model 全部丢掉。
+ORIGINAL_ARGS=("$@")
+# 完成横幅的预期标记因后端而异：run_guest.sh 对 rknn 发
+# STARRY_ACT_NPU_BOOT_OK，对 ort 发 STARRY_ACT_CPU_BOOT_OK（刻意区分，
+# 避免 ORT 自检被当成 NPU 通过）。横幅必须跟随实际后端。
+BOOT_OK_MARKER="STARRY_ACT_NPU_BOOT_OK"
 
 while [ $# -gt 0 ]; do
     case "$1" in
@@ -32,9 +39,13 @@ while [ $# -gt 0 ]; do
         *) echo "未知参数: $1" >&2; exit 2 ;;
     esac
 done
+case "$BACKEND" in
+    rknn) BOOT_OK_MARKER="STARRY_ACT_NPU_BOOT_OK" ;;
+    ort)  BOOT_OK_MARKER="STARRY_ACT_CPU_BOOT_OK" ;;
+esac
 
 if [ "$(id -u)" -ne 0 ] && { [ "$DEST" = "/opt/act" ] || [ "$HOOK" = "/etc/profile.d/act_golden.sh" ]; }; then
-    echo "需要 root（写 /opt/act 与 /etc/profile.d）：sudo bash $0 $*" >&2
+    echo "需要 root（写 /opt/act 与 /etc/profile.d）：sudo bash $0 ${ORIGINAL_ARGS[*]:-（无参数）}" >&2
     exit 1
 fi
 
@@ -165,5 +176,5 @@ cat <<EOF
   export LD_LIBRARY_PATH=/usr/lib
   $DEST/run_guest.sh $BACKEND
 
-预期：ACT_GOLDEN_RESULT pass=2 fail=0 与 STARRY_ACT_NPU_BOOT_OK
+预期：ACT_GOLDEN_RESULT pass=2 fail=0 与 $BOOT_OK_MARKER
 EOF

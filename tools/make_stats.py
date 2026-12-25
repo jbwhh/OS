@@ -60,6 +60,23 @@ def main():
     }
     OUT.parent.mkdir(parents=True, exist_ok=True)
     OUT.write_text(json.dumps(result, indent=2, allow_nan=False))
+    # 与随仓库交付的官方 stats.json 显式对比：本脚本按 parquet 全量 666 行
+    # 逐维取分位数，官方副本的统计口径（样本数、分位方式）与之不等价
+    # （docs/问题与解决记录.md §10 已记录 state 第 2 维差异）。q01/q99 不一致
+    # 属预期，但必须让使用者看见，而不是被 load_stats 静默回退掩盖。
+    delivered = ROOT / "apps" / "act_infer" / "assets" / "stats.json"
+    if delivered.is_file():
+        try:
+            off = json.loads(delivered.read_text())
+            for section in ("observation.state", "action"):
+                a = result[section]["q01"]
+                b = off.get(section, {}).get("q01")
+                if b is not None and [
+                    round(float(x), 6) for x in a] != [round(float(x), 6) for x in b]:
+                    print(f"注意：{section} 的重算 q01 与官方副本不一致"
+                          f"（重算={a}，官方={b}）；归一化请统一使用交付副本口径")
+        except (OSError, ValueError, TypeError) as exc:
+            print(f"警告：无法与官方 stats.json 对比: {exc}")
     print(f"written {OUT}")
     print("state q01/q99:", result["observation.state"]["q01"], result["observation.state"]["q99"])
     print("action q01/q99:", result["action"]["q01"], result["action"]["q99"])

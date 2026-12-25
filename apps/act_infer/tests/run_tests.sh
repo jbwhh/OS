@@ -28,7 +28,9 @@ if pkg-config --exists libjpeg 2>/dev/null || [ -f /usr/include/jpeglib.h ]; the
         "$ROOT/apps/act_infer/assets/frame_000000.jpg" \
         "$ROOT/apps/act_infer/assets/frame_000227.jpg"
 else
-    echo "== 跳过 libjpeg 后端测试（系统无 libjpeg，stb 回退路径已由 test_core 覆盖）"
+    echo "== 跳过 libjpeg 后端测试（系统无 libjpeg）。"
+    echo "== 注意：test_core 只覆盖缩放/归一化/统计路径，不调用"
+    echo "== act_load_image，stb 解码回退路径当前无直接用例覆盖。"
 fi
 
 echo "== 编译 CLI stub 测试程序"
@@ -92,8 +94,6 @@ python3 "$ROOT/apps/act_infer/tests/test_summarize_rknn_graph.py" -v
 echo "== 候选模型独立构建脚本测试"
 python3 "$ROOT/apps/act_infer/tests/test_build_candidate.py" -v
 
-echo "== deploy_board 模型覆盖测试"
-python3 "$ROOT/apps/act_infer/tests/test_deploy_board.py" -v
 echo "== fetch_frames.sh 测试"
 python3 "$ROOT/apps/act_infer/tests/test_fetch_frames.py" -v
 

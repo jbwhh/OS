@@ -256,11 +256,20 @@ def apply_policy_to_cfg(cfg_text: str, policy: dict) -> tuple:
     for dtype in sorted(overrides):
         for name in overrides[dtype]:
             custom_lines.append(f"    {name}: {dtype}\n")
-    if "custom_quantize_layers: {}" not in cfg_text:
+    # 守卫与替换必须用同一锚点。此前守卫匹配 "custom_quantize_layers: {}"，
+    # 替换却匹配带 "\n" 的版本：CRLF 或该键位于文件末尾（无换行）时，守卫
+    # 通过而替换未命中，applied_text 原样返回，策略被静默丢弃而报告仍记录
+    # overrides 已应用。改用行级正则统一锚点。
+    key_line = re.compile(r"^custom_quantize_layers:\s*\{\}\s*$", re.MULTILINE)
+    if not key_line.search(cfg_text):
         raise PolicyError("量化配置不是空的 custom_quantize_layers，拒绝覆盖既有策略")
-    applied_text = cfg_text.replace(
-        "custom_quantize_layers: {}\n",
-        "custom_quantize_layers:\n" + "".join(custom_lines), 1)
+    if overrides:
+        applied_text = key_line.sub(
+            "custom_quantize_layers:\n" + "".join(custom_lines), cfg_text, count=1)
+    else:
+        # 空 overrides（策略与原始 dtype 完全一致）保持 `{}` 原样：替换成裸
+        # 键会被 YAML 解析为 null 而非空映射，可能被 SDK 拒绝。
+        applied_text = cfg_text
 
     report = {
         "policy": {k: policy[k] for k in
@@ -366,67 +375,81 @@ def _run_step2(model_input: Path, data_input: Path, cfg: Path, out: Path):
 def cmd_fp16(args) -> int:
     from rknn.api import RKNN
 
+    out = Path(args.out).resolve()
+    out.parent.mkdir(parents=True, exist_ok=True)
+    # 输入路径必须先解析成绝对路径：进入 run_dir 后相对路径会失效。
+    onnx_arg = str(Path(args.onnx).resolve())
+    # load_onnx/build 会像 _run_step1 一样在当前目录写出 check*.onnx 等
+    # 中间文件，因此整个 SDK 调用链必须切到独立 run_dir 执行，避免污染
+    # 调用者 cwd；结束时清理 run_dir，避免中间产物被误当作本次输出。
+    run_dir = Path(tempfile.mkdtemp(prefix="fp16_run_", dir=str(out.parent)))
     rknn = RKNN(verbose=True)
     try:
-        ret = rknn.config(target_platform=TARGET, optimization_level=3)
-        if ret != 0:
-            return _fail(f"config 失败: ret={ret}", 3)
-        ret = rknn.load_onnx(model=args.onnx)
-        if ret != 0:
-            return _fail(f"load_onnx 失败: ret={ret}", 3)
-        ret = rknn.build(do_quantization=False)
-        if ret != 0:
-            return _fail(f"build 失败: ret={ret}", 4)
-        out = Path(args.out)
-        out.parent.mkdir(parents=True, exist_ok=True)
-        # 导出到临时文件，验证有效后原子替换，避免旧模型被误判为本次产物（M4）
-        tmp = out.with_name(out.name + ".part")
-        ret = rknn.export_rknn(str(tmp))
-        if ret != 0:
-            return _fail(f"export_rknn 失败: ret={ret}", 5)
-        if not tmp.is_file() or tmp.stat().st_size <= 0:
-            return _fail(f"export_rknn 未生成有效文件: {tmp}", 5)
-        os.replace(tmp, out)
+        with _chdir(run_dir):
+            ret = rknn.config(target_platform=TARGET, optimization_level=3)
+            if ret != 0:
+                return _fail(f"config 失败: ret={ret}", 3)
+            ret = rknn.load_onnx(model=onnx_arg)
+            if ret != 0:
+                return _fail(f"load_onnx 失败: ret={ret}", 3)
+            ret = rknn.build(do_quantization=False)
+            if ret != 0:
+                return _fail(f"build 失败: ret={ret}", 4)
+            # 导出到临时文件，验证有效后原子替换，避免旧模型被误判为本次产物（M4）
+            tmp = out.with_name(out.name + ".part")
+            ret = rknn.export_rknn(str(tmp))
+            if ret != 0:
+                return _fail(f"export_rknn 失败: ret={ret}", 5)
+            if not tmp.is_file() or tmp.stat().st_size <= 0:
+                return _fail(f"export_rknn 未生成有效文件: {tmp}", 5)
+            os.replace(tmp, out)
         size = out.stat().st_size
         print(json.dumps({"status": "ok", "out": args.out, "size": size}, indent=2))
         return 0
     finally:
         rknn.release()
+        shutil.rmtree(run_dir, ignore_errors=True)
 
 
 def cmd_int8(args) -> int:
     from rknn.api import RKNN
 
+    out = Path(args.out).resolve()
+    out.parent.mkdir(parents=True, exist_ok=True)
+    # 输入路径先解析成绝对路径；与 cmd_fp16 相同：SDK 调用链切独立 run_dir。
+    onnx_arg = str(Path(args.onnx).resolve())
+    calib_arg = str(Path(args.calib).resolve())
+    run_dir = Path(tempfile.mkdtemp(prefix="int8_run_", dir=str(out.parent)))
     rknn = RKNN(verbose=True)
     try:
-        ret = rknn.config(
-            target_platform=TARGET,
-            optimization_level=3,
-            quantized_algorithm="kl_divergence",
-            quantized_method="channel",
-        )
-        if ret != 0:
-            return _fail(f"config 失败: ret={ret}", 3)
-        ret = rknn.load_onnx(model=args.onnx)
-        if ret != 0:
-            return _fail(f"load_onnx 失败: ret={ret}", 3)
-        ret = rknn.build(do_quantization=True, dataset=args.calib)
-        if ret != 0:
-            return _fail(f"int8 build 失败: ret={ret}", 4)
-        out = Path(args.out)
-        out.parent.mkdir(parents=True, exist_ok=True)
-        tmp = out.with_name(out.name + ".part")
-        ret = rknn.export_rknn(str(tmp))
-        if ret != 0:
-            return _fail(f"export_rknn 失败: ret={ret}", 5)
-        if not tmp.is_file() or tmp.stat().st_size <= 0:
-            return _fail(f"export_rknn 未生成有效文件: {tmp}", 5)
-        os.replace(tmp, out)
+        with _chdir(run_dir):
+            ret = rknn.config(
+                target_platform=TARGET,
+                optimization_level=3,
+                quantized_algorithm="kl_divergence",
+                quantized_method="channel",
+            )
+            if ret != 0:
+                return _fail(f"config 失败: ret={ret}", 3)
+            ret = rknn.load_onnx(model=onnx_arg)
+            if ret != 0:
+                return _fail(f"load_onnx 失败: ret={ret}", 3)
+            ret = rknn.build(do_quantization=True, dataset=calib_arg)
+            if ret != 0:
+                return _fail(f"int8 build 失败: ret={ret}", 4)
+            tmp = out.with_name(out.name + ".part")
+            ret = rknn.export_rknn(str(tmp))
+            if ret != 0:
+                return _fail(f"export_rknn 失败: ret={ret}", 5)
+            if not tmp.is_file() or tmp.stat().st_size <= 0:
+                return _fail(f"export_rknn 未生成有效文件: {tmp}", 5)
+            os.replace(tmp, out)
         print(json.dumps({"status": "ok", "out": args.out,
                           "size": out.stat().st_size}, indent=2))
         return 0
     finally:
         rknn.release()
+        shutil.rmtree(run_dir, ignore_errors=True)
 
 
 def cmd_hybrid_step1(args) -> int:

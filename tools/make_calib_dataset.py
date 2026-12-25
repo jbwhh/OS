@@ -80,6 +80,8 @@ def main(argv=None) -> int:
                     help="parquet 所在目录（默认 official_assets/dataset/data）")
     ap.add_argument("--constant-zero-state", action="store_true",
                     help="调试用：全部样本强制使用 state=[0,0]（仅用于复现旧实验，不建议用于正式量化）")
+    ap.add_argument("--allow-fewer", action="store_true",
+                    help="显式接受抽样帧数少于 --count（不建议；正式量化应保证足量校准样本）")
     args = ap.parse_args(argv)
     if args.count <= 0:
         ap.error("--count 必须 > 0")
@@ -88,8 +90,12 @@ def main(argv=None) -> int:
 
     out = Path(args.out)
     out.mkdir(parents=True, exist_ok=True)
-    for old in out.glob("sample_*.npy"):
-        old.unlink()
+    # 清理旧产物时必须连同 dataset.txt 一起失效：若本次运行在中途失败
+    # （例如某帧缺 observation.state 而 SystemExit），残留的旧 dataset.txt
+    # 仍指向已删除或部分重写的 npy，却会被下游 build_rknn.py 当作有效校准集。
+    for old in list(out.glob("sample_*.npy")) + [out / "dataset.txt"]:
+        if old.exists():
+            old.unlink()
 
     stats = load_stats()
     frames_dir = resolve_frames_dir()
@@ -97,9 +103,17 @@ def main(argv=None) -> int:
     if not names:
         raise SystemExit(f"数据目录没有 frame_*.jpg: {frames_dir}")
     picked = names[:: args.stride][: args.count]
-    # 拒绝空抽样，避免生成空校准集被当作有效输入（M5）
-    if not picked:
-        raise SystemExit(f"抽样结果为空（count={args.count} stride={args.stride}）")
+    # 抽样不足不允许静默降级：例如干净克隆只回退到 2 张黄金帧时，默认
+    # stride=5/count=128 只会抽到 1 帧，脚本却返回 0，量化将建立在极窄的
+    # 校准分布上。少抽必须显式声明（--allow-fewer）才放行。
+    if len(picked) < args.count:
+        if not args.allow_fewer:
+            raise SystemExit(
+                f"可用帧 {len(names)} 张，实际只抽到 {len(picked)} 帧 < 请求的 "
+                f"{args.count} 帧（stride={args.stride}）。校准样本过少会使量化分布"
+                "过窄；如确认接受，请加 --allow-fewer 显式放行")
+        print(f"警告：--allow-fewer 生效，仅 {len(picked)}/{args.count} 帧参与校准",
+              file=sys.stderr)
 
     state_map = {} if args.constant_zero_state else load_state_by_frame(Path(args.data_dir))
     raw_states = []

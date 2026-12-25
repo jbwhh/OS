@@ -145,6 +145,17 @@ while kill -0 "$QPID" 2>/dev/null; do
     sleep 3
 done
 
+# 竞态兜底：QEMU 可能在检出 ACT_GOLDEN_RESULT 的同一个 sleep(3) 窗口内
+# 退出，此时轮询循环直接结束、从未提取判决，会把“日志里已有 PASS”误报
+# 为“无判决退出”。进程结束后再做一次最终提取。
+if [ -z "$verdict" ]; then
+    if grep -aq 'ACT_GOLDEN_RESULT' "$LOG" 2>/dev/null; then
+        verdict="$(grep -aoE 'ACT_GOLDEN_RESULT pass=[0-9]+ fail=[0-9]+' "$LOG" | tail -1)"
+    elif grep -aqE 'ARCEOS_PANIC|panicked at|No working init found' "$LOG" 2>/dev/null; then
+        verdict="PANIC"
+    fi
+fi
+
 kill "$QPID" 2>/dev/null
 wait "$QPID" 2>/dev/null
 

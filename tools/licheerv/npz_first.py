@@ -52,9 +52,16 @@ def load_first_step_norm(npz_path: str) -> np.ndarray:
 def load_action_stats(stats_path: str):
     with open(stats_path, "r", encoding="utf-8") as f:
         raw = json.load(f)
-    q01 = np.asarray(raw["action"]["q01"][:3], dtype=np.float64)
-    q99 = np.asarray(raw["action"]["q99"][:3], dtype=np.float64)
-    if q01.shape != (3,) or q99.shape != (3,) or not (np.all(np.isfinite(q01)) and np.all(np.isfinite(q99))):
+    raw_q01 = raw["action"]["q01"]
+    raw_q99 = raw["action"]["q99"]
+    # 先校验长度再取值：若先 [:3] 切片再查 shape，超长数组会被静默截断，
+    # “必须恰好 3 维”的检查对 4 维以上数组永远不会触发。
+    if not (isinstance(raw_q01, list) and len(raw_q01) == 3
+            and isinstance(raw_q99, list) and len(raw_q99) == 3):
+        raise ValueError(f"{stats_path}: action.q01/q99 必须是长度 3 的数组")
+    q01 = np.asarray(raw_q01, dtype=np.float64)
+    q99 = np.asarray(raw_q99, dtype=np.float64)
+    if not (np.all(np.isfinite(q01)) and np.all(np.isfinite(q99))):
         raise ValueError(f"{stats_path}: action.q01/q99 必须是长度 3 的有限数值数组")
     return q01, q99
 

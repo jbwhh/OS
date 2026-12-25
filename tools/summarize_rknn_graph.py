@@ -84,6 +84,15 @@ def main(argv=None) -> int:
     report = summarize_log(log.read_text(encoding="utf-8", errors="replace"))
     report["log"] = str(log.resolve())
     report["policy_report"] = load_policy_report(args.step2_report)
+    # 解析到 0 个算子说明日志格式变化或传入了非 step2 日志——这属于“核验失败”
+    # 而不是“图里没有算子”。此前静默输出 status:ok / 退出码 0，会让
+    # build_candidate.sh 把“没解析到任何东西”当作策略核验通过，完全失去
+    # 本工具“避免只凭模型体积判断策略生效”的作用。因此空结果必须失败。
+    if report["compiled_op_count"] == 0:
+        raise SystemExit(
+            f"未从日志解析到任何编译算子（compiled_op_count=0）：{log}\n"
+            "请确认这是 RKNN hybrid step2 的原始日志；若 RKNN 版本变更了日志"
+            "格式，需要同步更新 summarize_log 的正则后再重新核验。")
     out = Path(args.out)
     out.parent.mkdir(parents=True, exist_ok=True)
     tmp = out.with_name(out.name + ".part")
