@@ -24,9 +24,9 @@
 
 | 材料 | 入口 |
 |---|---|
-| 设计方案文档 | 📄 [`docs/设计方案（区域赛）.md`](docs/设计方案（区域赛）.md) |
 | 技术报告 | 📄 [`report/sections/技术报告.md`](report/sections/技术报告.md) |
-| 作品演示视频（占 20% 分数） | 🎬 **待录（硬缺口）** — 百度网盘：`<待补分享链接>`（提取码 `<待补>`），录制要求见 [`video/演示视频说明.md`](video/演示视频说明.md) |
+| 作品演示视频| 🎬 **待录（硬缺口）** — 百度网盘：`<待补分享链接>`（提取码 `<待补>`），录制要求见 [`video/演示视频说明.md`](video/演示视频说明.md) |
+| 多次真实提交记录 | 本仓库提交历史（2026-12-03 起持续提交，含各阶段实验与备份分支） |
 
 
 ## 完成情况
@@ -112,21 +112,19 @@
 | 驱动与启动适配 | RK3588 rknpu 单次分配上限 64→128 MiB 补丁已入库；U-Boot `booti` 绕过流程；SG2002 carveout 修改说明与 DT 配置 | `tools/lubancat/rknpu-alloc-cap.patch`、`tools/licheerv/`、`docs/deploy.md` | SG2002 ION carveout 方向参考 manbo 已开源工作，本队为变体实现且源码 diff 待导出；rknpu 上限根因补丁为本队已入库补丁 |
 | 验证与门禁 | 黄金向量门禁、666 帧回归脚本、基线感知的 CI 校验、主机端单元测试 | `scripts/`、`tools/regress.py`、`apps/act_infer/tests/` | 全部可执行脚本随仓库开源 |
 
-## 基础版本与第三方组件
+## 基础版本
 
-内核使用 tgoskits（`rcore-os/tgoskits`）集成的 StarryOS；`scripts/setup_starryos.sh` 默认锁定提交 **`a30dc89`**（对应上游 `dev` 分支附近版本，可用 `--revision` 覆盖）。完整来源与许可列表见 [`docs/THIRD_PARTY.md`](docs/THIRD_PARTY.md)。
+本工作在若干开源项目的基础上展开，相关依赖在首次提交中即予标注。操作系统内核基于 `rcore-os/tgoskits` 的 `dev` 分支，该仓库集成了 Starry 与 ArceOS 的组件；模型定义与 checkpoint 取自官方赛题仓库 `chenlongos/proj57`；模型由 `rknn-toolkit2` 转换为 NPU 所用的 RKNN 格式，由 `TPU-MLIR` 转换为 SG2002 TPU 所用的 BF16 cvimodel。
 
-| 组件 | 版本 / 提交 | 许可 | 使用方式 |
-|---|---|---|---|
-| `rcore-os/tgoskits`（StarryOS） | `a30dc89`（脚本默认 `REV`） | Apache-2.0 | StarryOS 内核、`cargo starry` 构建链、板级配置 |
-| `chenlongos/proj57`（官方赛题材料） | 赛题仓库 | 赛题材料 | 模型定义 `modeling_act.py`、参考 notebook、checkpoint 与数据集 |
-| ONNX Runtime | 1.31.1 | MIT（`third_party/onnxruntime/LICENSE`） | C API 头文件与 aarch64 运行库（随仓库附带） |
-| RKNN Toolkit2 / `librknnrt.so` | 2.5.0 | Rockchip 专有（随 SDK 分发） | 模型转换与 NPU 推理（运行库随仓库附带） |
-| TPU-MLIR | 1.31 | Apache-2.0 | ONNX → BF16 cvimodel（构建期容器内使用） |
-| Pillow（算法参考） | `ImagingResample` | MIT-CMU | 参考其二趟双线性定点重采样与舍入规则，C 代码为本队重写，未复制源文件 |
-| stb_image | 单头文件库 | 公有领域 / MIT | JPEG 解码（`apps/act_infer/third_party/stb_image.h`） |
+| 基础版本 | 仓库 | 基线 |
+|---|---|---|
+| 操作系统内核 | `rcore-os/tgoskits` @ `dev` | commit `a30dc89`（2026-12-03，"fix(rsext4): grow a filesystem that has the orphan file (#2894)"），`scripts/setup_starryos.sh` 默认 `REV`，可用 `--revision` 覆盖 |
+| 官方赛题材料 | `chenlongos/proj57` | 模型定义 `modeling_act.py`、参考 notebook、checkpoint 与数据集 |
+| CPU 推理运行时 | `microsoft/onnxruntime` 1.31.1 | C API 头文件与 aarch64 运行库（随仓库附带，MIT） |
+| NPU 转换工具 | `airockchip/rknn-toolkit2` 2.5.0 | 转换为 RKNN 格式；`librknnrt.so` 随仓库附带 |
+| TPU 转换工具 | `sophgo/tpu-mlir` 1.31 | 转换为 BF16 cvimodel（构建期容器内使用，Apache-2.0） |
 
-参考仓库 `czwdysj/*`、`manbo1234/*` 均无 LICENSE 文件，本队**仅参考思路、未复制其代码**；借鉴边界见 [`docs/attribution.md`](docs/attribution.md)。
+参考仓库 `czwdysj/*` 与 `manbo1234/*` 均无 LICENSE 文件，本队**仅参考思路、未复制其代码**；`tonyzhaozh/act`（MIT）与 `maekawatoshiki/altius`（MIT/Apache）分别用于理解模型结构与备选运行时对照。逐条来源、许可与借鉴边界见 [`docs/THIRD_PARTY.md`](docs/THIRD_PARTY.md) 与 [`docs/attribution.md`](docs/attribution.md)。
 
 ## 快速运行与验证
 
@@ -182,17 +180,6 @@ bash scripts/run_qemu.sh --work-dir ~/tgoskits       # 自动启动并断言 pas
 ```
 
 逐条前置条件（musl 交叉工具链、`rust-objcopy` 等）与踩坑说明见 [`docs/task3.md`](docs/task3.md)。
-
-## 提交记录与仓库规模
-
-赛题要求提供多次真实提交记录。本仓库自 2026-12-03 起持续提交，共 **160** 次提交，覆盖模型分块入库、驱动补丁、量化实验、板端验证与文档口径统一；提交历史中同时包含各阶段的实验分支与备份分支，可追溯每个指标结论的产出时点。
-
-| 项 | 值 |
-|---|---|
-| 提交次数 | 160（2026-12-03 ~ 2026-12-25） |
-| 基线锁定 | `rcore-os/tgoskits` @ `a30dc89`（`scripts/setup_starryos.sh` 默认 `REV`） |
-| 随仓库分发的二进制 | `librknnrt.so` 2.5.0、ONNX Runtime aarch64 运行库、`act_fp16.rknn` 三分块（共 101,865,934 B） |
-| 需自行生成的资产 | `model.pt` / ONNX（`scripts/fetch_assets.sh`、`tools/export_onnx*.py`）、SG2002 `cvimodel`（`scripts/tpu_task1.sh`） |
 
 ## 其它文档
 
