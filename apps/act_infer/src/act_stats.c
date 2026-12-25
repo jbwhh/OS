@@ -539,10 +539,14 @@ static int validate_ranges(const char *path, const char *name,
                                 i == (size_t)allow_zero_index &&
                                 q01[i] == 0.0f;
             if (!allowed) {
+                /* 本函数同时校验 state 与 action 两个字段：报错必须写明当前
+                 * 字段与维度，不能写死“仅允许 action[2] gripper=0”——否则
+                 * observation.state 出现零宽度区间时，提示指向错误字段。 */
                 fprintf(stderr,
                         "stats 字段非法 (%s): %s 零宽度区间 "
-                        "q01[%zu]=q99[%zu]=%.9g（仅允许 action[2] gripper=0）\n",
-                        path, name, i, i, (double)q01[i]);
+                        "q01[%zu]=q99[%zu]=%.9g（零宽度仅允许出现在 "
+                        "action[2] gripper=0；当前是 %s[%zu]）\n",
+                        path, name, i, i, (double)q01[i], name, i);
                 return -1;
             }
         }

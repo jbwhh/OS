@@ -170,6 +170,10 @@ static int ort_init(ActBackend *self, const char *model_path, int core_mask)
 {
     (void)core_mask;
     OrtPriv *p = self->priv;
+    /* ORT C API 引导约定：必须在创建任何 ORT 对象之前调用
+     * OrtGetApiBase()->GetApi(ORT_API_VERSION) 一次性拿到函数表；
+     * 编译期 ORT_API_VERSION 与运行库不匹配会在这里失败，而不是
+     * 在 CreateSession 里以难排查的方式崩溃。 */
     p->ort = OrtGetApiBase()->GetApi(ORT_API_VERSION);
     if (!p->ort) {
         fprintf(stderr, "[ort] GetApi failed\n");
@@ -293,7 +297,9 @@ static int ort_run(ActBackend *self, const float *image, const float *state,
         goto cleanup;
     }
 
-    /* 零拷贝读输出，校验 dtype / 完整形状 / 元素数 */
+    /* 读输出时先做“零拷贝取指针 + dtype/形状校验”，再 memcpy 到调用方
+     * 缓冲：action_out 归调用方所有，ORT 输出 OrtValue 在 cleanup 里
+     * 释放，因此必须显式拷贝而不是把内部指针透传出去。 */
     st = p->ort->GetTensorMutableData(out, &raw);
     if (st) {
         ort_report_status(p, "GetTensorMutableData", st);

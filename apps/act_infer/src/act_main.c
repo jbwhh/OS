@@ -326,6 +326,10 @@ static void *batch_producer(void *arg)
                 it->status = 1;
             } else {
                 double t_pre = now_ms();
+                /* act_preprocess 内部有函数级 static 系数表缓存（非线程安全）。
+                 * 批量模式下只有本 producer 线程调用它，单图模式只有主线程
+                 * 调用，两条路径互斥，因此缓存无并发访问——若未来把预处理
+                 * 拆到多个线程，必须先给该缓存加锁或按线程实例化。 */
                 int pre_rc = act_preprocess(rgb, w, h, c, it->buf);
                 it->preprocess_ms = now_ms() - t_pre;
                 act_free_image(rgb);

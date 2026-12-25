@@ -459,12 +459,18 @@ static int rknn_run_backend(ActBackend *self, const float *image,
         _Float16 *img = (_Float16 *)p->in_mem[0]->virt_addr;
         _Float16 *st = (_Float16 *)p->in_mem[1]->virt_addr;
         const int plane = 224 * 224;
+        /* 零拷贝路径自带一次布局转换：preprocess 输出是 CHW float32
+         * [3][224][224]，而模型原生输入是 NHWC fp16 [1,224,224,3]。
+         * 这里逐平面交织写入 NPU 内存，相当于 NCHW→NHWC 转置 + fp16 量化，
+         * 换取绕开 rknn_inputs_set 的逐帧转换开销。 */
         for (int i = 0; i < plane; ++i) {
             img[i * 3 + 0] = (_Float16)image[i];
             img[i * 3 + 1] = (_Float16)image[plane + i];
             img[i * 3 + 2] = (_Float16)image[2 * plane + i];
         }
         for (int c = 0; c < STATE_DIM; ++c) st[c] = (_Float16)state[c];
+        /* 写入共享内存后必须 mem_sync 刷到设备可见，否则 NPU 可能读到
+         * 上一帧的陈旧数据——这是零拷贝路径独有的正确性约束。 */
         RKNN_TRY(self, rknn_mem_sync(p->ctx, p->in_mem[0],
                                      RKNN_MEMORY_SYNC_TO_DEVICE));
         RKNN_TRY(self, rknn_mem_sync(p->ctx, p->in_mem[1],
@@ -473,6 +479,9 @@ static int rknn_run_backend(ActBackend *self, const float *image,
     }
 #endif
     if (!used_zero_copy) {
+        /* 标准路径契约：以 RKNN_TENSOR_FLOAT32 + NCHW 交入，由运行时完成
+         * fp16/布局转换；输出 want_float=1 让 fp16 模型回吐 float32，
+         * 保证与 ORT 主机参考后端有相同的数值接口。 */
         rknn_input inputs[2];
         memset(inputs, 0, sizeof(inputs));
         inputs[0].index = 0;
