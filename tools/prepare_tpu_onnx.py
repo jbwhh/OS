@@ -117,10 +117,11 @@ def main() -> int:
     import json
     rep = preprocess(Path(args.onnx), Path(args.out))
     print(json.dumps(rep, indent=2, ensure_ascii=False))
-    # Erf 改写失败（改写前图里就有 Erf 且没能全部替换）才算失败；
-    # Sin/Cos 折叠交给 fold_const_subgraph.py。
-    if rep["erf_before_rewrite"] and rep["erf_to_relu"] == 0:
-        print("图中存在 Erf 但未发生任何替换", file=sys.stderr)
+    # 失败判据必须落在“改写后的算子集合”上：gelu_to_relu 会遍历改名所有
+    # Erf，因此“改写前有 Erf 但替换计数为 0”在逻辑上不可达，拿它当门禁
+    # 等于没有门禁（main 恒返回 0）。改写后图中仍出现 Erf 才是真异常。
+    if "Erf" in rep["ops"]:
+        print("改写后图中仍存在 Erf 节点，GELU 兼容改写未完成", file=sys.stderr)
         return 1
     return 0
 

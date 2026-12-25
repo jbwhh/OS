@@ -24,9 +24,10 @@ DEST="${DEST:-/opt/act}"
 HOOK="${ACT_GOLDEN_HOOK:-/etc/profile.d/act_golden.sh}"
 BACKEND="rknn"
 MODEL_OVERRIDE=""
-# 原始参数必须在解析循环 shift 之前留底：root 提示里的 "$*" 在循环后已为空，
-# 提示语会把 --backend/--model 全部丢掉。
-ORIGINAL_ARGS=("$@")
+# 原始参数必须在解析循环 shift 之前留底：root 提示里的 "$*" 在循环后已为空。
+# 存成纯字符串而不是数组：bash 3.2 在 set -u 下对空数组做 ${arr[*]:-} 展开
+# 仍会报 unbound variable（:- 不救 [*]），字符串拼接收敛这个兼容坑。
+ARGS_HINT="$*"
 # 完成横幅的预期标记因后端而异：run_guest.sh 对 rknn 发
 # STARRY_ACT_NPU_BOOT_OK，对 ort 发 STARRY_ACT_CPU_BOOT_OK（刻意区分，
 # 避免 ORT 自检被当成 NPU 通过）。横幅必须跟随实际后端。
@@ -45,7 +46,7 @@ case "$BACKEND" in
 esac
 
 if [ "$(id -u)" -ne 0 ] && { [ "$DEST" = "/opt/act" ] || [ "$HOOK" = "/etc/profile.d/act_golden.sh" ]; }; then
-    echo "需要 root（写 /opt/act 与 /etc/profile.d）：sudo bash $0 ${ORIGINAL_ARGS[*]:-（无参数）}" >&2
+    echo "需要 root（写 /opt/act 与 /etc/profile.d）：sudo bash $0 ${ARGS_HINT:-（无参数）}" >&2
     exit 1
 fi
 

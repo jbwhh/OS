@@ -39,8 +39,9 @@ def _load_act_classes():
     except ImportError as exc:
         raise RuntimeError(
             f"无法导入参考仓库的 act 包（搜索路径: {PROJ57_REPO}）：{exc}\n"
-            "该包不随本仓库交付。请先克隆参考仓库到 repos/chenlongos__proj57"
-            "（见 README 的参考实现说明），或设置 ACT_REPO_DIR 指向已有检出。"
+            "该包不随本仓库交付（许可归属见 docs/THIRD_PARTY.md）。请克隆\n"
+            "  git clone https://github.com/chenlongos/proj57 repos/chenlongos__proj57\n"
+            "（repos/ 已在 .gitignore 中，不会被误提交），或设置 ACT_REPO_DIR 指向已有检出。"
         ) from exc
     return ACTConfig, ACTModel
 
