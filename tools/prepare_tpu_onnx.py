@@ -3,14 +3,16 @@
 ⚠️ TPU-MLIR 1.31 不需要本脚本：它原生支持 GELU / LayerNorm / Softmax，
 常量折叠也会自动消掉 Sin/Cos。实测把 GELU 改成 ReLU 会让
 `frame_000227` 的方向判反（误差 0.1 量级），因此**提交路径不使用本脚本**。
-仅在目标 TPU-MLIR 版本确实不支持 GELU 时才启用第 4 步。
+仅在目标 TPU-MLIR 版本确实不支持 GELU 时才启用第 2 步。
 
-脚本内容（历史方案，4 步改写）：
+本脚本实际实现的改写只有两步：
 
 1. Conv 节点补齐 kernel_shape / strides / dilations / pads / group
-2. Sin/Cos 位置编码折叠成常量（旧版 TPU 不支持这两个算子）
-3. 常量 Split 展开成多个 Constant 节点
-4. GELU(erf) → ReLU（**有损，方向可能翻转**）
+2. GELU(erf) → ReLU（**有损，方向可能翻转**）
+
+历史上的另外两步不在本文件内：
+- Sin/Cos 位置编码折叠 → tools/fold_const_subgraph.py
+- 常量 Split 展开为 Constant 节点 → 未实现（仅在方案文档中出现过）
 
 用法:
     python tools/prepare_tpu_onnx.py --onnx build/act_4d.onnx --out build/tpu/act_tpu.onnx
@@ -19,9 +21,8 @@ import argparse
 import sys
 from pathlib import Path
 
-import numpy as np
 import onnx
-from onnx import TensorProto, helper, numpy_helper
+from onnx import helper, numpy_helper
 
 
 def _get_attr(node, name, default=None):
@@ -81,9 +82,15 @@ def preprocess(src: Path, dst: Path) -> dict:
     model = onnx.load(str(src), load_external_data=True)
     consts = {i.name: numpy_helper.to_array(i) for i in model.graph.initializer}
 
+    # 必须在改写之前快照算子集合：gelu_to_relu 会把所有 Erf 换成 Relu，
+    # 改写之后再统计就永远看不到 Erf，“仍有 Erf”的失败分支形同虚设，
+    # main 恒返回 0。
+    ops_before = sorted({n.op_type for n in model.graph.node})
+
     report = {
         "conv_fixed": fix_conv_attrs(model, consts),
         "erf_to_relu": gelu_to_relu(model),
+        "erf_before_rewrite": "Erf" in ops_before,
     }
 
     onnx.checker.check_model(model)
@@ -93,8 +100,12 @@ def preprocess(src: Path, dst: Path) -> dict:
     report["size"] = dst.stat().st_size
 
     ops = sorted({n.op_type for n in model.graph.node})
+    report["ops_before"] = ops_before
     report["ops"] = ops
-    report["unsupported_left"] = [o for o in ops if o in ("Sin", "Cos", "Erf", "RandomNormal")]
+    # Sin/Cos 由 fold_const_subgraph.py 折叠，此处检测到属正常流程；
+    # Erf 的留存情况用改写前快照判断（见上方注释）。
+    report["unsupported_left"] = [
+        o for o in ops if o in ("Sin", "Cos", "RandomNormal")]
     return report
 
 
@@ -106,10 +117,10 @@ def main() -> int:
     import json
     rep = preprocess(Path(args.onnx), Path(args.out))
     print(json.dumps(rep, indent=2, ensure_ascii=False))
-    # Sin/Cos 由下一步 fold_const_subgraph.py 折叠，这里检测到属正常流程，
-    # 只报告不失败；Erf 已在本步替换为 Relu。
-    if "Erf" in rep["unsupported_left"]:
-        print("仍有 Erf 未处理", file=sys.stderr)
+    # Erf 改写失败（改写前图里就有 Erf 且没能全部替换）才算失败；
+    # Sin/Cos 折叠交给 fold_const_subgraph.py。
+    if rep["erf_before_rewrite"] and rep["erf_to_relu"] == 0:
+        print("图中存在 Erf 但未发生任何替换", file=sys.stderr)
         return 1
     return 0
 

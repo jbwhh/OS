@@ -26,7 +26,10 @@ MODEL="$BASE/model"
 STATS="$BASE/stats.json"
 DIR="$BASE"
 
-export LD_LIBRARY_PATH=$BASE/lib:/usr/lib:/usr/lib/aarch64-linux-gnu:$BASE${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}
+# BASE must be quoted: deploy_board.sh supports an arbitrary install dir
+# (tests even use paths with spaces), and an unquoted expansion would
+# split such paths into two entries.
+export LD_LIBRARY_PATH="$BASE/lib:/usr/lib:/usr/lib/aarch64-linux-gnu:$BASE${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
 
 echo "ACT_GOLDEN_START backend=$BACKEND"
 echo "kernel=$(uname -sr 2>/dev/null || echo unknown)"

@@ -12,7 +12,11 @@ DST="${1:-${ACT_FRAMES_DIR:-$ROOT/apps/act_infer/assets}}"
 BASE="${FRAMES_BASE_URL:-https://hf-mirror.com/datasets/bobodai/proj57_dataset/resolve/main/videos/observation.images.fpv/chunk-000}"
 JOBS="${JOBS:-24}"
 mkdir -p "$DST"
+# DST 可能是相对路径（如 `bash tools/fetch_frames.sh frames`）：先切进目录，
+# 再把 DST 覆写为绝对路径。否则后面把 "$DST" 作为参数传给 python3 时，
+# 相对路径会在新 cwd 下解析成 DST/DST，批量校验必然全部 MISSING。
 cd "$DST" || exit 1
+DST="$(pwd)"
 
 # 单进程批量校验 JPEG（比逐帧启动 python 快很多）；无参数时检查 0..665 全部帧。
 PYCHECK="$(cat <<'PY'

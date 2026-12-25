@@ -112,6 +112,16 @@ class ValidatorTest(unittest.TestCase):
         p = self.run_validator(report, base, regress_rc=1)
         self.assertEqual(p.returncode, 0, p.stderr)
 
+    def test_stripped_frame_names_are_canonical(self):
+        # regress.py 写报告时统一去掉 .jpg 后缀（frame.replace(".jpg", "")），
+        # 校验器必须接受这种真实输出的帧名，且与带后缀基线视为同一帧。
+        report = make_report(666, 665, 1, 0, mismatch_frames=[{
+            "frame": "frame_000008", "expected": "right", "got": "left",
+            "first_step": [0, 0, 0]}])
+        base = {"mismatch_frames": [{"frame": "frame_000008.jpg"}]}
+        p = self.run_validator(report, base, regress_rc=1)
+        self.assertEqual(p.returncode, 0, p.stderr)
+
     def test_new_mismatch_fails(self):
         report = make_report(666, 665, 1, 0, mismatch_frames=[{
             "frame": "frame_000001.jpg", "expected": "left", "got": "right",

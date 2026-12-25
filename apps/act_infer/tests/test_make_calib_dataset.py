@@ -194,7 +194,10 @@ class MakeCalibDatasetTest(unittest.TestCase):
 
             out_dir = td / "legacy"
             orig_argv = sys.argv
-            sys.argv = ["make_calib_dataset.py", "--out", str(out_dir), "--constant-zero-state"]
+            # 校准抽样不足（1 < 128）现在必须 --allow-fewer 显式放行，
+            # legacy 零状态调试路径也不例外。
+            sys.argv = ["make_calib_dataset.py", "--out", str(out_dir),
+                        "--constant-zero-state", "--allow-fewer"]
             try:
                 rc = mod.main()
             finally:

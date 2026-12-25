@@ -39,6 +39,12 @@ elif cmd == "hybrid-step2":
     out.write_bytes(b"candidate-rknn-bytes")
     Path(opt("--applied-cfg")).write_text("applied")
     Path(opt("--report")).write_text(json.dumps({"status": "ok"}))
+    # 真实 step2 日志包含 Feature Tensor Information Table 前的算子行；
+    # summarize_rknn_graph.py 现在把“解析到 0 个算子”判为失败，因此
+    # fake 日志必须提供至少一条可解析算子行。
+    print("D RKNN: [rknn][00:00:00.000]   1  Conv  INT8  NPU  "
+          "/backbone.0/conv/Conv_output_0")
+    print("Feature Tensor Information Table")
 else:
     sys.exit(8)
 '''

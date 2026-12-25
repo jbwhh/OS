@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """scripts/check_golden.sh 实际 shell 门禁行为测试（假推理程序）。"""
 import os
+import shutil
 import subprocess
 import tempfile
 import unittest
@@ -8,6 +9,20 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[3]
 SCRIPT = ROOT / "scripts" / "check_golden.sh"
+
+# macOS 没有 coreutils 的 timeout；此处提供一个等效 shim（TERM 后以 124
+# 退出，与 GNU timeout 的超时退出码一致），仅在系统缺失时注入 PATH。
+TIMEOUT_SHIM = r'''#!/usr/bin/env perl
+use strict; use warnings;
+my $t = shift @ARGV;
+my $pid = fork();
+if (!defined $pid) { exit 125; }
+if ($pid == 0) { exec @ARGV or exit 127; }
+local $SIG{ALRM} = sub { kill 'TERM', $pid; exit 124; };
+alarm $t + 0;
+waitpid $pid, 0;
+exit $? >> 8;
+'''
 
 FAKE_BIN = r'''#!/usr/bin/env python3
 import json, os, sys, time
@@ -70,6 +85,14 @@ class CheckGoldenTest(unittest.TestCase):
 
     def run_gate(self, mode, timeout="5"):
         env = os.environ.copy()
+        if shutil.which("timeout") is None:
+            shim = self.base / "shim"
+            shim.mkdir(exist_ok=True)
+            tool = shim / "timeout"
+            if not tool.exists():
+                tool.write_text(TIMEOUT_SHIM)
+                tool.chmod(0o755)
+            env["PATH"] = str(shim) + os.pathsep + env["PATH"]
         env.update({
             "MOCK_MODE": mode,
             "ASSETS": str(self.assets),

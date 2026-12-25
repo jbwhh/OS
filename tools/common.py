@@ -18,12 +18,31 @@ from PIL import Image
 from torchvision import transforms
 
 ROOT = Path(__file__).resolve().parents[1]
-PROJ57_REPO = ROOT / "repos" / "chenlongos__proj57"
-if str(PROJ57_REPO) not in sys.path:
-    sys.path.insert(0, str(PROJ57_REPO))
+# act 包（ACTConfig/ACTModel）来自参考仓库 chenlongos/proj57，该仓库不随本仓库
+# 交付，也没有脚本会自动克隆。若在模块顶层直接 import，干净克隆上所有
+# “import common” 的工具都会在启动瞬间 ModuleNotFoundError，且报错让人摸不着
+# 头绪。因此改为延迟导入（见 _load_act_classes），缺失时给出可操作的指引；
+# 可用 ACT_REPO_DIR 环境变量把参考仓库指向非默认位置。
+PROJ57_REPO = Path(
+    os.environ.get("ACT_REPO_DIR", "").strip() or str(ROOT / "repos" / "chenlongos__proj57"))
 
-from act.configuration_act import ACTConfig  # noqa: E402
-from act.modeling_act import ACTModel  # noqa: E402
+
+def _load_act_classes():
+    """延迟导入参考仓库的 ACTConfig/ACTModel，缺失时给出可操作错误。
+
+    测试通过向 sys.modules 注入假 act 包来替身参考仓库，延迟导入同样命中。"""
+    if str(PROJ57_REPO) not in sys.path:
+        sys.path.insert(0, str(PROJ57_REPO))
+    try:
+        from act.configuration_act import ACTConfig  # noqa: E402
+        from act.modeling_act import ACTModel  # noqa: E402
+    except ImportError as exc:
+        raise RuntimeError(
+            f"无法导入参考仓库的 act 包（搜索路径: {PROJ57_REPO}）：{exc}\n"
+            "该包不随本仓库交付。请先克隆参考仓库到 repos/chenlongos__proj57"
+            "（见 README 的参考实现说明），或设置 ACT_REPO_DIR 指向已有检出。"
+        ) from exc
+    return ACTConfig, ACTModel
 
 ASSETS = ROOT / "official_assets"
 DATASET_DIR = ASSETS / "dataset"
@@ -105,6 +124,7 @@ def load_checkpoint(path=MODEL_PATH, device="cpu"):
         state_dict, config_dict = ckpt, {}
         inf_mu = inf_log_sigma = None
 
+    ACTConfig, ACTModel = _load_act_classes()  # 延迟导入：干净克隆缺失时给出可操作报错
     config = ACTConfig(**config_dict)
     model = ACTModel(config)
     model.load_state_dict(state_dict)
@@ -166,7 +186,11 @@ def load_stats(stats_path=None):
             raise ValueError(f"显式指定的 stats 已损坏: {p}: {exc}") from exc
         return _extract_stats(raw, p)
 
+    # 查找顺序：官方数据集自带的 meta -> 随仓库交付的官方 stats 副本（板端 C 程序、
+    # regress.py 与 reference_all.json 都以它为准）-> 本地重算结果。
+    # 交付副本此前不在候选里，会静默跳过官方口径转用重算值，造成口径分叉。
     for p in (DATASET_DIR / "meta" / "stats.json",
+              DELIVERED_ASSETS / "stats.json",
               BUILD_DIR / "stats_computed.json"):
         if not p.is_file() or p.stat().st_size == 0:
             continue
@@ -174,6 +198,10 @@ def load_stats(stats_path=None):
             raw = json.loads(p.read_text())
         except json.JSONDecodeError:
             continue
+        if p == BUILD_DIR / "stats_computed.json":
+            # 回退到本地重算口径时必须可见：重算 q01/q99 与官方统计量不保证等价。
+            print(f"警告：使用本地重算统计量 {p}（非官方 stats.json），"
+                  "口径可能与交付副本不同", file=sys.stderr)
         return _extract_stats(raw, p)
     raise FileNotFoundError(
         "找不到 stats.json，请先运行 tools/make_stats.py 从 parquet 计算")

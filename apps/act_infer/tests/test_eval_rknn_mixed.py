@@ -35,6 +35,14 @@ class EvalRknnMixedTest(unittest.TestCase):
         self.assertEqual(self.mod.direction_of(5e-7, 0.0), "straight")
         self.assertEqual(self.mod.direction_of(2e-6, 0.0), "right")
 
+    def test_direction_of_non_finite_returns_unknown(self):
+        # 模型输出 NaN/Inf 时不得静默判成 "left"（abs(NaN)<eps 与 NaN>right
+        # 同为假），必须显式返回 "unknown" 并由统计按方向不一致计入。
+        self.assertEqual(self.mod.direction_of(float("nan"), 0.0), "unknown")
+        self.assertEqual(self.mod.direction_of(0.0, float("inf")), "unknown")
+        self.assertEqual(self.mod.direction_of(float("nan"), float("nan")),
+                         "unknown")
+
     def test_normalize_state_and_denormalize_action(self):
         st = self.mod.normalize_state([0.0, 0.0], STATS)
         q01 = np.asarray(STATS["state_q01"], dtype=np.float32)

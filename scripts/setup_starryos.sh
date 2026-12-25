@@ -33,18 +33,26 @@ note() { printf '   %s\n' "$*"; }
 die()  { printf '\nERROR: %s\n' "$*" >&2; exit 1; }
 
 ARCH="$(uname -m)"
+# musl 交叉编译器必须按“被编译架构”选择，而不是主机架构：本脚本只为
+# qemu-aarch64 服务，内核构建目标恒为 aarch64-unknown-none-softfloat，
+# lwprintf-rs 的 build.rs 在 target_os=="none" 时按目标架构调用
+# aarch64-linux-musl-gcc。在 x86_64 主机交叉编译时，主机架构名（如
+# x86_64-linux-musl-gcc）根本不会被用到；在 aarch64 原生主机上两者同名，
+# 行为与旧脚本一致。
+MUSL_ARCH=aarch64
 case "$ARCH" in
-    aarch64|arm64) MUSL_ARCH=aarch64 ;;
-    riscv64)       MUSL_ARCH=riscv64 ;;
-    x86_64|amd64)  MUSL_ARCH=x86_64 ;;
+    aarch64|arm64|x86_64|amd64|riscv64) ;;
     *) die "unsupported host arch: $ARCH" ;;
 esac
 
-say "checking prerequisites (host=$ARCH)"
+say "checking prerequisites (host=$ARCH, target=aarch64)"
 
 command -v rustup >/dev/null || command -v "$HOME/.cargo/bin/rustup" >/dev/null \
     || die "rustup not found. Install: curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh"
 RUSTUP="$(command -v rustup || echo "$HOME/.cargo/bin/rustup")"
+# 前置检查容忍 rustup 位于 ~/.cargo/bin（不在 PATH），但后续 cargo 命令
+# 是裸调用——必须把 cargo bin 加进 PATH，否则会以同样方式失败。
+export PATH="$HOME/.cargo/bin:$PATH"
 note "rustup: $($RUSTUP --version | head -1)"
 
 MUSL_GCC="${MUSL_ARCH}-linux-musl-gcc"
@@ -76,10 +84,17 @@ QEMU_BIN="$(command -v qemu-system-aarch64 || true)"
 note "qemu: $QEMU_BIN ($($QEMU_BIN --version | head -1))"
 
 say "fetching tgoskits @ $REV into $WORK"
+# 本脚本会修改 tgoskits 内被 git 跟踪的 QEMU 配置文件（见下方 patch 步骤，
+# 原件保存为 .orig）。重跑时该文件处于“已补丁”状态：脏检查会拒绝、checkout
+# 也可能因它失败。因此重入路径先把补丁文件还原，脏检查放过 .orig 未跟踪
+# 文件；其余未提交修改仍然拒绝。补丁步骤本身幂等，还原后会重新应用。
+QEMU_CFG_REL="os/StarryOS/configs/qemu/qemu-aarch64.toml"
 if [ -d "$WORK/.git" ]; then
     note "existing checkout, fetching"
-    # 拒绝脏工作区，避免"固定 revision"实际携带本地未提交修改（M15）
-    if [ -n "$(git -C "$WORK" status --porcelain)" ]; then
+    git -C "$WORK" checkout -- "$QEMU_CFG_REL" 2>/dev/null || true
+    dirty="$(git -C "$WORK" status --porcelain | grep -v "qemu-aarch64.toml.orig" || true)"
+    if [ -n "$dirty" ]; then
+        printf '%s\n' "$dirty" >&2
         die "work dir $WORK 有未提交修改，请先清理（固定 revision 需要干净工作区）"
     fi
     git -C "$WORK" fetch --quiet origin || die "git fetch failed"
@@ -91,7 +106,12 @@ fi
 note "HEAD: $(git -C "$WORK" log --oneline -1)"
 
 say "installing the pinned rust toolchain (this can take a while)"
-( cd "$WORK" && "$RUSTUP" toolchain install "$(grep -oP 'channel = "\K[^"]+' rust-toolchain.toml)" \
+# channel 解析失败（上游改格式/文件缺失）必须显式失败，不能把空串直接
+# 传给 rustup toolchain install。
+TOOLCHAIN_CHANNEL="$(grep -oP 'channel = "\K[^"]+' "$WORK/rust-toolchain.toml" || true)"
+[ -n "$TOOLCHAIN_CHANNEL" ] \
+    || die "无法从 $WORK/rust-toolchain.toml 解析 channel（上游格式可能已变化）"
+( cd "$WORK" && "$RUSTUP" toolchain install "$TOOLCHAIN_CHANNEL" \
     --profile minimal --component rust-src,llvm-tools,rustfmt,clippy \
     --target aarch64-unknown-none-softfloat ) || die "toolchain install failed"
 
@@ -115,7 +135,7 @@ say "patching the QEMU config"
 #      A normal apt install needs nothing here.
 QT="$WORK/os/StarryOS/configs/qemu/qemu-aarch64.toml"
 python3 - "$QT" "$QEMU_BIN" <<'PY' || die "patching the QEMU config failed"
-import re, shutil, subprocess, sys
+import shutil, subprocess, sys
 from pathlib import Path
 
 cfg = Path(sys.argv[1])
@@ -124,7 +144,16 @@ src = cfg.read_text()
 orig = src
 
 if '"1024M"' not in src:
+    # str.replace 是 no-op 也不报错：上游若已改掉 "512M" 字面量，旧代码仍会
+    # 打印成功信息。必须断言替换真的发生，否则显式失败。
+    if '"512M"' not in src:
+        print('   ERROR: 配置里既没有 "1024M" 也没有 "512M"，内存补丁未应用；'
+              '上游 QEMU 配置可能已改格式', file=sys.stderr)
+        sys.exit(1)
     src = src.replace('"512M"', '"1024M"', 1)
+    if '"1024M"' not in src:
+        print('   ERROR: 内存补丁替换未生效', file=sys.stderr)
+        sys.exit(1)
     print("   set -m 1024M")
 
 # Resolve QEMU's data directory; add -L only if it is outside the default prefix
@@ -138,7 +167,15 @@ except Exception:
     datadir = ""
 if datadir and datadir.startswith("/") and not datadir.startswith("/usr/share/qemu") \
         and '"-L"' not in src:
-    src = src.replace('args = [\n', f'args = [\n  "-L",\n  "{datadir}",\n', 1)
+    anchor = "args = [\n"
+    if anchor not in src:
+        print("   ERROR: 找不到 args = [ 锚点，无法插入 -L；"
+              "上游 QEMU 配置可能已改格式", file=sys.stderr)
+        sys.exit(1)
+    src = src.replace(anchor, f'args = [\n  "-L",\n  "{datadir}",\n', 1)
+    if '"-L"' not in src:
+        print("   ERROR: -L 插入未生效", file=sys.stderr)
+        sys.exit(1)
     print(f"   added -L {datadir}")
 
 if src != orig:

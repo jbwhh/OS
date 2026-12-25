@@ -41,6 +41,9 @@ for f in README.md LICENSE apps/act_infer/CMakeLists.txt \
          scripts/inject_rootfs.sh scripts/deploy_board.sh \
          scripts/setup_starryos.sh scripts/run_qemu.sh \
          scripts/tpu_convert.sh scripts/tpu_task1.sh \
+         scripts/assemble_model.sh scripts/build_candidate.sh \
+         scripts/ci.sh \
+         tools/policies/backbone_tail_int8_rest_fp16.json \
          tools/make_tpu_inputs.py tools/tpuc/Dockerfile \
          scripts/guest/run_guest.sh scripts/guest/act_golden.sh; do
     [ -s "$f" ] && ok "$f" || bad "$f 缺失"

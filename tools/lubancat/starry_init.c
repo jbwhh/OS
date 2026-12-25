@@ -20,9 +20,16 @@ static void run_frame(const char *frame, const char *tag)
     }
     if (p > 0) {
         int st = 0;
-        waitpid(p, &st, 0);
-        printf("STARRY_TASK2_DONE %s rc=%d\n", tag,
-               WIFEXITED(st) ? WEXITSTATUS(st) : -1);
+        /* waitpid 可能被信号打断（EINTR）；不检查返回值且 st 预置 0 时，
+         * 失败的 waitpid 会被 WIFEXITED(0) 误判成“子进程正常退出 rc=0”，
+         * 掩盖推理失败。失败时显式打印 rc=-2。 */
+        if (waitpid(p, &st, 0) < 0) {
+            st = 0;
+            printf("STARRY_TASK2_DONE %s rc=-2 (waitpid failed)\n", tag);
+        } else {
+            printf("STARRY_TASK2_DONE %s rc=%d\n", tag,
+                   WIFEXITED(st) ? WEXITSTATUS(st) : -1);
+        }
     } else {
         printf("STARRY_TASK2_FORK_FAIL %s\n", tag);
     }

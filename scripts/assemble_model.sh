@@ -17,6 +17,9 @@ if ! printf '%s' "$expected" | grep -Eq '^[0-9a-fA-F]{64}$'; then
     echo "assemble_model: 无效的 SHA-256 文件: $SHA_FILE" >&2
     exit 1
 fi
+# sha256sum 输出恒为小写；.sha256 侧车文件若写的是大写摘要，正则放行后
+# 大小写敏感比较会永远判“SHA-256 不匹配”。校验格式后统一转小写。
+expected="$(printf '%s' "$expected" | tr '[:upper:]' '[:lower:]')"
 
 model_hash() {
     sha256sum -- "$1" 2>/dev/null | awk '{print $1}'
