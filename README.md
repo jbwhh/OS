@@ -141,7 +141,7 @@
 | `act.onnx` / `act_4d.onnx` | 202,647,626 B（193.26 MiB） | `python3 tools/export_onnx.py` / `export_onnx4d.py` |
 | `act_bf16.cvimodel` | 99,919,944 B（95.3 MiB） | `bash scripts/tpu_task1.sh`（Docker 内 TPU-MLIR 1.31 转换） |
 
-  上述文件均不随仓库分发：体积超出托管平台的单次 push 限制，且原始 checkpoint 由组委会提供、公开可取；仓库内已附**提交模型** `act_fp16.rknn` 三分块与 SHA-256 清单，可直接复现任务二。
+上述文件均不随仓库分发：体积超出托管平台的单次 push 限制，且原始 checkpoint 由组委会提供、公开可取；仓库内已附**提交模型** `act_fp16.rknn` 三分块与 SHA-256 清单，可直接复现任务二。
 
 ### 1. 主机端单元测试（不需要模型或 NPU）
 
