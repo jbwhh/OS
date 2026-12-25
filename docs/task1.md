@@ -50,6 +50,7 @@ Cvitek Runtime 1.4.0，TPU `/dev/cvi-tpu0`。
   **2.435e-4**；首步 MAE **2.564e-4**、最大 1.327e-3。
 - 该结果是 BF16 量化的真实全量精度：24/666 方向错误，其中 8 帧不在 `5e-4` 临界带内；
   不能只引用黄金两帧或临界帧口径。
+- 可视化：[SG2002 StarryOS 666 帧回归日志回放（GIF）](figures/demo_sg2002_starryos.gif)、[SG2002 BF16 误差分析图](figures/fig_sg2002_error_analysis.png)；数据与生成方式见 [`docs/figures/README.md`](figures/README.md)。
 - 日志：[`task1_linux_666.log`](../apps/act_infer/assets/logs/task1_linux_666.log)、
   [`task1_starryos_666.log`](../apps/act_infer/assets/logs/task1_starryos_666.log)。
   Linux 输入由 [`make_raw_inputs_666.py`](../tools/licheerv/make_raw_inputs_666.py)
