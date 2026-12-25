@@ -1,0 +1,397 @@
+
+# reboot
+INIT:Switching to runlevel: 6
+INIT: No inittab.d directory found
+# Stopping temptest: rm: can't remove '/tmp/temptest': No such file or directory
+OK
+Stopping nntest: rm: can't remove '/tmp/nntest': No such file or directory
+killall: nn_runner_test: no process killed
+OK
+Stopping nettest: rm: can't remove '/tmp/nettest': No such file or directory
+OK
+     Stopping modeltest: rm: can't remove '/tmp/modeltest': No such file or directory
+killall: model_runner: no process killed
+OK
+Stopping loadtest: rm: can't remove '/tmp/loadtest': No such file or directory
+OK
+Stopping lcdtest: rm: can't remove '/tmp/lcdtest': No such file or directory
+OK
+Stopping ivetest: rm: can't remove '/tmp/ivetest': No such file or directory
+OK
+Stopping input-event-daemon: killall: input-event-daemon: no process killed
+done
+Stopping ednctest: rm: can't remove '/tmp/ednctest': No such file or directory
+OK
+Stopping camtest: rm: can't remove '/tmp/camtest': No such file or directory
+killall: sample_vio: no process killed
+OK
+Stopping audtest: rm: can't remove '/tmp/audtest': No such file or directory
+OK
+Stopping vsftpd:  stopped /usr/sbin/vsftpd (pid 485)
+OK
+Stopping sshd: OK
+Stopping ssdpd: OK
+ Stopping ntpd: OK
+Stopping network: OK
+Stopping bluetoothd: OK
+Stopping iptables: OK
+ kill: you need to specify whom to kill
+kill: you need to specify whom to kill
+Your kernel has module support but you don't have modinfo installed.
+It is highly recommended to install modinfo (typically from kmod).
+Warning: driver detection without modinfo may yield inaccurate results.
+
+Requested device "wlan0mon" does not exist.
+Run /usr/sbin/airmon-ng without any arguments to see available interfaces
+  Stopping system message bus: done
+Stopping haveged: stopped /usr/sbin/haveged (pid 314 312)
+OK
+ Stopping klogd: OK
+Stopping syslogd: OK
+Seeding 2048 bits and crediting
+Saving 2048 bits of creditable seed for next boot
+No PMU, skip
+ umount: tmpfs busy - remounted read-only
+umount: devtmpfs busy - remounted read-only
+��Sê	z��W��%����T�ҕ���0i��rB�i%y���S�	�A���0�z�x���/���Q��*���	��0���e傺�e���r�BQ����!T%��/�u�e�V�d���Ⰷ�Ҷ������0�
+��Ұj�s�u�_�V�o���³��˙����ݮj
+���¸
+�a���S�	�ť����0�z�x���/���Fԩ��A�Tʹi���d�����[+��0�r�!���L�p�օ��Y��zM�f�D��2��%��!T�ᒅ���²���D�
+�����J�P�j�*�Pʕ��i�	�a���/�A�C!�
+e0�
+J�ŧY�
+��	e���a��¯��c���C�S�	�ɥ�/�ţ��	�E���	���
+��	�I7Y�S�	��7��/�ɐ��I�zJz¸S��M�S�0�,���,�}��0&°����3��/�q���C��ʡ�
+�
+��	��7�����3����ѓ��	r������iW��a�}�o��.�*��A/�a�&���z��0�°z��1N°z¸��°)r*�D����e��=���L�XV�ߦ
+A�+���Ȋ�
+A�
+j��Z�K�a�������0���O�Qj%%i��������0���&�a�6���0���
+�ٓH
+��.N#!� ���A� ���� ��z}���}�_�}�_�
+����b� ����������}�߁ b} z�!�|�|z} z�_�A��A��}A��})��5
+⁼���'��/��A��A���A��� ��5
+��|�Ł|⽩� ���|⽿�� ��}E���!���}_�A��u�������}���u�}����������� ��|C!� ��|�5
+C�+�f
+ՠ*�ՠ�� �� �b���ٖe�N���
+�+�ٯN
+2�a��.����:j��eK�5�Ņ��+��P*���� ��҂1�!E���K��RUA�YWk�A���:ѩ�5
+�+�ٯN
+b�mY."�٩l������Ȱ+�f��
+����٥�Y� �������0�!E���K��jUA�YWk�A���:j��!E�t�K� *���.�YWk�A�'j�!TK���.����� �� �'�x���0���TK���n�饂� ����'���Z	5�j���m�	I�UVͥ�
+� ��:�r��C�D���ٰr�ե��� � ����ݴ!ԫ+�B��HP*����j���ũ
+BRUA��� ��:�R*
+ī+��R����A� ����'���0����7��K�A������������D�ũ
+R�gZ��1�����:���0���0��0��A0����3֙� �*��˅��R��Z�A������'�x���0���0���0�K���֙��֙��֙٠IE:�X�!ԫ+�NY�A�ɕs.����'���0������Ұ!ԫ+��2��
+��L� �� �'�x��0����0�*��˅�n2�x*�dY�����'Z5�K�5�ԫ��
+�S����� �� �҂y�n��B��*I������� � '��ݴB��"�m�
+���� ҂��K5�����P*J���� �� �'�ٶ3���v���5
+���
+��2�Ŵ
+.� ����������ɥ��ͯ]KղYˢ�m�#����B�Ԃ5���+��� �� ���BH�*5����ٵ+�Ŵ
+҂�ʶC!��B�����
+�ѲٮA�ZWi�&j
+��KA�*j!������ �� �C!���*I��
+UCKٴ�� '!���
+I� S���Q���������0���0���2�&�BH�*j���
+A��� ҂�A��0���l�ʍ�
+
+U-Boot 2021.10 (Nov 10 2026 - 10:18:29 +0800) soph
+
+DRAM:  254 MiB
+gd->relocaddr=0x88a33000. offset=0x8833000
+MMC:   cv-sd@4310000: 0, wifi-sd@4320000: 1
+Loading Environment from nowhere... OK
+In:    serial
+Out:   serial
+Err:   serial
+Net:
+Warning: ethernet@4070000 (eth0) using random MAC address - da:8f:57:a6:30:3e
+eth0: ethernet@4070000
+Hit any key to stop autoboot:  0  0
+soph# ext4load mmc 0:2 0x82000000 /root/starry.fit
+8964500 bytes read in 793 ms (10.8 MiB/s)
+soph# setenv bootargs "root=/dev/mmcblk0p2 rw console=ttyS0,115200 init=/root/act/starry_init_666"
+soph# bootm 0x82000000
+## Loading kernel from FIT Image at 82000000 ...
+   Using 'config' configuration
+   Trying 'kernel' kernel subimage
+     Description:  StarryOS riscv64 kernel
+     Type:         Kernel Image
+     Compression:  uncompressed
+     Data Start:   0x820000e4
+     Data Size:    8939976 Bytes = 8.5 MiB
+     Architecture: RISC-V
+     OS:           Linux
+     Load Address: 0x80200000
+     Entry Point:  0x80200000
+     Hash algo:    sha256
+     Hash value:   ab4cdceca63ed0bba6033707552b38a3f48243204b419010e15938942201ce39
+   Verifying Hash Integrity ... sha256+ OK
+## Loading fdt from FIT Image at 82000000 ...
+   Using 'config' configuration
+   Trying 'fdt' fdt subimage
+     Description:  LicheeRV Nano SG2002 device tree
+     Type:         Flat Device Tree
+     Compression:  uncompressed
+     Data Start:   0x82886bb4
+     Data Size:    22727 Bytes = 22.2 KiB
+     Architecture: RISC-V
+     Hash algo:    sha256
+     Hash value:   b7821a6d6b014a550d715c08e12b66e1e6b40be58af7e7708d060ecb870dc972
+   Verifying Hash Integrity ... sha256+ OK
+   Booting using the fdt blob at 0x82886bb4
+   Loading Kernel Image
+   Decompressing 8939976 bytes used 11ms
+ERROR: reserving fdt memory region failed (addr=80000000 size=40000 flags=0)
+ERROR: reserving fdt memory region failed (addr=89500000 size=6900000 flags=0)
+   Loading Device Tree to 0000000087e78000, end 0000000087e808c6 ... OK
+
+Starting kernel ...
+
+RISC-V64 SBI kernel entry.
+root=/dev/mmcblk0p2 rw console=ttyS0,115200 init=/root/act/starry_init_666
+VM Load @PA:0x80200000
+VM Load Offset: 0x100200000
+Memory Map:
+  Rsv    0x00000080000000 - 0x00000080080000 (512 KiB)
+  Free   0x00000080080000 - 0x00000080200000 (1.5 MiB)
+  KImg   0x00000080200000 - 0x00000080ace000 (8.8 MiB)
+  Free   0x00000080ace000 - 0x00000087e81000 (115.7 MiB)
+  Rsv    0x00000087e81000 - 0x000000880eb000 (2.41 MiB)
+  Free   0x000000880eb000 - 0x00000089500000 (20.08 MiB)
+  Rsv    0x00000089500000 - 0x0000008fe00000 (105 MiB)
+Initialize RAM allocator: 0x80ace000..0x87e81000
+Reserving CPU-local areas
+CPU-local area stride: 0x41000 bytes
+Total CPU-local allocation: 0x41000 bytes (1 CPUs)
+Flushed RAM used range to memory map: 0x80ace000..0x80ad4000, current: 0x80ad4000
+Flushed RAM used range to memory map: 0x80ad4000..0x80b15000, current: 0x80b15000
+CPU-local areas allocated at 0x80ad4000 - 0x80b15000
+Mapping early memory regions...
+Ram                 : [0x0000000080000000, 0x000000008fe00000) -> [0x0000000080000000, 0x000000008fe00000) (254 MiB)
+Ram                 : [0xffffffc080000000, 0xffffffc08fe00000) -> [0x0000000080000000, 0x000000008fe00000) (254 MiB)
+KImage              : [0xffffffff80000000, 0xffffffff80a00000) -> [0x0000000080200000, 0x0000000080c00000) (10 MiB)
+PerCpu              : [0xffffffe080ad4000, 0xffffffe080b15000) -> [0x0000000080ad4000, 0x0000000080b15000) (260 KiB)
+Boot page table at physical address: 0x80b15000
+MMU Entry point at physical address: 0x8020444c
+Enabling MMU...
+MMU enabled, jumping to 0xffffffff8000444c, sp=0xffffffe080b15000
+Trap vector at 0xffffffff800040d4
+Memory Map:
+  Rsv    0x00000080000000 - 0x00000080080000 (512 KiB)
+  Free   0x00000080080000 - 0x00000080200000 (1.5 MiB)
+  KImg   0x00000080200000 - 0x00000080ace000 (8.8 MiB)
+  Rsv    0x00000080ace000 - 0x00000080ad4000 (24 KiB)
+  PerCPU 0x00000080ad4000 - 0x00000080b15000 (260 KiB)
+  Boot   0x00000080b15000 - 0x00000080c1e000 (1.04 MiB)
+  Free   0x00000080c1e000 - 0x00000087e81000 (114.39 MiB)
+  Rsv    0x00000087e81000 - 0x000000880eb000 (2.41 MiB)
+  Free   0x000000880eb000 - 0x00000089500000 (20.08 MiB)
+  Rsv    0x00000089500000 - 0x0000008fe00000 (105 MiB)
+Jumping to main entry point at 0xffffffff802eb444 with SP 0xffffffe080b15000
+
+       d8888                            .d88888b.   .d8888b.
+      d88888                           d88P" "Y88b d88P  Y88b
+     d88P888                           888     888 Y88b.
+    d88P 888 888d888  .d8888b  .d88b.  888     888  "Y888b.
+   d88P  888 888P"   d88P"    d8P  Y8b 888     888     "Y88b.
+  d88P   888 888     888      88888888 888     888       "888
+ d8888888888 888     Y88b.    Y8b.     Y88b. .d88P Y88b  d88P
+d88P     888 888      "Y8888P  "Y8888   "Y88888P"   "Y8888P"
+
+arch = riscv64
+platform = LicheeRv Nano
+target = riscv64gc-unknown-none-elf
+build_mode =
+log_level = info
+backtrace = true
+smp = 1
+
+[  4.364369 0 ax_runtime::bootstrap:99] Logging is enabled.
+[  4.371804 0 ax_runtime::bootstrap:100] Primary CPU 0 started, arg = 0x80ace000.
+[  4.381212 0 ax_runtime::bootstrap:102] Found physcial memory regions:
+[  4.389764 0 ax_runtime::bootstrap:104]   [PA:0x80000000, PA:0x80080000) reserved (READ | WRITE | EXECUTE | RESERVED)
+[  4.402447 0 ax_runtime::bootstrap:104]   [PA:0x80080000, PA:0x80200000) free memory (READ | WRITE | FREE)
+[  4.414185 0 ax_runtime::bootstrap:104]   [PA:0x80200000, PA:0x80ace000) reserved (READ | WRITE | EXECUTE | RESERVED)
+[  4.426908 0 ax_runtime::bootstrap:104]   [PA:0x80ace000, PA:0x80ad4000) reserved (READ | WRITE | EXECUTE | RESERVED)
+[  4.439631 0 ax_runtime::bootstrap:104]   [PA:0x80ad4000, PA:0x80b15000) reserved (READ | WRITE | EXECUTE | RESERVED)
+[  4.452355 0 ax_runtime::bootstrap:104]   [PA:0x80b15000, PA:0x80c1e000) reserved (READ | WRITE | EXECUTE | RESERVED)
+[  4.465078 0 ax_runtime::bootstrap:104]   [PA:0x80c1e000, PA:0x87e81000) free memory (READ | WRITE | FREE)
+[  4.476815 0 ax_runtime::bootstrap:104]   [PA:0x87e81000, PA:0x880eb000) reserved (READ | WRITE | EXECUTE | RESERVED)
+[  4.489539 0 ax_runtime::bootstrap:104]   [PA:0x880eb000, PA:0x89500000) free memory (READ | WRITE | FREE)
+[  4.501276 0 ax_runtime::bootstrap:104]   [PA:0x89500000, PA:0x8fe00000) reserved (READ | WRITE | EXECUTE | RESERVED)
+[  4.514000 0 ax_runtime::boot_memory:6] Initialize global memory allocator...
+[  4.523139 0 ax_runtime::boot_memory:7]   use buddy-slab-allocator allocator.
+[  4.532280 0 ax_alloc::buddy_slab:177] Initialize global memory allocator, start_vaddr: 0xffffffc080c1e000, size: 0x7263000
+[  4.545721 0 ax_alloc::buddy_slab:433] global allocator initialized
+[  4.553872 0 ax_runtime::bootstrap:167] kernel aspace: [VA:0xffffffc000000000, VA:0xffffffffffffffff)
+[  4.565088 0 ax_mm:136] Initialize virtual memory management...
+[  4.583950 0:4294967296 ax_runtime::bootstrap:46] Initialize platform devices...
+[  4.602712 0:4294967296 somehal::driver:5] Initializing rdrive with FDT at 0xffffffc080ace000
+[  4.660615 0:4294967296 ax_runtime::bootstrap:191] Initialize interrupt handlers...
+[  4.672969 0:4294967296 ax_runtime::devices:2] Probe platform devices...
+[  4.686538 0:4294967296 ax_driver::serial::ns16550:89] Probing NS16550 serial device: serial@04140000
+[  4.697930 0:4294967296 ax_driver::serial::ns16550:132] NS16550 serial@0xffffffc004140000 registered successfully
+[  4.710290 0:4294967296 ax_driver::serial::ns16550:89] Probing NS16550 serial device: serial@04150000
+[  4.721574 0:4294967296 ax_driver::serial::ns16550:132] NS16550 serial@0xffffffc004150000 registered successfully
+[  4.733887 0:4294967296 ax_driver::serial::ns16550:89] Probing NS16550 serial device: serial@04160000
+[  4.745227 0:4294967296 ax_driver::serial::ns16550:132] NS16550 serial@0xffffffc004160000 registered successfully
+[  4.757540 0:4294967296 ax_driver::serial::ns16550:89] Probing NS16550 serial device: serial@04170000
+[  4.768880 0:4294967296 ax_driver::serial::ns16550:132] NS16550 serial@0xffffffc004170000 registered successfully
+[  4.786731 0:4294967296 ax_driver::block::cvsd:67] cvsd probe: node=cv-sd@4310000, src=375000000Hz min=400000Hz max=25000000Hz bus_width=Bit4 no_1v8=true no_mmc=true no_sdio=true cd_gpio=true
+[  4.806341 0:4294967296 ax_driver::block::cvsd:99] cvsd block device registered irq=None
+[  4.818060 0:4294967296 ax_runtime::serial:1148] serial runtime NS16550 UART ready: cpu=0, irq=Some(Source(FdtInterrupt(FdtIrqSpec { controller: 117, cells: [44, 4] }))), polling=false
+[  4.838096 0:4294967296 ax_runtime::serial:1148] serial runtime NS16550 UART ready: cpu=0, irq=Some(Source(FdtInterrupt(FdtIrqSpec { controller: 117, cells: [45, 4] }))), polling=false
+[  4.858088 0:4294967296 ax_runtime::serial:1148] serial runtime NS16550 UART ready: cpu=0, irq=Some(Source(FdtInterrupt(FdtIrqSpec { controller: 117, cells: [46, 4] }))), polling=false
+[  4.878102 0:4294967296 ax_runtime::serial:1148] serial runtime NS16550 UART ready: cpu=0, irq=Some(Source(FdtInterrupt(FdtIrqSpec { controller: 117, cells: [47, 4] }))), polling=false
+[  4.897190 0:4294967296 ax_runtime::bootstrap:221] runtime console active: serial0, ttyS0
+Boot at 1970-01-01 00:00:04.897222360 UTC
+
+[  4.902667 0:4294967306 sdmmc_protocol::sdio::init::state_machine:102] sdio: submit bus op ResetAll
+[  4.904421 0:4294967306 ax_block::block::runtime::hctx:236] prepared block hctx 0 on CPU 0 with hardware depth 1
+[  4.904600 0:4294967306 ax_block::block::runtime::lifecycle::device:344] block device cvsd IRQ source 0 (IrqId { domain: IrqDomainId(7), hwirq: HwIrq(36) }) fixed to CPU 0 for queue mask 0x1
+[  4.906564 0:4294967307 sdmmc_protocol::sdio::init::state_machine:102] sdio: submit bus op PowerOn
+[  4.917006 0:4294967307 sdmmc_protocol::sdio::init::state_machine:102] sdio: submit bus op SwitchVoltage(V330)
+[  4.925041 0:4294967307 sdmmc_protocol::sdio::init::state_machine:63] sdio: submit bus op SetBusWidth(Bit1)
+[  4.925162 0:4294967307 sdmmc_protocol::sdio::init::state_machine:63] sdio: submit bus op SetClock(Identification)
+[  4.950803 0:4294967307 sdmmc_protocol::sdio::init::state_machine::identify:204] sdio: detected Sd ocr=0xc1ff8000
+[  4.953026 0:4294967307 sdmmc_protocol::sdio::init::state_machine::identify:406] sdio: CSD capacity_blocks=Some(62333952)
+[  4.953720 0:4294967307 sdmmc_protocol::sdio::init::state_machine::identify:420] sdio: switch SD bus width to 4-bit
+[  4.955163 0:4294967307 sdmmc_protocol::sdio::init::state_machine:63] sdio: submit bus op SetBusWidth(Bit4)
+[  4.956221 0:4294967307 sdmmc_protocol::sdio::init::state_machine:63] sdio: submit bus op SetClock(Default)
+[  4.961588 0:4294967307 sdmmc_protocol::sdio::init::state_machine::sd:182] sdio: SD speed selected HighSpeed
+[  4.962662 0:4294967307 sdmmc_protocol::sdio::init::state_machine:243] sdio: init done kind=Sd sd_v2=true high_capacity=true rca=0xaaaa ocr=0xc1ff8000 host_bus_width=Bit4 ext_csd_bus_width=None ext_csd_timing=None
+[  4.968629 0:4294967296 ax_fs_ng::root::probe:134]     partition 2 name=None fs=Some(BlockFilesystemType("ext4")) lba 32769..62333952
+[  4.968746 0:4294967296 ax_fs_ng::root::probe:155]   block device 0 (cvsd) has Mbr partition table with 2 partitions
+[  4.969476 0:4294967296 ax_fs_ng::root::selector:53] matched root Device { device_name: "mmcblk0", partition_index: Some(1) } on disk0 partition 2 (<unnamed>, fs=ext4, lba 32769..62333952)
+[  4.973546 0:4294967296 ax_fs_ng::root::probe:134]     partition 1 name=None fs=Some(BlockFilesystemType("vfat")) lba 1..32769
+[  4.974667 0:4294967296 ax_fs_ng::root::probe:134]     partition 2 name=None fs=Some(BlockFilesystemType("ext4")) lba 32769..62333952
+[  4.974814 0:4294967296 ax_fs_ng::root::selector:53] matched root Device { device_name: "mmcblk0", partition_index: Some(1) } on disk0 partition 2 (<unnamed>, fs=ext4, lba 32769..62333952)
+STARRY_TASK1_666_START[  4.975713 0:4294967296 ax_fs_ng::root::probe:134]     partition 1 name=None fs=Some(BlockFilesystemType("vfat")) lba 1..32769
+
+[  4.975844 0:4294967296 ax_fs_ng::root::probe:134]     partition 2 name=None fs=Some(BlockFilesystemType("ext4")) lba 32769..62333952
+[  4.975912 0:4294967296 ax_fs_ng::root::selector:53] matched root Device { device_name: "mmcblk0", partition_index: Some(1) } on disk0 partition 2 (<unnamed>, fs=ext4, lba 32769..62333952)
+[  5.051947 0:4294967296 ax_fs_ng::root::probe:134]     partition 1 name=None fs=Some(BlockFilesystemType("vfat")) lba 1..32769
+[  5.052084 0:4294967296 ax_fs_ng::root::probe:134]     partition 2 name=None fs=Some(BlockFilesystemType("ext4")) lba 32769..62333952
+[  5.055069 0:4294967296 axfs_backends::ext4::rsext4::fs::writeback:272] ext4 background page and journal writeback enabled, interval 5 seconds
+[  5.055141 0:4294967296 ax_fs_ng::root:446] preparing disk root: disk0 partition 2 (<unnamed>, fs=ext4, lba 32769..62333952)
+[  5.086294 0:4294967296 ax_fs_ng::root:295] host root switched to /dev/mmcblk0p2; old root detached
+[  5.086380 0:4294967296 ax_runtime::fs::block:402] host root selected: Block
+[  5.086421 0:4294967296 ax_input:25] Initialize input subsystem...
+[  5.086494 0:4294967296 ax_net:414] Initialize network subsystem...
+[  5.087694 0:4294967296 ax_net:426]   No network device found!
+[  5.087814 0:4294967296 ax_net:556] Device: lo
+[  5.089910 0:4294967296 ax_net:718] Initialize vsock subsystem...
+[  5.089988 0:4294967296 ax_net:720]   No vsock device found!
+[  5.090024 0:4294967296 ax_runtime::bootstrap:258] Primary CPU 0 init OK.
+[  5.090609 0:4294967296 ax_block::block::runtime::lifecycle::device:442] block device cvsd online with 1 hctxs across 1 CPUs
+[  5.092828 0:4294967296 ax_tracepoint:327] tracepoint_data_start: 0xffffffff80823e08, tracepoint_data_end: 0xffffffff80823f40
+[  5.092952 0:4294967296 ax_tracepoint:370] tracepoint_data_len: 13
+[  5.092991 0:4294967296 ax_tracepoint:389] tracepoint registered: net:proto_yield
+[  5.093021 0:4294967296 ax_tracepoint:389] tracepoint registered: net:queue_backpressure
+[  5.093051 0:4294967296 ax_tracepoint:389] tracepoint registered: net:queue_poll_round
+[  5.093080 0:4294967296 ax_tracepoint:389] tracepoint registered: net:queue_rearm
+[  5.093109 0:4294967296 ax_tracepoint:389] tracepoint registered: net:rx_publish
+[  5.093138 0:4294967296 ax_tracepoint:389] tracepoint registered: sched:sched_process_exit
+[  5.093167 0:4294967296 ax_tracepoint:389] tracepoint registered: sched:sched_process_fork
+[  5.093197 0:4294967296 ax_tracepoint:389] tracepoint registered: sched:sched_switch
+[  5.093225 0:4294967296 ax_tracepoint:389] tracepoint registered: syscalls:sys_clone
+[  5.093255 0:4294967296 ax_tracepoint:389] tracepoint registered: raw_syscalls:sys_enter
+[  5.093304 0:4294967296 ax_tracepoint:389] tracepoint registered: syscalls:sys_enter_openat
+[  5.093337 0:4294967296 ax_tracepoint:389] tracepoint registered: syscalls:sys_mkdirat
+[  5.093370 0:4294967296 ax_tracepoint:389] tracepoint registered: net:tx_submit
+Initialized 13 tracepoints
+kmod subsystem initialized
+[  5.098962 0:4294967296 starry_kernel::pseudofs:49] Initialize pseudofs...
+[  5.099029 0:4294967296 starry_kernel::pseudofs::usbfs:46] usbfs: initializing manager
+[  5.099065 0:4294967296 starry_kernel::pseudofs::usbfs::manager:1980] usbfs: discovered 0 USB host(s)
+[  5.099088 0:4294967296 starry_kernel::pseudofs::usbfs:49] usbfs: no USB hosts found
+[  5.101797 0:4294967296 starry_kernel::pseudofs::dev::tty::serial:235] ttyS0 registered: path=/serial@04140000, alias=Some(0), paddr=0x4140000, irq=Some(Source(FdtInterrupt(FdtIrqSpec { controller: 117, cells: [44, 4] })))
+[  5.103609 0:4294967296 starry_kernel::pseudofs::dev::tty::serial:235] ttyS1 registered: path=/serial@04150000, alias=Some(1), paddr=0x4150000, irq=Some(Source(FdtInterrupt(FdtIrqSpec { controller: 117, cells: [45, 4] })))
+[  5.105483 0:4294967296 starry_kernel::pseudofs::dev::tty::serial:235] ttyS2 registered: path=/serial@04160000, alias=Some(2), paddr=0x4160000, irq=Some(Source(FdtInterrupt(FdtIrqSpec { controller: 117, cells: [46, 4] })))
+[  5.107351 0:4294967296 starry_kernel::pseudofs::dev::tty::serial:235] ttyS3 registered: path=/serial@04170000, alias=Some(3), paddr=0x4170000, irq=Some(Source(FdtInterrupt(FdtIrqSpec { controller: 117, cells: [47, 4] })))
+[  5.107457 0:4294967296 starry_kernel::pseudofs::dev::tty::serial:178] /dev/console bound to runtime console ttyS0
+[  5.110487 0:4294967296 sg2002_tpu::tpu::device:181] TPU device initialized
+[  5.110623 0:4294967296 starry_kernel::pseudofs::dev::tpu::device:247] [TPU] TDMA IRQ IrqId { domain: IrqDomainId(7), hwirq: HwIrq(76) } registered and enabled
+[  5.110664 0:4294967296 starry_kernel::pseudofs::dev::tpu::device:359] [TPU] resource tdma=[0xc100000, +0x1000) tiu=[0xc101000, +0x1000) irq=Some(IrqId { domain: IrqDomainId(7), hwirq: HwIrq(76) }) irq_wait=true source=fdt
+[  5.113097 0:4294967318 starry_kernel::pseudofs::dev::tpu::device:305] [TPU] worker thread started
+[  5.116323 0:4294967296 starry_kernel::pseudofs:43] Mounted devtmpfs at /dev
+[  5.116601 0:4294967296 starry_kernel::pseudofs:43] Mounted tmpfs at /dev/shm
+[  5.119810 0:4294967296 starry_kernel::pseudofs:43] Mounted tmpfs at /tmp
+[  5.120024 0:4294967296 starry_kernel::pseudofs:43] Mounted mqueue at /dev/mqueue
+[  5.120919 0:4294967296 starry_kernel::dyn_debug:63] debug_init: initializing dynamic debug sites
+[  5.122918 0:4294967296 starry_kernel::dyn_debug:66] debug_init: found 220 dynamic debug sites
+[  5.122986 0:4294967296 starry_kernel::pseudofs::proc:143] Target AXBT/AXKS map is not installed; /proc/kallsyms is empty
+[  5.126283 0:4294967296 starry_kernel::pseudofs:43] Mounted proc at /proc
+[  5.129758 0:4294967296 starry_kernel::pseudofs:43] Mounted sysfs at /sys
+[  5.131532 0:4294967296 starry_kernel::pseudofs:43] Mounted debugfs at /sys/kernel/debug
+[  5.135318 0:4294967296 starry_kernel::task::timer::alarm:75] Initialize alarm...
+[  5.157386 0:4294967323 starry_kernel::task::user:83] Enter user space: ip=0x10648, sp=0x3fffffea0
+[  5.254475 0:4294967323 starry_kernel::syscall::task::wait:380] sys_waitpid <= pid: 2, options: WaitPidOptions(0x0)
+[  5.254947 0:4294967324 starry_kernel::task::user:83] Enter user space: ip=0x2211c, sp=0x3fffffb10
+STARRY_INFER total_frames=666 run_frames=666 frame_bytes=602120
+[  8.871917 0:4294967324 starry_kernel::pseudofs::dev::ion::device:239] Added heap 0: type=0, heap_id=0, name=system
+[  8.872013 0:4294967324 starry_kernel::pseudofs::dev::ion::device:239] Added heap 1: type=1, heap_id=1, name=dma_coherent
+[  8.872045 0:4294967324 starry_kernel::pseudofs::dev::ion::device:239] Added heap 2: type=2, heap_id=2, name=carveout
+[  8.872070 0:4294967324 starry_kernel::pseudofs::dev::ion::device:252] Heap query completed: 3 heaps available, 3 requested
+version: 1.4.0
+act4d Build at 2026-12-13 06:59:59 For platform cv181x
+[  9.668662 0:4294967324 starry_kernel::pseudofs::dev::ion::device:101] Allocated Ion buffer: fd=6, handle=1, phys_addr=0x89500000, size=98766992
+[  9.669061 0:4294967324 starry_kernel::syscall::mm::mmap:322] Ion buffer mmap: phys_addr=0x89500000, buffer_size=98766992, requested_length=98770944, map_length=98770944
+[ 14.347588 0:4294967324 starry_kernel::syscall::mm::mmap:372] Ion buffer mmap success: vaddr=0xb1d000, length=98770944
+[ 27.111583 0:4294967324 starry_kernel::pseudofs::dev::ion::device:101] Allocated Ion buffer: fd=7, handle=2, phys_addr=0x8f332000, size=959040
+[ 27.111968 0:4294967324 starry_kernel::syscall::mm::mmap:322] Ion buffer mmap: phys_addr=0x8f332000, buffer_size=959040, requested_length=962560, map_length=962560
+[ 27.120614 0:4294967324 starry_kernel::syscall::mm::mmap:372] Ion buffer mmap success: vaddr=0x6a52000, length=962560
+Max SharedMem size:1205248
+STARRY_INFER load_s=18.359
+[ 27.255360 0:4294967324 starry_kernel::pseudofs::dev::ion::device:101] Allocated Ion buffer: fd=5, handle=3, phys_addr=0x8f41d000, size=1205248
+[ 27.255744 0:4294967324 starry_kernel::syscall::mm::mmap:322] Ion buffer mmap: phys_addr=0x8f41d000, buffer_size=1205248, requested_length=1208320, map_length=1208320
+[ 27.266872 0:4294967324 starry_kernel::syscall::mm::mmap:372] Ion buffer mmap success: vaddr=0x6b3d000, length=1208320
+[ 27.273858 0:4294967324 starry_kernel::pseudofs::dev::ion::device:101] Allocated Ion buffer: fd=8, handle=4, phys_addr=0x8f544000, size=602112
+[ 27.274219 0:4294967324 starry_kernel::syscall::mm::mmap:322] Ion buffer mmap: phys_addr=0x8f544000, buffer_size=602112, requested_length=602112, map_length=602112
+STARRY_INFER in[0] image fmt=0 count=150528 mem=602112 shape=[1, 3, 224, 224]
+[ 27.279807 0:4294967324 starry_kernel::syscall::mm::mmap:372] Ion buffer mmap success: vaddr=0x6995000, length=602112
+STARRY_INFER in[1] state fmt=0 count=2 mem=8 shape=[1, 2, 1, 1]
+[ 27.280324 0:4294967324 starry_kernel::pseudofs::dev::ion::device:101] Allocated Ion buffer: fd=9, handle=5, phys_addr=0x8f5d7000, size=8
+STARRY_INFER out[0] action_Add_f32 fmt=0 count=24 mem=96 shape=[1, 8, 3, 1]
+[ 27.280663 0:4294967324 starry_kernel::syscall::mm::mmap:322] Ion buffer mmap: phys_addr=0x8f5d7000, buffer_size=8, requested_length=4096, map_length=4096
+[ 27.280970 0:4294967324 starry_kernel::syscall::mm::mmap:372] Ion buffer mmap success: vaddr=0x6a28000, length=4096
+[ 27.319267 0:4294967324 starry_kernel::pseudofs::dev::ion::device:101] Allocated Ion buffer: fd=10, handle=6, phys_addr=0x8f5d8000, size=96
+[ 27.319614 0:4294967324 starry_kernel::syscall::mm::mmap:322] Ion buffer mmap: phys_addr=0x8f5d8000, buffer_size=96, requested_length=4096, map_length=4096
+[ 27.319908 0:4294967324 starry_kernel::syscall::mm::mmap:372] Ion buffer mmap success: vaddr=0x6a51000, length=4096
+STARRY_INFER progress 50/666 elapsed_s=8.67 fwd_avg_ms=90.752
+STARRY_INFER progress 100/666 elapsed_s=17.16 fwd_avg_ms=90.695
+STARRY_INFER progress 150/666 elapsed_s=25.68 fwd_avg_ms=90.679
+STARRY_INFER progress 200/666 elapsed_s=34.07 fwd_avg_ms=90.670
+STARRY_INFER progress 250/666 elapsed_s=42.58 fwd_avg_ms=90.664
+STARRY_INFER progress 300/666 elapsed_s=51.12 fwd_avg_ms=90.659
+STARRY_INFER progress 350/666 elapsed_s=59.52 fwd_avg_ms=90.662
+STARRY_INFER progress 400/666 elapsed_s=68.27 fwd_avg_ms=90.718
+STARRY_INFER progress 450/666 elapsed_s=76.81 fwd_avg_ms=90.709
+STARRY_INFER progress 500/666 elapsed_s=85.33 fwd_avg_ms=90.703
+STARRY_INFER progress 550/666 elapsed_s=93.73 fwd_avg_ms=90.697
+STARRY_INFER progress 600/666 elapsed_s=102.25 fwd_avg_ms=90.695
+STARRY_INFER progress 650/666 elapsed_s=110.79 fwd_avg_ms=90.690
+STARRY_INFER progress 666/666 elapsed_s=113.40 fwd_avg_ms=90.691
+STARRY_INFER DONE frames=666 loop_s=113.419 fwd_total_s=60.400 fwd_avg_ms=90.691 fwd_min_ms=90.394 fwd_max_ms=106.229 fps=5.872
+[140.819588 0:4294967324 starry_kernel::pseudofs::dev::ion::device:138] Unregistered Ion buffer: handle=3
+[140.854587 0:4294967324 starry_kernel::pseudofs::dev::ion::device:138] Unregistered Ion buffer: handle=6
+[140.860186 0:4294967324 starry_kernel::pseudofs::dev::ion::device:138] Unregistered Ion buffer: handle=4
+[140.860894 0:4294967324 starry_kernel::pseudofs::dev::ion::device:138] Unregistered Ion buffer: handle=5
+[141.437015 0:4294967324 starry_kernel::pseudofs::dev::ion::device:138] Unregistered Ion buffer: handle=1
+[141.444694 0:4294967324 starry_kernel::pseudofs::dev::ion::device:138] Unregistered Ion buffer: handle=2
+[141.808566 0:4294967324 starry_kernel::task::ops:563] Task(4294967324, "python3.11") exit with code: 0
+[141.809511 0:4294967324 starry_kernel::task::signal:763] Send signal SIGCHLD to process 1
+STARRY_TASK1_666_STEP infer_666 rc=0
+[141.844388 0:4294967323 starry_kernel::syscall::task::wait:380] sys_waitpid <= pid: 3, options: WaitPidOptions(0x0)
+[141.844886 0:8589934620 starry_kernel::task::user:83] Enter user space: ip=0x2211c, sp=0x3fffffb10
+STARRY_SUMMARY frames=666 correct=642 errors=24 acc=0.963964
+STARRY_SUMMARY critical_frames=43 critical_errors=16 noncritical_frames=623 noncritical_errors=8
+STARRY_SUMMARY cand_left=346 cand_right=316 cand_straight=4 ref_left=370 ref_right=296
+STARRY_SUMMARY cos_norm_mean=0.999990313 cos_norm_min=0.999842682 first_step_mae=0.000256377 first_step_max_abs=0.001327029 d_bias=0.000556797
+STARRY_SUMMARY error_frames=frame_000012.jpg,frame_000014.jpg,frame_000018.jpg,frame_000019.jpg,frame_000051.jpg,frame_000052.jpg,frame_000053.jpg,frame_000054.jpg,frame_000059.jpg,frame_000092.jpg,frame_000108.jpg,frame_000130.jpg,frame_000173.jpg,frame_000184.jpg,frame_000196.jpg,frame_000197.jpg,frame_000198.jpg,frame_000216.jpg,frame_000235.jpg,frame_000299.jpg,frame_000341.jpg,frame_000468.jpg,frame_000571.jpg,frame_000662.jpg
+[144.761077 0:8589934620 starry_kernel::task::ops:563] Task(8589934620, "python3.11") exit with code: 0
+STARRY_TASK1_666_STEP summary_666 rc=0
+[144.761961 0:8589934620 starry_kernel::task::signal:763] Send signal SIGCHLD to process 1
+STARRY_TASK1_666_ALL_DONE
