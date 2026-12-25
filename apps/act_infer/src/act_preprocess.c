@@ -57,11 +57,16 @@ static void act_jpeg_error_exit(j_common_ptr cinfo)
 static unsigned char *act_load_image_libjpeg(const char *path, int *width,
                                              int *height, int *channels)
 {
+    /* C11 7.13.2.1：在 setjmp 之后被修改、又在 longjmp 分支中读取的
+     * 非 volatile 自动标量，其值是不确定的（UB）。因此缓冲指针与
+     * “cinfo 是否已创建”标志必须 volatile；fp/jerr 在 setjmp 前赋值后
+     * 不再修改，可以保持普通类型。cinfo 结构体本身始终只通过其地址
+     * 传递（与 libjpeg 官方 example.c 相同），不在此 UB 范围内。 */
     FILE *fp = NULL;
-    unsigned char *data = NULL;
+    unsigned char * volatile data = NULL;
     struct jpeg_decompress_struct cinfo;
     ActJpegError jerr;
-    int cinfo_created = 0;
+    volatile int cinfo_created = 0;
 
     if (!path) return NULL;
     fp = fopen(path, "rb");
@@ -71,7 +76,7 @@ static unsigned char *act_load_image_libjpeg(const char *path, int *width,
     jerr.pub.error_exit = act_jpeg_error_exit;
     if (setjmp(jerr.jb)) {
         if (cinfo_created) jpeg_destroy_decompress(&cinfo);
-        free(data);
+        free((void *)data);
         fclose(fp);
         return NULL;
     }
@@ -129,6 +134,17 @@ unsigned char *act_load_image(const char *path, int *width, int *height,
     return act_load_image_libjpeg(path, width, height, channels);
 #else
     int w = 0, h = 0, c = 0;
+    /* stb 回退路径与 libjpeg 路径执行同一尺寸上限：先用 stbi_info 仅读
+     * 文件头探测尺寸，超限即拒绝，避免“先解出完整像素缓冲再丢弃”的
+     * 内存放大（与下方 ACT_MAX_INPUT_DIM 上限保持一致）。 */
+    if (!stbi_info(path, &w, &h, &c)) {
+        return NULL; /* 与 stbi_load 失败（损坏/不识别）同样返回 NULL */
+    }
+    if (w <= 0 || h <= 0 || w > ACT_MAX_INPUT_DIM || h > ACT_MAX_INPUT_DIM) {
+        fprintf(stderr, "[preprocess] image %dx%d exceeds %d limit\n",
+                w, h, ACT_MAX_INPUT_DIM);
+        return NULL;
+    }
     unsigned char *data = stbi_load(path, &w, &h, &c, 3);
     if (!data) {
         return NULL;
@@ -140,7 +156,17 @@ unsigned char *act_load_image(const char *path, int *width, int *height,
 #endif
 }
 
-void act_free_image(unsigned char *data) { stbi_image_free(data); }
+void act_free_image(unsigned char *data)
+{
+    /* stb 路径的缓冲来自 stbi 分配器，libjpeg 路径来自 malloc。
+     * STBI_FREE 默认实现恰好是 free，但不应依赖这一巧合：
+     * 各自显式走本路径的分配器释放。 */
+#if defined(ACT_USE_LIBJPEG)
+    free(data);
+#else
+    stbi_image_free(data);
+#endif
+}
 
 static int mul_size(size_t a, size_t b, size_t *out)
 {
@@ -521,6 +547,11 @@ const char *act_direction(const float *first_step, int action_dim)
     }
     float left = first_step[0];
     float right = first_step[1];
+    /* 与 Python 参考 common.direction_of 对齐：NaN/Inf 不允许参与方向判定。
+     * 否则 fabsf(NaN-NaN)<eps 与 NaN>right 均为假，会静默返回 "left"。 */
+    if (!isfinite(left) || !isfinite(right)) {
+        return "unknown";
+    }
     if (fabsf(left - right) < 1e-6f) {
         return "straight";
     }
