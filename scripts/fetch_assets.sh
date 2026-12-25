@@ -43,10 +43,25 @@ download_file() {
     if [ -n "$remote_size" ] && [ -f "$part" ] \
             && [ "$(wc -c < "$part" | tr -d '[:space:]')" = "$remote_size" ]; then
         echo ".part 已完整（${remote_size} 字节），无需续传: $part"
-    elif ! curl -fL --show-error --retry 3 -C - -o "$part" "$url"; then
-        echo "续传失败（可能为 416/半截文件），清空残件整段重下: $part" >&2
-        rm -f -- "$part"
-        curl -fL --show-error --retry 3 -o "$part" "$url"
+    else
+        set +e
+        curl -fL --show-error --retry 3 -C - -o "$part" "$url"
+        rc=$?
+        set -e
+        if [ "$rc" -eq 0 ]; then
+            :
+        elif [ "$rc" -eq 22 ] || [ "$rc" -eq 33 ]; then
+            # 22: HTTP >=400（典型 416 Range Not Satisfiable）
+            # 33: 服务端不支持/拒绝 Range——只有这两种才是“残件不可续传”，
+            #     清空整段重下；其余（18/28/56 等网络错误）保留 .part，
+            #     本次失败退出，下次运行从断点继续，避免重下几百 MB。
+            echo "续传被服务端拒绝（rc=$rc），清空残件整段重下: $part" >&2
+            rm -f -- "$part"
+            curl -fL --show-error --retry 3 -o "$part" "$url"
+        else
+            echo "下载失败（rc=$rc），保留 .part 待下次续传: $part" >&2
+            exit "$rc"
+        fi
     fi
     mv -- "$part" "$dst"
 }

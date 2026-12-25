@@ -57,10 +57,15 @@ if [ -e "$OUT" ]; then
     [ -d "$OUT" ] || fail "输出路径不是目录: $OUT"
     # FORCE=1 的语义是“原地重建”：必须清空旧的 step1 产物，否则
     # tools/build_rknn.py::_check_clean_step1_dir 会因目录非空拒绝执行，
-    # FORCE 反而永远失败。删除前做兜底保护，禁止清空仓库根或文件系统根。
+    # FORCE 反而永远失败。rm -rf 半径只允许仓库 build/ 内的输出目录：
+    # ROOT_ABS 与 OUT_ABS 必须同用物理路径（pwd -P），否则经符号链接访问
+    # 仓库时前缀比较失效、仓库根保护被绕过；仅比较 ROOT/“/”两个前缀
+    # 拦不住 OUT=$HOME、/opt 这类误用。
+    ROOT_ABS="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd -P)"
     OUT_ABS="$(cd "$OUT" && pwd -P)"
     case "$OUT_ABS" in
-        "$ROOT" | "$ROOT"/"" | "/" | "") fail "FORCE=1 拒绝清空危险路径: $OUT_ABS" ;;
+        "$ROOT_ABS"/build/*) ;;
+        *) fail "FORCE=1 仅允许清空仓库 build/ 内的输出目录（当前: $OUT_ABS）" ;;
     esac
     echo "[build_candidate] FORCE=1：清空并重建 $OUT_ABS" >&2
     rm -rf -- "$OUT_ABS"

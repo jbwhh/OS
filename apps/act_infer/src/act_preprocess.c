@@ -58,10 +58,13 @@ static unsigned char *act_load_image_libjpeg(const char *path, int *width,
                                              int *height, int *channels)
 {
     /* C11 7.13.2.1：在 setjmp 之后被修改、又在 longjmp 分支中读取的
-     * 非 volatile 自动标量，其值是不确定的（UB）。因此缓冲指针与
-     * “cinfo 是否已创建”标志必须 volatile；fp/jerr 在 setjmp 前赋值后
-     * 不再修改，可以保持普通类型。cinfo 结构体本身始终只通过其地址
-     * 传递（与 libjpeg 官方 example.c 相同），不在此 UB 范围内。 */
+     * 非 volatile 自动对象，其值不确定（UB）——该规则字面上覆盖所有
+     * 局部自动对象，包括内容已被 jpeg_create_decompress 改写的 cinfo。
+     * 缓冲指针与“cinfo 是否已创建”标志是纯标量、必须 volatile；
+     * cinfo 的处理与 libjpeg 官方 example.c 相同：地址在 setjmp 前固定，
+     * 错误分支仅以 &cinfo 传参调用 destroy，依赖“取地址对象实际驻留
+     * 内存”的实现行为。这是业界通行写法，若需严格标准合规，可改为
+     * 在 setjmp 前用堆分配 cinfo 并以指针访问。 */
     FILE *fp = NULL;
     unsigned char * volatile data = NULL;
     struct jpeg_decompress_struct cinfo;

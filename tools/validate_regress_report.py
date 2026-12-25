@@ -110,8 +110,13 @@ def validate_report(report, require_full: bool) -> list[str]:
             if not isinstance(msg, str) or not msg.strip():
                 errors.append(f"error_frames[{idx}] 缺少 error 描述")
         if isinstance(mismatch_frames, list):
-            overlap = seen_err & {e.get("frame") for e in mismatch_frames
-                                  if isinstance(e, dict)}
+            # overlap 两侧必须同样归一化：seen_err 存的是去后缀帧名，
+            # 直接取原始 frame 字符串相交，带 .jpg 写入方时永远不相交，
+            # “同一帧同时出现在 mismatch 与 error”的检查会失效。
+            overlap = seen_err & {normalize_frame_name(e["frame"])
+                                  for e in mismatch_frames
+                                  if isinstance(e, dict)
+                                  and isinstance(e.get("frame"), str)}
             if overlap:
                 errors.append(f"同一帧同时出现在 mismatch 与 error: {sorted(overlap)[:3]}")
     return errors
