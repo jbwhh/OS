@@ -82,7 +82,7 @@
 
 | 增量方向 | 内容 | 证据 / 位置 | 归属边界 |
 |---|---|---|---|
-| 方向优先的量化选型与分组混合候选 | 对比 w8a8、auto-hybrid、fp16，提交主模型保持 fp16；验证重参数化 ONNX + `backbone.6.1`/`backbone.7.1` INT8 其余 FP16 的当前已验证候选 | `tools/build_rknn.py`、`tools/policies/backbone_tail_int8_rest_fp16.json`、`scripts/build_candidate.sh`、`docs/metrics.md` §4.2、`docs/混合量化后续实验总结.md` | w8a8 的 0.289 余弦是在 `state=0,0` 固定校准下测得，校准脚本尚未改读真实状态，需重测确认 INT8 上限；候选只覆盖两个残差块，整块骨干 INT8 不达标 |
+| 方向优先的量化选型与分组混合候选 | 对比 w8a8、auto-hybrid、fp16，提交主模型保持 fp16；验证重参数化 ONNX + `backbone.6.1`/`backbone.7.1` INT8 其余 FP16 的当前已验证候选 | `tools/build_rknn.py`、`tools/policies/backbone_tail_int8_rest_fp16.json`、`scripts/build_candidate.sh`、`docs/metrics.md` §4.2、`docs/混合量化后续实验总结.md` | w8a8 的 0.289 余弦是在旧版 `state=0,0` 固定校准下测得，校准脚本现已改为读取 parquet 真实状态，需用新校准集重转模型后重测确认 INT8 上限；候选只覆盖两个残差块，整块骨干 INT8 不达标 |
 | 任务二/三板端预处理 | 复刻 PIL 两趟三角滤波定点量化，板上完成缩放与归一化，零依赖解析 `stats.json` | `apps/act_infer/src/act_preprocess.c`、`act_stats.c` | resize 对 PIL 像素逐位一致；JPEG 解码用 stb_image（公有领域/MIT），仍有解码器差异 |
 | ORT/RKNN 单程序双后端 | 一份 C11 程序（约 370 KB）支持 ORT CPU 与 RKNN NPU，零拷贝失败回退保护，严格参数校验 | `apps/act_infer/src/` | 推理运行时复用官方 ONNX Runtime（MIT）与 RKNN SDK（Rockchip 专有），不自研推理引擎 |
 | 驱动与启动适配 | RK3588 rknpu 单次分配上限 64→128 MiB 补丁已入库；U-Boot `booti` 绕过流程；SG2002 carveout 修改说明与 DT 配置 | `tools/lubancat/rknpu-alloc-cap.patch`、`tools/licheerv/`、`docs/deploy.md` | SG2002 ION carveout 方向参考 manbo 已开源工作，本队为变体实现且源码 diff 待导出；rknpu 上限根因补丁为本队已入库补丁 |
