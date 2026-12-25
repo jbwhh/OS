@@ -53,7 +53,7 @@
 | 任务二 StarryOS | 鲁班猫5 V2（RK3588）+ StarryOS v1.4 | `act_infer` / RKNN 分组混合候选 | **板上 C 端**（libjpeg） | 2 帧黄金向量 | **2/2（100%）** |
 | 任务一 StarryOS | LicheeRV Nano（SG2002，256 MB）+ StarryOS | `starry_init` + `model_runner`（2 帧）/ `tpu_ctypes_batch.py`（666 帧）/ TPU BF16 | **主机预处理数据**（`.npz` / raw 流） | 2 帧黄金 + 666 帧全量 | 黄金 **2/2**；666 帧 **642/666（96.40%）**，输出与 Linux 逐字节一致 |
 | 任务一 Linux 对照 | LicheeRV Nano（SG2002）+ Buildroot Linux 5.10 | `model_runner`（2 帧）/ `tpu_ctypes_batch.py`（666 帧） / TPU BF16 | **主机预处理数据**（`.npz` / raw 流） | 2 帧黄金 + 666 帧全量 | 黄金 **2/2**（余弦 0.999993 / 0.999992）；666 帧 **642/666（96.40%）** |
-| 任务二 Ubuntu 对照 | 鲁班猫5 V2（RK3588）+ Ubuntu 22.04 | `act_infer` / RKNN fp16 | 板上 C 端 | 666 帧（`state` 固定为 `0,0`） | **658/666（98.80%）**；非临界帧 623/623 |
+| 任务二 Ubuntu 对照 | 鲁班猫5 V2（RK3588）+ Ubuntu 22.04 | `act_infer` / RKNN fp16 | 板上 C 端 | 666 帧（`state` 固定为 `0,0`） | stb_image 口径 **658/666（98.80%）**；libjpeg 口径 **665/666**；非临界帧 623/623 |
 | 任务二 Ubuntu 对照 | 同上 | `act_infer` / ORT CPU fp32 | 板上 C 端 | 666 帧（`state` 固定为 `0,0`） | **658/666（98.80%）**；8 个误判帧与 RKNN 完全相同 |
 | 任务二 Ubuntu 对照 | 同上 | `act_infer` / RKNN **当前已验证混合候选**（重参数化 ONNX，仅 `backbone.6.1`/`backbone.7.1` INT8，其余 FP16） | 板上 C 端 / 固定 PIL 评测 | 666 帧（`state` 固定为 `0,0`） | 固定 PIL **0/666**；历史 stb_image **658/666**；libjpeg **666/666**；黄金门禁 **2/2** |
 
@@ -86,13 +86,19 @@
 
 ## 已知边界与未闭合项（如实披露）
 
-- **8 帧方向不一致（stb_image 历史基线的来源）**：此前 stb_image 路径在 RK3588 Ubuntu 上的 666 帧回归为 658/666，8 个不一致帧的参考 `|left−right|` 均 ≤ 1.56e-4（接近直行），根因是 stb_image 与 Pillow/libjpeg 的解码差异，而非 fp16 量化。现已新增 `ACT_USE_LIBJPEG=ON` 后端（找不到 libjpeg 自动回退 stb_image），实测候选 C JPEG 回归 **666/666**，FP16 对照 **665/666**（仅剩 `frame_000571` 被 `1e-6` 直行阈值判为 `straight`，非方向翻转），这 8 帧既有 JPEG 解码差异已消除。`5e-4` 临界带只是分析口径，不是官方豁免条件；新结果按官方方向判据记录。详见 [`docs/regression.md`](docs/regression.md) 与 [`docs/preprocess.md`](docs/preprocess.md)。
-- **混合量化候选的适用范围与边界**：编译图确认 INT8 算子只出现在 `backbone.6.1`（5 个目标张量）与 `backbone.7.1`（11 个目标张量），输入/输出均为 FP16。Ubuntu 的历史 stb_image 回归为 658/666，改用 libjpeg 后候选为 **666/666**，FP16 对照为 665/666（仅 `frame_000571` 被 `1e-6` 直行阈值判为 `straight`）。整块视觉骨干 INT8 仍不达标（B0/B1 分别有 11/666、6/666 方向错误；stem/layer1–4 单独 INT8 均引入新增临界错误）。详见 [`docs/混合量化后续实验总结.md`](docs/混合量化后续实验总结.md) 与 [`docs/metrics.md`](docs/metrics.md) §4.2。
-- **StarryOS 真板覆盖范围**：RK3588 与 SG2002 的 StarryOS 路径均实测到两帧黄金向量（外加 Linux 侧重启自检）；**SG2002 StarryOS 已完成 666 帧全量回归**（642/666，与 Linux 原始输出逐字节一致），RK3588/QEMU StarryOS 尚未做 666 帧全量回归；666 帧回归与内存指标另在 RK3588 Ubuntu 与 SG2002 Buildroot Linux 完成并归档（见 `docs/regression.md` 与 `docs/metrics.md`）。
-- **SG2002 BF16 666 帧全量精度边界**：Linux 与 StarryOS 均为 **642/666（96.40%）**；24 帧错误中 16 帧位于参考 `|L-R|<5e-4` 临界带内、8 帧在带外，余弦均值 0.99999。该结果不能仅用黄金两帧或临界帧口径替代；详见 [`docs/task1.md`](docs/task1.md) §1.1 与 [`docs/regression.md`](docs/regression.md)。
-- **任务一未走自研 `act_infer`**：SG2002 路线调用官方 `model_runner` 读取主机预生成的 `.npz`，并用 Python 脚本解析输出（`tools/licheerv/starry_init.c`）；`act_infer` 仅含 ORT 与 RKNN 后端。任务一的板上 JPEG 预处理尚未实现。参考实现 manbo 同样使用 `model_runner` + `.npz`。
-- **任务一增量归属与工程缺口**：SG2002 的 ION carveout 路线（含预留区思路）已由参考项目 manbo 公开实现并提交 `.patch`，且其结果更快（见对比表）。本队采用独立的 bump 分配器与 `live` 计数复位方案做了实测验证，驱动与 DT 改动已导出为可 `git apply` 的补丁 [`tools/licheerv/sg2002-starryos-tpu-ion-carveout.patch`](tools/licheerv/sg2002-starryos-tpu-ion-carveout.patch)，构建启动流程、修改说明、解析脚本与 666 帧批量回归脚本见 `tools/licheerv/`。SG2002 测试时内核日志仍为 `Info` 级别（串口打印开销未排除）。
-- **StarryOS 性能差距归因**：RK3588 上 StarryOS 的模型加载比 Linux 慢 9–16 倍、推理慢约 2.4 倍；分段计时拆解（IO、内存映射、ioctl、内核日志）列入后续工作，当前以 Linux/StarryOS 对照数值呈现差距。
+以下边界按「问题 / 现状 / 影响面」逐条列出，文档链接指向完整记录。
+
+| 边界 | 现状 | 详见 |
+|---|---|---|
+| **8 帧方向不一致的来源与消除** | 历史 stb_image 路径在 RK3588 Ubuntu 上为 658/666，8 个不一致帧参考 `\|left−right\|` 均 ≤ 1.56e-4（接近直行），根因是 stb_image 与 Pillow/libjpeg 的解码差异，非 fp16 量化。新增 `ACT_USE_LIBJPEG=ON` 后端（无 libjpeg 自动回退 stb_image）后，**该 8 帧差异已消除**；libjpeg 口径下 FP16 对照 **665/666**（仅 `frame_000571` 被 `1e-6` 直行阈值判为 `straight`，非方向翻转）。`5e-4` 临界带仅为分析口径，不是官方豁免条件 | [`docs/regression.md`](docs/regression.md) · [`docs/preprocess.md`](docs/preprocess.md) |
+| **分组混合候选的适用范围** | INT8 算子只出现在 `backbone.6.1`（5 个目标张量）与 `backbone.7.1`（11 个目标张量），输入/输出均为 FP16；该候选**不能外推为整块视觉骨干均可 INT8**。整块视觉骨干 INT8 仍不达标（B0/B1 分别 11/666、6/666 方向错误；stem/layer1–4 单独 INT8 均引入新增临界错误）。libjpeg 口径下候选 C JPEG 回归 **666/666**（固定 PIL 口径 0/666） | [`docs/混合量化后续实验总结.md`](docs/混合量化后续实验总结.md) · [`docs/metrics.md`](docs/metrics.md) §4.2 |
+| **StarryOS 真板覆盖范围** | RK3588 与 SG2002 的 StarryOS 路径均实测到两帧黄金向量（外加 Linux 侧重启自检）；**SG2002 StarryOS 已完成 666 帧全量回归**（642/666，与 Linux 原始输出逐字节一致），RK3588/QEMU StarryOS 尚未做 666 帧全量回归 | [`docs/regression.md`](docs/regression.md) · [`docs/metrics.md`](docs/metrics.md) |
+| **SG2002 BF16 666 帧精度边界** | Linux 与 StarryOS 均为 **642/666（96.40%）**；24 帧错误中 16 帧位于参考 `\|L−R\|<5e-4` 临界带内、8 帧在带外，余弦均值 0.99999。该结果不能仅用黄金两帧或临界帧口径替代 | [`docs/task1.md`](docs/task1.md) §1.1 · [`docs/regression.md`](docs/regression.md) |
+| **任务一推理链路的端侧形态** | SG2002 TPU 路线经官方 `model_runner` 读取主机预生成的 `.npz` 完成全量回归（666 帧，与 Linux 逐字节一致）；`act_infer` 当前含 ORT 与 RKNN 两个后端，**任务一的板上 JPEG 预处理尚未实现**，这是任务一与另两条路径的主要差距，也是后续工作第一项。参考实现 manbo 同样使用 `model_runner` + `.npz` | [`tools/licheerv/starry_init.c`](tools/licheerv/starry_init.c) |
+| **任务一增量归属** | SG2002 的 ION carveout 路线（含预留区思路）已由参考项目 manbo 公开实现并提交 `.patch`，且其结果更快（见对比表）。本队采用独立的 bump 分配器与 `live` 计数复位方案做了实测验证，驱动与 DT 改动已导出为可 `git apply` 的补丁 | [`tools/licheerv/sg2002-starryos-tpu-ion-carveout.patch`](tools/licheerv/sg2002-starryos-tpu-ion-carveout.patch) · [`tools/licheerv/`](tools/licheerv/) |
+| **StarryOS 性能差距归因** | RK3588 上 StarryOS 的模型加载比 Linux 慢 9–16 倍、推理慢约 2.4 倍；分段计时拆解（IO、内存映射、ioctl、内核日志）列入后续工作，当前以 Linux/StarryOS 对照数值呈现差距。SG2002 测试时内核日志仍为 `Info` 级别，串口打印开销未排除 | [`docs/metrics.md`](docs/metrics.md) §7 |
+
+
 
 ## 与类似项目的同口径对比
 
