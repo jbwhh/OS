@@ -33,6 +33,9 @@ build_*/
 *.a
 *.so.debug
 
+# 参考实现检出（按 tools/common.py 的指引克隆，不入库）
+repos/
+
 # Python
 __pycache__/
 *.pyc

@@ -9,15 +9,25 @@ Copyright 2026 act_infer contributors
 （完整清单见 docs/THIRD_PARTY.md）：
 
   - ONNX Runtime（头文件与 aarch64 运行库，third_party/onnxruntime/）
-    Copyright (c) Microsoft Corporation — MIT License
-    许可全文随附于 third_party/onnxruntime/LICENSE
+    Copyright (c) Microsoft Corporation — 主体为 MIT License，
+    许可全文随附于 third_party/onnxruntime/LICENSE；其中部分头文件
+    （如 include/onnxruntime/core/platform/threadpool.h 与 core/common/ 下
+    若干文件）文件头自带 Apache-2.0（含 LLVM 例外）声明，以各文件头为准
 
   - stb_image.h（apps/act_infer/third_party/stb_image.h）
     Copyright (c) 2017 Sean Barrett — 公有领域（Unlicense）/ MIT 双许可，
     原始许可说明保留在文件头
 
   - RKNN 运行时与头文件（apps/act_infer/third_party/rknpu2/，librknnrt.so）
-    Copyright (c) Rockchip Electronics Co., Ltd — 随 Rockchip SDK 分发的专有许可
+    Copyright (c) Rockchip Electronics Co., Ltd — 专有保密许可：
+    rknn_api.h 文件头声明该材料属 Rockchip 商业秘密，未经许可不得披露、
+    复制、传播或用于任何用途；随 Rockchip SDK 分发条款使用
+
+随仓库分发的本项目产出资产（用于评审验证）：
+  - 模型分片 apps/act_infer/models/act_fp16.rknn.part-00/01/02（由赛题官方
+    chenlongos/proj57 checkpoint 转换得到，归属口径见 docs/THIRD_PARTY.md）
+  - apps/act_infer/assets/ 下的官方数据集黄金帧（frame_000000/000227.jpg，
+    来自官方数据集）、stats.json、reference_all.json 与实测串口日志 logs/
 
 构建期使用的第三方组件（tgoskits / rknn-toolkit2 / TPU-MLIR / libjpeg-turbo、
 参考仓库 chenlongos/proj57 的 act 包）不随本仓库分发，其权利归属与许可

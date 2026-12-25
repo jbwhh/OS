@@ -29,9 +29,11 @@ done
 [ -f "$IMG" ] || { echo "找不到 rootfs 镜像: $IMG" >&2; exit 1; }
 command -v debugfs >/dev/null || { echo "需要 e2fsprogs 的 debugfs" >&2; exit 1; }
 # EXIT trap 必须在复制 2.5GB 工作副本之前就位：否则任何前置失败都会把
-# 残留的 .actwork 副本留在磁盘上（约 2.5 GB）。变量可能尚未定义，用
-# ${x:-} 兜底避免 trap 在 set -u 下报错。
-trap 'rm -rf "${STAGE:-}" "${CMDS:-}" "${LOG:-}" "${WORK_IMG:-}"' EXIT
+# 残留的 .actwork 副本留在磁盘上（约 2.5 GB）。三个变量必须先由本脚本
+# 显式置空：若调用方导出了同名变量（如 LOG），trap 的 ${x:-} 兜底会取到
+# 调用方的值并误删他人文件。
+STAGE=""; CMDS=""; LOG=""
+trap 'rm -rf -- "${STAGE:-}" "${CMDS:-}" "${LOG:-}" "${WORK_IMG:-}"' EXIT
 
 BIN="$ROOT/build/act_infer"
 STATS="$ROOT/apps/act_infer/assets/stats.json"
