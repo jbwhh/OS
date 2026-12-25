@@ -16,7 +16,7 @@
 
 本工作面向具身智能的模型推理部署，把 ACT（Action Chunking Transformer）模型的推理链路迁移到国产操作系统 StarryOS。
 
-读取官方数据集的单帧图像，经本队自研的推理程序 act_infer 在板端完成解码、缩放、归一化后送入片上加速器推理，输出未来 8 步的转向与夹爪动作。SG2002 TPU、RK3588 NPU 与 QEMU aarch64 CPU 三条异构路径的完整回路均已在 StarryOS 上跑通，两帧官方标注帧的转向判定与各自的 Linux 对照环境一致；在 SG2002 上，单次推理 91.2–92.4 ms，与同一份可执行文件在 Linux 上的 86.2 ms 处于同一水平。
+读取官方数据集的单帧图像，经本队自研的推理程序 `act_infer` 在板端完成解码、缩放、归一化后送入片上加速器推理，输出未来 8 步的转向与夹爪动作。SG2002 TPU、RK3588 NPU 与 QEMU aarch64 CPU 三条异构路径的完整回路均已在 StarryOS 上跑通，两帧官方标注帧的转向判定全部正确；在 SG2002 上，666 帧全量回归的原始输出与同一份可执行文件在 Linux 上**逐字节一致**，单帧推理 90.691 ms（Linux 86.342 ms），处于同一水平。
 
 ## 提交材料
 
@@ -72,31 +72,22 @@
 
 ### 黄金向量（官方 `infer.ipynb` 标注）
 
-| 帧 | 期望方向 | PyTorch 参考（首步 `left/right`） | ORT CPU（Ubuntu 与 QEMU 相同） | RKNN NPU fp16 | SG2002 TPU BF16 |
+官方方向判据：差速小车左轮慢于右轮判左转（`left_vel < right_vel` → `left`）；`|left-right| < 1e-6` 判 `straight`。表中数值为首步 `left_vel / right_vel`，✅ 表示方向与官方标注一致。
+
+| 帧 | 期望 | PyTorch 参考 | ORT CPU | RKNN NPU fp16 | SG2002 TPU BF16 |
 |---|---|---|---|---|---|
 | `frame_000000` | left | `-0.001581 / +0.007236` | `-0.001611 / +0.007257` ✅ | `-0.001599 / +0.007373` ✅ | `-0.000684 / +0.007422` ✅ |
 | `frame_000227` | right | `+0.006117 / -0.000452` | `+0.006096 / -0.000456` ✅ | `+0.006201 / -0.000391` ✅ | `+0.006641 / -0.000781` ✅ |
 
-方向判据：差速小车左轮慢于右轮判左转（`left_vel < right_vel` → `left`）；`|left-right| < 1e-6` 判 `straight`。
-
-### 可视化总览（指标图）
-
-![666 帧方向错误对比](docs/figures/fig_accuracy_666.png)
-
-![SG2002 BF16 666 帧误差分析](docs/figures/fig_sg2002_error_analysis.png)
-
-![RK3588 量化消融](docs/figures/fig_quantization_ablation.png)
-
-> 图 1–3 的数据来源、生成命令及口径边界见 [`docs/figures/README.md`](docs/figures/README.md)。
 
 ## 已知边界与未闭合项（如实披露）
 
 - **8 帧方向不一致（stb_image 历史基线的来源）**：此前 stb_image 路径在 RK3588 Ubuntu 上的 666 帧回归为 658/666，8 个不一致帧的参考 `|left−right|` 均 ≤ 1.56e-4（接近直行），根因是 stb_image 与 Pillow/libjpeg 的解码差异，而非 fp16 量化。现已新增 `ACT_USE_LIBJPEG=ON` 后端（找不到 libjpeg 自动回退 stb_image），实测候选 C JPEG 回归 **666/666**，FP16 对照 **665/666**（仅剩 `frame_000571` 被 `1e-6` 直行阈值判为 `straight`，非方向翻转），这 8 帧既有 JPEG 解码差异已消除。`5e-4` 临界带只是分析口径，不是官方豁免条件；新结果按官方方向判据记录。详见 [`docs/regression.md`](docs/regression.md) 与 [`docs/preprocess.md`](docs/preprocess.md)。
 - **混合量化候选的适用范围与边界**：编译图确认 INT8 算子只出现在 `backbone.6.1`（5 个目标张量）与 `backbone.7.1`（11 个目标张量），输入/输出均为 FP16。Ubuntu 的历史 stb_image 回归为 658/666，改用 libjpeg 后候选为 **666/666**，FP16 对照为 665/666（仅 `frame_000571` 被 `1e-6` 直行阈值判为 `straight`）。整块视觉骨干 INT8 仍不达标（B0/B1 分别有 11/666、6/666 方向错误；stem/layer1–4 单独 INT8 均引入新增临界错误）。详见 [`docs/混合量化后续实验总结.md`](docs/混合量化后续实验总结.md) 与 [`docs/metrics.md`](docs/metrics.md) §4.2。
 - **StarryOS 真板覆盖范围**：RK3588 与 SG2002 的 StarryOS 路径均实测到两帧黄金向量（外加 Linux 侧重启自检）；**SG2002 StarryOS 已完成 666 帧全量回归**（642/666，与 Linux 原始输出逐字节一致），RK3588/QEMU StarryOS 尚未做 666 帧全量回归；666 帧回归与内存指标另在 RK3588 Ubuntu 与 SG2002 Buildroot Linux 完成并归档（见 `docs/regression.md` 与 `docs/metrics.md`）。
-- **SG2002 BF16 666 帧全量精度边界**：Linux 与 StarryOS 均为 **642/666（96.40%）**；24 帧错误中 16 帧位于参考 `|L-R|<5e-4` 临界带内、8 帧在临界带外（20 帧 `left→right`、4 帧 `left→straight`，参考均为 `left`）。归一化动作余弦均值 0.999990、最小 0.999843，反归一化 MAE 2.435e-4，首步 `L-R` 平均偏差 +5.57e-4。该结果不能仅用黄金两帧或临界帧口径替代；详见 [`docs/task1.md`](docs/task1.md) §1.1 与 [`docs/regression.md`](docs/regression.md)。
+- **SG2002 BF16 666 帧全量精度边界**：Linux 与 StarryOS 均为 **642/666（96.40%）**；24 帧错误中 16 帧位于参考 `|L-R|<5e-4` 临界带内、8 帧在带外，余弦均值 0.99999。该结果不能仅用黄金两帧或临界帧口径替代；详见 [`docs/task1.md`](docs/task1.md) §1.1 与 [`docs/regression.md`](docs/regression.md)。
 - **任务一未走自研 `act_infer`**：SG2002 路线调用官方 `model_runner` 读取主机预生成的 `.npz`，并用 Python 脚本解析输出（`tools/licheerv/starry_init.c`）；`act_infer` 仅含 ORT 与 RKNN 后端。任务一的板上 JPEG 预处理尚未实现。参考实现 manbo 同样使用 `model_runner` + `.npz`。
-- **任务一增量归属与工程缺口**：SG2002 的 ION carveout 路线（含预留区思路）已由参考项目 manbo 公开实现并提交 `.patch`，且其结果更快（见对比表）。本队采用独立的 bump 分配器与 `live` 计数复位方案做了实测验证；驱动与 DT 改动已导出为可 `git apply` 的补丁 [`tools/licheerv/sg2002-starryos-tpu-ion-carveout.patch`](tools/licheerv/sg2002-starryos-tpu-ion-carveout.patch)（基于 tgoskits 基线 `a30dc89`，含 `Cargo.lock`/`Cargo.toml`/`heap.rs`/`device.rs` 与 DT 预留 diff），并配套提供构建启动流程、修改说明（`tools/licheerv/README.md`）、`starry_init.c` 调用的解析脚本（`tools/licheerv/npz_first.py`）以及 666 帧批量回归脚本与归档日志。SG2002 测试时内核日志仍为 `Info` 级别（串口打印开销未排除）。
+- **任务一增量归属与工程缺口**：SG2002 的 ION carveout 路线（含预留区思路）已由参考项目 manbo 公开实现并提交 `.patch`，且其结果更快（见对比表）。本队采用独立的 bump 分配器与 `live` 计数复位方案做了实测验证，驱动与 DT 改动已导出为可 `git apply` 的补丁 [`tools/licheerv/sg2002-starryos-tpu-ion-carveout.patch`](tools/licheerv/sg2002-starryos-tpu-ion-carveout.patch)，构建启动流程、修改说明、解析脚本与 666 帧批量回归脚本见 `tools/licheerv/`。SG2002 测试时内核日志仍为 `Info` 级别（串口打印开销未排除）。
 - **StarryOS 性能差距归因**：RK3588 上 StarryOS 的模型加载比 Linux 慢 9–16 倍、推理慢约 2.4 倍；分段计时拆解（IO、内存映射、ioctl、内核日志）列入后续工作，当前以 Linux/StarryOS 对照数值呈现差距。
 
 ## 与类似项目的同口径对比
@@ -142,7 +133,15 @@
 ### 0. 仓库已附带的资产
 
 - 已入库：`librknnrt.so`（2.5.0）、ONNX Runtime aarch64 运行库与头文件、`act_fp16.rknn` 的 **3 个分块**（每个 < 50 MB，共 101,865,934 B）及 SHA-256 清单、两帧黄金图片与全量参考 JSON。
-- 未入库、需生成：`model.pt` 与 `act.onnx` / `act_4d.onnx`（用 `scripts/fetch_assets.sh` 和 `tools/export_onnx*.py` 生成）；SG2002 `act_bf16.cvimodel`（用 `scripts/tpu_task1.sh` 在 Docker 中转换生成）。`cvimodel` 不随仓库分发。
+- 未入库的资产及其获取方式（均为官方赛题材料，随 `scripts/fetch_assets.sh` 从 HuggingFace 官方源拉取并校验 SHA-256，或由本队脚本转换生成）：
+
+| 资产 | 体积 | 获取方式 |
+|---|---|---|
+| `model.pt`（官方 checkpoint） | 202,962,639 B（193.6 MiB） | `bash scripts/fetch_assets.sh`（官方源 `bobodai/proj57_model`） |
+| `act.onnx` / `act_4d.onnx` | 202,647,626 B（193.26 MiB） | `python3 tools/export_onnx.py` / `export_onnx4d.py` |
+| `act_bf16.cvimodel` | 99,919,944 B（95.3 MiB） | `bash scripts/tpu_task1.sh`（Docker 内 TPU-MLIR 1.31 转换） |
+
+上述文件均不随仓库分发：体积超出托管平台的单次 push 限制，且原始 checkpoint 由组委会提供、公开可取；仓库内已附**提交模型** `act_fp16.rknn` 三分块与 SHA-256 清单，可直接复现任务二。
 
 ### 1. 主机端单元测试（不需要模型或 NPU）
 
@@ -163,8 +162,8 @@ bash scripts/assemble_model.sh apps/act_infer/models/act_fp16.rknn
 
 ```bash
 # 在鲁班猫5（RK3588, Ubuntu aarch64）上执行
-bash scripts/fetch_assets.sh --frames    # 拉取 666 帧 JPEG 到 apps/act_infer/assets/
-bash scripts/ci.sh                       # 构建双后端 act_infer -> 黄金门禁 -> 666 帧回归
+bash scripts/fetch_assets.sh --frames   # 拉取 666 帧 JPEG 到 apps/act_infer/assets/
+bash scripts/ci.sh                      # 构建双后端 act_infer -> 黄金门禁 -> 666 帧回归
 ```
 
 注意：`ci.sh` 仅在装有 NPU 的 RK3588 真板 Linux 上运行；它的通过判据是**没有基线之外的新增 mismatch / error**（当前已知基线含上述 8 个临界帧，通过时并不表示 666/666 全对）。任务二在 StarryOS 内的部署与 `booti` 启动见 [`docs/task2.md`](docs/task2.md) 与 [`docs/deploy.md`](docs/deploy.md)；4 GB 内存约束验证方法见 [`docs/deploy.md`](docs/deploy.md) 附录。
