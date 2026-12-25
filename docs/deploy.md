@@ -379,7 +379,7 @@ left 帧 `-0.001599 / +0.007373`，right 帧 `+0.006201 / -0.000391`。
 
 ## 6. 附录：RK3588 Linux 侧 4 GB 内存约束验证（`mem=4G`）
 
-> 适用边界：本节只约束 **Linux 启动时内核可用内存**，用于验证 Ubuntu 对照路径在 4 GB 内存环境下是否足够；它不能替代在 StarryOS 内核内采集 VmHWM/VmRSS（StarryOS 内存指标仍需在 StarryOS 内补测）。
+> 适用边界：本节只约束 **Linux 启动时内核可用内存**，用于验证 Ubuntu 对照路径在 4 GB 内存环境下是否足够；它不能替代在 StarryOS 内核内采集 VmHWM/VmRSS；StarryOS 环境的内存口径以 docs/metrics.md 为准。
 
 赛题任务二的 RK3588 平台内存为 4 GB，而本队测试机鲁班猫 5 V2 为 16 GB。为避免 16 GB 环境掩盖内存问题，Linux 侧可通过内核启动参数 `mem=4G` 限制可用普通内存（保留的 CMA 仍约 256 MB）：
 

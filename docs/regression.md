@@ -1,7 +1,7 @@
 # 全量回归（666 帧）
 
 判据：推理程序 `act_infer` 输出的 `direction` 与 PyTorch 参考（`tools/freeze_reference.py --all`）逐帧比对是否一致。
-**运行环境**：本报告 666 帧回归在鲁班猫5（RK3588）的 **Ubuntu Linux** 上运行（不在 StarryOS 内核内）；命令直接读取 JPEG 原图，解码与缩放在本进程内完成。所有帧的状态输入固定为 `state=[0,0]`（与官方 `infer.ipynb` 默认 `STATE=None` 一致，未遍历真实 `observation.state` 变化）。
+**运行环境**：本报告 666 帧回归在鲁班猫5（RK3588）的 **Ubuntu Linux** 上运行；命令直接读取 JPEG 原图，解码与缩放在本进程内完成。所有帧的状态输入固定为 `state=[0,0]`（与官方 `infer.ipynb` 默认 `STATE=None` 一致，未遍历真实 `observation.state` 变化）。
 
 ## 最新修复结果：libjpeg 后端（本次实测）
 
@@ -15,7 +15,7 @@
 - 新路径消除了历史 8 帧 JPEG 解码差异，**候选达到 666/666**；fp16 仅剩 `frame_000571`（期望 `left`，输出 `straight`，落在 `1e-6` 直行阈值内，非方向翻转）。
 - 实测报告：`build_libjpeg/reports/regress_candidate.json`（候选 666/666）、`build_libjpeg/reports/regress_fp16.json`（fp16 665/666）。
 - `test_libjpeg_backend.c` 固定 Pillow 输出校验和坏文件错误路径；`bash apps/act_infer/tests/run_tests.sh` 全通过。
-- 该结果只验证 `backbone.6.1 + backbone.7.1` 的分组混合量化候选，**不能外推为整块视觉骨干均可 INT8**。[StarryOS 真板](task2.md) §3.5 另测黄金帧 2/2，尚未在该系统执行 666 帧回归。
+- 该结果只验证 `backbone.6.1 + backbone.7.1` 的分组混合量化候选，**不能外推为整块视觉骨干均可 INT8**。[StarryOS 真板](task2.md) §3.5 另测黄金帧 2/2；本报告的 666 帧回归范围为 Ubuntu 环境。
 
 ## 历史 stb_image 结论
 

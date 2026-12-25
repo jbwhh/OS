@@ -6,6 +6,9 @@
 OS.zip
 *.zip
 
+# 演示视频录制产物（video/录制清单-执行版.md 的 seg_*.mp4/final.mp4 等）
+*.mp4
+
 # 模型与中间产物（体积大或可再生成）
 build/
 apps/act_infer/models/*.onnx
@@ -17,10 +20,12 @@ apps/act_infer/models/act_fp16.rknn
 env/
 env_rknn/
 
-# 数据集图片（按 scripts/fetch_assets.sh 拉取）
-apps/act_infer/assets/frames/
+# 数据集图片直接落在 apps/act_infer/assets/（fetch_assets.sh 默认目标），
+# 旧的 assets/frames/ 目录并不存在，规则匹配不到任何文件
+apps/act_infer/assets/frame_*.jpg
 # 黄金帧必须入库（回归与门禁依赖）
-!apps/act_infer/assets/frame_000*.jpg
+!apps/act_infer/assets/frame_000000.jpg
+!apps/act_infer/assets/frame_000227.jpg
 
 # 编译产物
 build_*/

@@ -1,0 +1,25 @@
+NOTICE
+
+本项目（ACT 模型部署 StarryOS，2026 全国大学生计算机系统能力大赛 proj57）
+源码采用 Apache-2.0 许可（见 LICENSE），文档采用 CC BY-SA 4.0（见 LICENSE-docs）。
+
+Copyright 2026 act_infer contributors
+
+随仓库分发的第三方组件版权归原权利人，其许可独立于本项目
+（完整清单见 docs/THIRD_PARTY.md）：
+
+  - ONNX Runtime（头文件与 aarch64 运行库，third_party/onnxruntime/）
+    Copyright (c) Microsoft Corporation — MIT License
+    许可全文随附于 third_party/onnxruntime/LICENSE
+
+  - stb_image.h（apps/act_infer/third_party/stb_image.h）
+    Copyright (c) 2017 Sean Barrett — 公有领域（Unlicense）/ MIT 双许可，
+    原始许可说明保留在文件头
+
+  - RKNN 运行时与头文件（apps/act_infer/third_party/rknpu2/，librknnrt.so）
+    Copyright (c) Rockchip Electronics Co., Ltd — 随 Rockchip SDK 分发的专有许可
+
+构建期使用的第三方组件（tgoskits / rknn-toolkit2 / TPU-MLIR / libjpeg-turbo、
+参考仓库 chenlongos/proj57 的 act 包）不随本仓库分发，其权利归属与许可
+见 docs/THIRD_PARTY.md「构建期使用」一节；算法参考（Pillow 等）未复制
+源文件，出处见该文档与 docs/attribution.md。
