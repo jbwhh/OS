@@ -18,6 +18,32 @@
 
 在 RK3588 上，已验证分组混合量化候选：基于全部 LayerNorm 重参数化 ONNX，仅 `backbone.6.1` 和 `backbone.7.1` 使用 INT8，其余网络保持 FP16。模型大小 **95,812,046 字节**。Ubuntu 下固定 PIL 输入 666 帧方向错误数为 **0**，libjpeg C JPEG 回归 **666/666**，单流推理约 **17.265 ms**（FP16 约 20.582 ms）。在 [StarryOS 真板](docs/task2.md) §3.5 上，候选从 JPEG 解码到 RKNN NPU 推理的两帧黄金测试 **2/2** 通过；尚未在 StarryOS 跑 666 帧回归。正式 FP16 模型未替换，parquet 真实 state 校准尚未验证。
 
+## 提交材料
+
+赛题 proj57 的交付材料如下，其余说明文档见「其它文档」一节。
+
+| 材料 | 入口 |
+|---|---|
+| 设计方案文档 | 📄 [`docs/设计方案（区域赛）.md`](docs/设计方案（区域赛）.md) |
+| 技术报告 | 📄 [`report/sections/技术报告.md`](report/sections/技术报告.md) |
+| 进展汇报幻灯片（14 页，浏览器直接放映） | 📑 [`slides/汇报幻灯片.html`](slides/汇报幻灯片.html) |
+| 作品演示视频（占 20% 分数） | 🎬 **待录（硬缺口）** — 百度网盘：`<待补分享链接>`（提取码 `<待补>`），录制要求见 [`video/演示视频说明.md`](video/演示视频说明.md) |
+| 项目源代码与可复现脚本 | 📁 [`apps/act_infer/`](apps/act_infer/)、[`tools/`](tools/)、[`scripts/`](scripts/) |
+| 提交平台仓库 | 🔗 EduX GitLab `T2026105649912854/project3328599-421786`，`main` 分支 |
+
+## 完成情况
+
+赛题含三个任务。本队按「先在各平台跑通推理链路 → 再补齐板上完整预处理 → 最后做量化与回归验证」的顺序推进。
+
+| 任务 | 平台 | 状态 | 说明 |
+|---|---|---|---|
+| 一　SG2002 TPU 推理适配 | LicheeRV Nano（SG2002）+ StarryOS | ✅ | TPU-MLIR 转换 BF16 cvimodel，板端 `model_runner` 两帧黄金向量 **2/2**，数值与 Linux 一致（余弦 0.999993 / 0.999992） |
+| 二　RK3588 NPU 实时推理 | 鲁班猫5 V2（RK3588）+ StarryOS | ✅ | `act_infer` / RKNN fp16，两帧黄金向量 **2/2**；另验证分组混合量化候选，Ubuntu 666 帧方向错误 **0/666** |
+| 三　QEMU aarch64 CPU 推理 | QEMU + StarryOS | ✅ | `act_infer` / ORT CPU fp32，**板上 C 端**完成 JPEG 解码 + PIL 缩放 + 归一化，两帧黄金向量 **2/2** |
+| 　　板上完整预处理流水线 | 任务二 / 任务三 | ✅ | C 语言重写 PIL 两趟双线性定点重采样，resize 对 PIL 像素逐位一致；新增 libjpeg 后端后 666 帧方向错误由 8 帧降为 **0 帧** |
+| 　　量化选型与分组混合候选 | 任务二 | ✅ | w8a8 / auto-hybrid / fp16 三路实测对照后选定 fp16 提交；`backbone.6.1`+`backbone.7.1` INT8 候选已验证，未替换正式模型 |
+| 　　StarryOS 内全量回归与内存指标 | 任务二 / 任务三 | 进行中 | 666 帧回归与运行时内存目前仅在 Ubuntu 完成，StarryOS 内核内待补测 |
+
 ## 关键结果
 
 ### 正确性与验证范围
@@ -190,21 +216,37 @@ bash scripts/run_qemu.sh --work-dir ~/tgoskits       # 自动启动并断言 pas
 
 逐条前置条件（musl 交叉工具链、`rust-objcopy` 等）与踩坑说明见 [`docs/task3.md`](docs/task3.md)。
 
-## 提交材料与文档索引
+## 提交记录与仓库规模
 
-| 类别 | 入口 | 状态 / 说明 |
-|---|---|---|
-| 设计方案文档 | [`docs/设计方案（区域赛）.md`](docs/设计方案（区域赛）.md) | 已提交 |
-| 技术报告 | [`report/sections/技术报告.md`](report/sections/技术报告.md) | 已提交 |
-| 汇报幻灯片（含分工、进度与 AI 使用） | [`slides/汇报幻灯片.html`](slides/汇报幻灯片.html) | 已提交（浏览器打开放映） |
-| 项目源代码与脚本 | `apps/act_infer/`、`tools/`、`scripts/` | 已提交 |
-| 功能、性能与创新性分析（含对比） | [`docs/metrics.md`](docs/metrics.md)、[`docs/与类似项目对比分析.md`](docs/与类似项目对比分析.md) | 已提交 |
-| **作品演示视频** | 百度网盘：`<待补分享链接>`（提取码 `<待补>`），要求见 [`video/演示视频说明.md`](video/演示视频说明.md) | **待录（硬缺口，须上传百度网盘并回填本链接）** |
-| 过程与复现文档 | [`docs/快速运行手册.md`](docs/快速运行手册.md)、[`docs/deploy.md`](docs/deploy.md)、[`docs/task1.md`](docs/task1.md)、[`docs/task2.md`](docs/task2.md)、[`docs/task3.md`](docs/task3.md) | 已提交 |
-| 指标与回归 | [`docs/regression.md`](docs/regression.md)、[`docs/preprocess.md`](docs/preprocess.md) | 已提交 |
-| 混合量化后续实验 | [`docs/混合量化后续实验总结.md`](docs/混合量化后续实验总结.md)、[`docs/重参数化实验总结.md`](docs/重参数化实验总结.md) | 当前已验证候选（实验，未替换 fp16） |
-| 问题与代码审查记录 | [`docs/问题与解决记录.md`](docs/问题与解决记录.md)、[`docs/CODE_REVIEW.md`](docs/CODE_REVIEW.md) | 已提交 |
-| 来源、许可与 AI 使用 | [`docs/基础版本与增量贡献.md`](docs/基础版本与增量贡献.md)、[`docs/attribution.md`](docs/attribution.md)、[`docs/THIRD_PARTY.md`](docs/THIRD_PARTY.md)、[`docs/AI使用说明.md`](docs/AI使用说明.md) | 已提交 |
+赛题要求提供多次真实提交记录。本仓库自 2026-12-03 起持续提交，共 **160** 次提交，覆盖模型分块入库、驱动补丁、量化实验、板端验证与文档口径统一；提交历史中同时包含各阶段的实验分支与备份分支，可追溯每个指标结论的产出时点。
+
+| 项 | 值 |
+|---|---|
+| 提交次数 | 160（2026-12-03 ~ 2026-12-25） |
+| 基线锁定 | `rcore-os/tgoskits` @ `a30dc89`（`scripts/setup_starryos.sh` 默认 `REV`） |
+| 随仓库分发的二进制 | `librknnrt.so` 2.5.0、ONNX Runtime aarch64 运行库、`act_fp16.rknn` 三分块（共 101,865,934 B） |
+| 需自行生成的资产 | `model.pt` / ONNX（`scripts/fetch_assets.sh`、`tools/export_onnx*.py`）、SG2002 `cvimodel`（`scripts/tpu_task1.sh`） |
+
+## 其它文档
+
+`docs/` 目录下的其余说明文档如下。
+
+| 类别 | 文件 |
+|---|---|
+| 功能、性能与创新性分析 | [`docs/metrics.md`](docs/metrics.md) |
+| 与类似项目对比分析 | [`docs/与类似项目对比分析.md`](docs/与类似项目对比分析.md) |
+| 快速运行手册 | [`docs/快速运行手册.md`](docs/快速运行手册.md) |
+| 任务一（SG2002 TPU）适配记录 | [`docs/task1.md`](docs/task1.md) |
+| 任务二（RK3588 NPU）适配记录 | [`docs/task2.md`](docs/task2.md) |
+| 任务三（QEMU aarch64）适配记录 | [`docs/task3.md`](docs/task3.md) |
+| 部署与刷板说明 | [`docs/deploy.md`](docs/deploy.md) |
+| 指标与回归 | [`docs/regression.md`](docs/regression.md)、[`docs/preprocess.md`](docs/preprocess.md) |
+| 混合量化后续实验 | [`docs/混合量化后续实验总结.md`](docs/混合量化后续实验总结.md)、[`docs/重参数化实验总结.md`](docs/重参数化实验总结.md) |
+| 混合量化问题分析与修复 | [`docs/混合量化问题分析与修复报告.md`](docs/混合量化问题分析与修复报告.md)、[`docs/混合量化成功分析报告.md`](docs/混合量化成功分析报告.md) |
+| 问题与解决记录 | [`docs/问题与解决记录.md`](docs/问题与解决记录.md)、[`docs/CODE_REVIEW.md`](docs/CODE_REVIEW.md)、[`docs/修改报告.md`](docs/修改报告.md) |
+| 基础版本与增量贡献 | [`docs/基础版本与增量贡献.md`](docs/基础版本与增量贡献.md) |
+| 来源、许可与 AI 使用 | [`docs/THIRD_PARTY.md`](docs/THIRD_PARTY.md)、[`docs/attribution.md`](docs/attribution.md)、[`docs/AI使用说明.md`](docs/AI使用说明.md) |
+| 演示视频录制要求 | [`video/演示视频说明.md`](video/演示视频说明.md) |
 
 ## 仓库目录结构（按实际内容）
 
