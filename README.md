@@ -31,16 +31,16 @@
 
 ## 完成情况
 
-赛题含三个任务。本队按「先在各平台跑通推理链路 → 再补齐板上完整预处理 → 最后做量化与回归验证」的顺序推进。
+本队按「先在各平台跑通推理链路 → 再补齐板上完整预处理 → 最后做量化与回归验证」的顺序推进。
 
 | 任务 | 平台 | 状态 | 说明 |
 |---|---|---|---|
-| 一　SG2002 TPU 推理适配 | LicheeRV Nano（SG2002）+ StarryOS | ✅ | TPU-MLIR 转换 BF16 cvimodel，两帧黄金向量 **2/2**；Linux 与 StarryOS 均完成 666 帧全量回归，方向一致 **642/666（96.40%）**，两环境输出逐字节一致 |
-| 二　RK3588 NPU 实时推理 | 鲁班猫5 V2（RK3588）+ StarryOS | ✅ | `act_infer` / RKNN fp16，两帧黄金向量 **2/2**；另验证分组混合量化候选，Ubuntu 666 帧方向错误 **0/666** |
-| 三　QEMU aarch64 CPU 推理 | QEMU + StarryOS | ✅ | `act_infer` / ORT CPU fp32，**板上 C 端**完成 JPEG 解码 + PIL 缩放 + 归一化，两帧黄金向量 **2/2** |
-| 　　板上完整预处理流水线 | 任务二 / 任务三 | ✅ | C 语言重写 PIL 两趟双线性定点重采样，resize 对 PIL 像素逐位一致；新增 libjpeg 后端后 666 帧方向错误由 8 帧降为 **0 帧** |
-| 　　量化选型与分组混合候选 | 任务二 | ✅ | w8a8 / auto-hybrid / fp16 三路实测对照后选定 fp16 提交；`backbone.6.1`+`backbone.7.1` INT8 候选已验证，未替换正式模型 |
-| 全量回归与内存对照 | 任务一 / 任务二 / 任务三 | ✅ | 666 帧回归已在 RK3588 Ubuntu、SG2002 Buildroot Linux 与 SG2002 StarryOS 完成（SG2002 为 642/666，两系统输出逐字节一致）；RK3588/QEMU StarryOS 内验证至两帧黄金向量 2/2 |
+| 一　SG2002 TPU 推理适配 | LicheeRV Nano + StarryOS | ✅ 全量 | TPU-MLIR 转换 BF16 cvimodel，两帧黄金向量 **2/2**；Linux 与 StarryOS **各完成 666 帧全量回归**，方向一致 **642/666（96.40%）**，两环境原始输出逐字节一致 |
+| 二　RK3588 NPU 实时推理 | 鲁班猫5 V2 + StarryOS | ✅ 门禁 | `act_infer` / RKNN fp16，两帧黄金向量 **2/2**；StarryOS 侧验证至黄金门禁级，666 帧回归在 Ubuntu 对照环境完成 |
+| 三　QEMU aarch64 CPU 推理 | QEMU aarch64 + StarryOS | ✅ 门禁 | `act_infer` / ORT CPU fp32，**板上 C 端**完成 JPEG 解码 + PIL 缩放 + 归一化，两帧黄金向量 **2/2** |
+| 板上完整预处理流水线 | 任务二 / 任务三 | ✅ 逐位 | C 语言重写 PIL 两趟双线性定点重采样，resize 对 PIL 像素逐位一致；新增 libjpeg 后端后，**板端 C JPEG 回归** 666 帧方向错误由 8 帧降为 **0 帧** |
+| 量化选型与分组混合候选 | 任务二 | ✅ 候选 | 仓库提交模型为 **FP16**（`act_fp16.rknn`，97.15 MiB）：不做校准量化，666 帧最小余弦 **0.99986**，方向正确率最高。另建分组混合候选（`backbone.6.1`+`backbone.7.1` INT8、其余 FP16，95,812,046 B）：**固定 PIL 评测口径** 666 帧方向错误 **0/666**，**板端 C JPEG 回归** 666/666，单流 17.265 ms（FP16 对照 20.582 ms）。该候选当前**仅在固定 `state=[0,0]` 的旧校准集下验证**，parquet 真实 state 校准与 StarryOS 666 帧回归待补测，故本次提交仍采用已充分验证的 FP16 |
+| 全量回归与内存对照 | 任务一 / 任务二 / 任务三 | ⚠️ 部分 | 666 帧回归已在 RK3588 Ubuntu、SG2002 Buildroot Linux 与 **SG2002 StarryOS** 完成内存：RK3588 Ubuntu RKNN 稳态 110 MiB / 峰值 207 MiB，SG2002 Linux VmHWM 14 MiB |
 
 ## 关键结果
 
@@ -108,7 +108,7 @@
 
 | 增量方向 | 内容 | 证据 / 位置 | 归属边界 |
 |---|---|---|---|
-| 方向优先的量化选型与分组混合候选 | 对比 w8a8、auto-hybrid、fp16，提交主模型保持 fp16；验证重参数化 ONNX + `backbone.6.1`/`backbone.7.1` INT8 其余 FP16 的当前已验证候选 | `tools/build_rknn.py`、`tools/policies/backbone_tail_int8_rest_fp16.json`、`scripts/build_candidate.sh`、`docs/metrics.md` §4.2、`docs/混合量化后续实验总结.md` | w8a8 的 0.289 余弦是在旧版 `state=0,0` 固定校准下测得，校准脚本现已改为读取 parquet 真实状态，需用新校准集重转模型后重测确认 INT8 上限；候选只覆盖两个残差块，整块骨干 INT8 不达标 |
+| 方向优先的量化选型与分组混合候选 | **提交模型 FP16**（不依赖校准、方向正确率最高）；另建重参数化 ONNX + `backbone.6.1`/`backbone.7.1` INT8 其余 FP16 的分组混合候选，固定 PIL 口径 666 帧方向错误 0/666、板端 C JPEG 回归 666/666 | `tools/build_rknn.py`、`tools/policies/backbone_tail_int8_rest_fp16.json`、`scripts/build_candidate.sh`、`docs/metrics.md` §4.2、`docs/混合量化后续实验总结.md` | w8a8 的 0.289 余弦是在旧版 `state=0,0` 固定校准下测得，校准脚本现已改为读取 parquet 真实状态，需用新校准集重转模型后重测确认 INT8 上限；候选只覆盖两个残差块，整块骨干 INT8 不达标 |
 | 任务二/三板端预处理 | 复刻 PIL 两趟三角滤波定点量化，板上完成缩放与归一化，零依赖解析 `stats.json` | `apps/act_infer/src/act_preprocess.c`、`act_stats.c` | resize 对 PIL 像素逐位一致；JPEG 解码用 stb_image（公有领域/MIT），仍有解码器差异 |
 | ORT/RKNN 单程序双后端 | 一份 C11 程序（约 370 KB）支持 ORT CPU 与 RKNN NPU，零拷贝失败回退保护，严格参数校验 | `apps/act_infer/src/` | 推理运行时复用官方 ONNX Runtime（MIT）与 RKNN SDK（Rockchip 专有），不自研推理引擎 |
 | 驱动与启动适配 | RK3588 rknpu 单次分配上限 64→128 MiB 补丁已入库；U-Boot `booti` 绕过流程；SG2002 carveout 驱动补丁与 DT 配置 | `tools/lubancat/rknpu-alloc-cap.patch`、`tools/licheerv/sg2002-starryos-tpu-ion-carveout.patch`、`tools/licheerv/`、`docs/deploy.md` | SG2002 ION carveout 方向参考 manbo 已开源工作，本队为变体实现（独立 bump 分配器与 `phys_to_virt` 映射）；rknpu 上限根因补丁为本队已入库补丁 |
@@ -170,7 +170,7 @@ bash scripts/ci.sh                      # 构建双后端 act_infer -> 黄金门
 
 ### 3.1 当前已验证混合量化候选
 
-基于全部 LayerNorm 重参数化 ONNX，仅 `backbone.6.1`/`backbone.7.1` INT8、其余 FP16，**不替换正式提交模型**。固定 PIL 666 帧方向错误 **0/666**，模型 95,812,046 B，板端单流约 **17.265 ms**（FP16 对照 20.582 ms），黄金门禁 2/2；新增 libjpeg 后端后 C JPEG 回归 **666/666**，FP16 对照 665/666（仅剩 `frame_000571` 被 `1e-6` 直行阈值判为 `straight`，非方向翻转），原有 8 帧 JPEG 解码差异已消除，原因是解码器而非混合量化新增错误。该结论只适用于这两个残差块，不能外推为整块视觉骨干均可 INT8。
+提交模型为 **FP16**；本节为另建的分组混合候选（全部 LayerNorm 重参数化 ONNX，仅 `backbone.6.1`/`backbone.7.1` INT8、其余 FP16）。**固定 PIL 评测口径** 666 帧方向错误 **0/666**，模型 95,812,046 B，板端单流约 **17.265 ms**（FP16 对照 20.582 ms），黄金门禁 2/2；新增 libjpeg 后端后**板端 C JPEG 回归 666/666**，FP16 对照 665/666（仅剩 `frame_000571` 被 `1e-6` 直行阈值判为 `straight`，非方向翻转）。该结论只适用于这两个残差块，不能外推为整块视觉骨干均可 INT8。
 
 构建、评测与板端部署的完整命令见 [`docs/混合量化后续实验总结.md`](docs/混合量化后续实验总结.md) §4，实验数据与边界见 [`docs/metrics.md`](docs/metrics.md) §4.2。
 
