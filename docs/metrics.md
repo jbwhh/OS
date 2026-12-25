@@ -15,21 +15,25 @@
 
 PyTorch 参考行取自 `reference_all.json` 的黄金帧；ORT / RKNN / SG2002 数值为归档实测记录。SG2002 BF16 与 ORT 的余弦相似度为 **0.999993 / 0.999992**，最大绝对误差 0.0087。RKNN fp16 的 666 帧参考最小余弦为 **0.99986**（见 §4，与 SG2002 的 0.99999 区分）。
 
+![666 帧方向错误对比](figures/fig_accuracy_666.png)
+
+> 图：666 帧方向错误数对比（越低越好）；RK3588 为 Ubuntu 对照，SG2002 为主机 PIL 输入，混合量化为实验候选；详见 [`figures/README.md`](figures/README.md)。
+
 ## 2. 性能（按运行环境逐行区分）
 
 | 运行环境 | 后端 | 预处理位置 | 模型加载 | 单次推理 | 内存（稳态 / 峰值） | 模型体积 |
 |---|---|---|---|---|---|---|
 | **QEMU aarch64 TCG + StarryOS** | ORT CPU fp32 | 板上 JPEG 解码 + PIL 缩放 | **44.3 s（首帧）/ 23.8 s（第二帧）** | **17.06 s / 17.02 s**（各 3 次均值，约 17.0 s） | VmHWM **329,332 kB / 337,756 kB**（最大约 330 MiB） | 193.26 MiB（202,647,626 B） |
 | **RK3588 + StarryOS v1.4** | RKNN NPU fp16 | 板上 JPEG 解码 + PIL 缩放 | **3.0 s / 1.8 s**（3015.1 / 1796.4 ms） | **55.7 / 51.6 ms**（各 3 次均值） | — | 97.15 MiB（101,865,934 B） |
-| **SG2002 + Linux** | TPU BF16 | **主机生成 `.npz`**（未计板上预处理） | — | **86.2 ms**（`model_runner --count 1`） | — | 约 96 MB（ION 申请约 94.2 MiB） |
-| **SG2002 + StarryOS** | TPU BF16（`model_runner`） | **主机生成 `.npz`** | — | **92.4 / 91.2 ms**（单次，`Info` 日志未降级） | — | 约 96 MB |
+| **SG2002 + Linux** | TPU BF16 | **主机 PIL 预处理 raw 流**（未计板上预处理） | **8.703 s**（666 帧批量一次加载；单次 `model_runner` 进程约 9.1 s） | **86.2 ms**（`model_runner --count 1`）；666 帧批量均值 **86.342 ms**（min 86.293 / max 86.953） | VmPeak **115,704 kB**；稳态 VmRSS/VmHWM **14,288 kB**（批量脚本） | 约 96 MB（ION 申请约 94.2 MiB） |
+| **SG2002 + StarryOS** | TPU BF16 | **主机预处理 raw 流**（未计板上预处理） | **18.359 s**（666 帧批量一次加载） | **92.4 / 91.2 ms**（两帧单次，`Info` 日志未降级）；666 帧批量均值 **90.691 ms**（min 90.394 / max 106.229） | 模型 98,766,992 B 分配于 carveout `0x89500000`；进程 RSS 未单独采集 | 约 96 MB |
 | **RK3588 + Ubuntu（对照）** | RKNN NPU fp16 | 板上 JPEG 解码 + PIL 缩放 | 210 ms | `rknn_run`：**17–19 ms**（短跑）/ **22.5 ms**（1000 次连续）/ **20.9 ms**（批量回归均值） | **110.2 MiB 稳态 / 206.9 MiB 峰值** | 97.15 MiB |
 | **RK3588 + Ubuntu（对照）** | ORT CPU fp32 | 板上 JPEG 解码 + PIL 缩放 | 550 ms | `OrtRun` 稳态 **72 ms** | **294 MB**（原记录口径） | 193.26 MiB |
 | RK3588 + Ubuntu（早期量化产物，未采用） | w8a8 int8 / auto-hybrid | 板上 JPEG 解码 + PIL 缩放 | 105 ms | 12.5 ms / 12.9 ms | 66 MB（历史测量） | 53 MB / 95 MB |
 
 QEMU 数据全部取自归档原始日志 [`apps/act_infer/assets/logs/task3_qemu_pass.log`](../apps/act_infer/assets/logs/task3_qemu_pass.log)（commit `ca1c664`，2026-12-05）。每帧由 `run_guest.sh` 独立启动一次 `act_infer` 进程（`--iters 3`），因此日志中两次 `model_load_ms` 分别对应两次进程启动。早期 `deploy.md` §3.3 记录过 `avg=25786.4 ms`（25.8 s）的数值，那是**主机预转换 float32 输入**阶段的旧运行（当时 `first_step` 为 `-0.001581` 的参考精确值），不与当前板上 JPEG 预处理归档日志混用。
 
-内存测量：自研程序读 `/proc/self/status` 的 `VmRSS` 与 `VmHWM`。RKNN 峰值 206.9 MiB 来自模型加载时的约 97 MiB 临时缓冲，稳态为 110.2 MiB。内存按环境分列采集：RKNN/ORT 数值为 Ubuntu 环境实测；StarryOS 环境实测至黄金帧自检，真板内存以 Ubuntu 对照值口径参考。
+内存测量：自研程序读 `/proc/self/status` 的 `VmRSS` 与 `VmHWM`。RKNN 峰值 206.9 MiB 来自模型加载时的约 97 MiB 临时缓冲，稳态为 110.2 MiB。SG2002 Linux 批量回归的 `VmPeak`/`VmRSS` 来自同一 `/proc/self/status` 口径（Python 批量脚本）；StarryOS 进程级 RSS 尚未采集，仅记录 ION carveout 分配 `0x89500000` / 98,766,992 B。内存按环境分列采集，不以其他环境数值替代。
 
 性能差距分析：RK3588 StarryOS v1.4 两帧方向与 Linux 完全一致，但模型加载慢 **9–16×**、推理慢 **约 2.4×**。**该差距的具体原因尚未做分段计时归因**（文件 IO、内存映射、ioctl 往返、页表/缓存维护或内核日志开销均待排查），此前“瓶颈在 IO/内存路径”仅为推测，现更正为待验证假设。启动需 `docs/deploy.md` §5.3 的 `booti` 流程。
 
@@ -37,7 +41,14 @@ QEMU 数据全部取自归档原始日志 [`apps/act_infer/assets/logs/task3_qem
 
 ## 3. 全量回归（666 帧，判据 = 与 PyTorch 参考方向一致）
 
-目前 666 帧回归**仅在 RK3588 Ubuntu Linux 上完成**，且所有帧 `state` 固定为 `[0,0]`（与官方 `infer.ipynb` 默认 `STATE=None` 一致）。历史 stb_image 路径 RKNN fp16 与 ORT CPU 均为 **658/666（98.80%）**，误判帧完全重合。新增 libjpeg 后端后，分组混合量化候选为 **666/666**，fp16 为 **665/666**（仅剩 `frame_000571` 被 `1e-6` 直行阈值判为 `straight`，非方向翻转），原有 8 帧 JPEG 解码差异已消除。详见 [`regression.md`](regression.md) 与 [`preprocess.md`](preprocess.md)。
+666 帧回归已在 **RK3588 Ubuntu Linux（ORT/RKNN）** 与 **SG2002 Buildroot Linux / StarryOS（TPU BF16）** 完成，所有帧 `state` 固定为 `[0,0]`（与官方 `infer.ipynb` 默认 `STATE=None` 一致）。
+
+- RK3588 历史 stb_image 路径 RKNN fp16 与 ORT CPU 均为 **658/666（98.80%）**，误判帧完全重合；新增 libjpeg 后端后，分组混合量化候选为 **666/666**，fp16 为 **665/666**（仅剩 `frame_000571` 被 `1e-6` 直行阈值判为 `straight`，非方向翻转），原有 8 帧 JPEG 解码差异已消除。
+- SG2002 BF16 在 Linux 与 StarryOS 上均为 **642/666（96.40%）**，两环境 666 帧原始输出逐字节一致（SHA-256 `ac863ae6...d162b6d`）：24 帧错误（20 帧 `left→right`、4 帧 `left→straight`，参考均为 `left`；临界带 `|L-R|<5e-4` 内 16/43，非临界带 8/623）；归一化动作余弦均值 0.999990、最小 0.999843，反归一化动作 MAE 2.435e-4，首步 `L-R` 平均偏差 `+5.57e-4`。详见 [`task1.md`](task1.md) §1.1、[`regression.md`](regression.md) 与 [`preprocess.md`](preprocess.md)。
+
+![SG2002 BF16 666 帧误差分析](figures/fig_sg2002_error_analysis.png)
+
+> 图：SG2002 BF16 666 帧误差分析。红色点为 24 个方向错误帧；`|L-R|<5e-4` 临界带只是分析口径，不是官方豁免线。逐帧数据见 `docs/figures/data/sg2002_666_frames.csv`。
 
 ## 4. 混合量化精度取舍（含校准集局限更正）
 
@@ -61,6 +72,10 @@ python3 tools/build_rknn.py int8   --onnx build/act_4d.onnx --out build/rknn/act
 python3 tools/build_rknn.py hybrid --onnx build/act_4d.onnx --out apps/act_infer/models/act_hybrid.rknn \
                                    --calib build/rknn/calib/dataset.txt
 ```
+
+![RK3588 量化消融](figures/fig_quantization_ablation.png)
+
+> 图：RK3588 Ubuntu 固定 PIL 输入下的量化消融；混合候选（91.37 MiB、0/666）仅命中 `backbone.6.1`/`backbone.7.1`，未替换正式 fp16 提交模型；w8a8/auto-hybrid 行为旧零状态校准产物。
 
 ### 4.1 post-LayerNorm 通道尺度重参数化实验（I&S-ViT / RepQ-ViT）
 
@@ -155,20 +170,20 @@ PyTorch 仿真中仅把全部 LayerNorm 输出按 per-channel int8 量化、其�
 
 | 官方要求项 | StarryOS 目标环境实测 | Ubuntu / Linux 对照实测 |
 |---|---|---|
-| 可执行文件大小 | 任务三/二自研 `act_infer`（双后端同一 aarch64 二进制）**370 KB**；任务一使用系统工具 `/usr/bin/model_runner`（大小未记录） | 同一 `act_infer` 二进制 **370 KB** |
-| 模型大小 | 任务三 ONNX **193.26 MiB**；任务二 RKNN fp16 **97.15 MiB**；任务一 BF16 cvimodel **约 96 MB** | 同左（int8 早期产物 53 MB，精度不达标未采用） |
-| 运行时内存占用 | 任务三 QEMU VmHWM 最大 **337,756 kB（约 330 MiB）**；任务二/任务一 StarryOS 真板以 Ubuntu 对照值口径参考（见右列） | RKNN fp16 **110.2 MiB 稳态 / 206.9 MiB 峰值**；ORT **294 MB**（Ubuntu 值，不代表 StarryOS） |
-| 推理时长 | 任务三 QEMU **约 17.0 s**（TCG）；任务二 RK3588 StarryOS **51.6–55.7 ms**；任务一 SG2002 StarryOS **91.2–92.4 ms** | 任务二 Ubuntu `rknn_run` **17–19 ms**（长跑 22.5 ms）；ORT **72 ms**；SG2002 Linux **86.2 ms** |
-| 左转/右转标志性数据 | 三平台 StarryOS 两帧黄金向量全部方向正确（数值见 §1） | 666 帧回归 **658/666（98.80%）**，临界帧分析见 `regression.md` |
+| 可执行文件大小 | 任务三/二自研 `act_infer`（双后端同一 aarch64 二进制）**370 KB**；任务一使用系统工具 `/usr/bin/model_runner` 及批量回归脚本 `tools/licheerv/tpu_ctypes_batch.py`（脚本大小约 7 KB） | 同一 `act_infer` 二进制 **370 KB**；SG2002 批量回归脚本同左 |
+| 模型大小 | 任务三 ONNX **193.26 MiB**；任务二 RKNN fp16 **97.15 MiB**；任务一 BF16 cvimodel **约 96 MB**（99,919,944 B） | 同左（int8 早期产物 53 MB，精度不达标未采用） |
+| 运行时内存占用 | 任务三 QEMU VmHWM 最大 **337,756 kB（约 330 MiB）**；任务二 StarryOS 真板以 Ubuntu 对照值口径参考（见右列）；任务一 SG2002 StarryOS 模型分配于 ION carveout `0x89500000`（98,766,992 B），进程 RSS 未单独采集 | RKNN fp16 **110.2 MiB 稳态 / 206.9 MiB 峰值**；ORT **294 MB**（Ubuntu 值，不代表 StarryOS）；SG2002 Linux 批量脚本 VmPeak **115,704 kB**、稳态 RSS **14,288 kB** |
+| 推理时长 | 任务三 QEMU **约 17.0 s**（TCG）；任务二 RK3588 StarryOS **51.6–55.7 ms**；任务一 SG2002 StarryOS 两帧单次 **91.2–92.4 ms**，666 帧均值 **90.691 ms/帧**（一次加载 18.359 s） | 任务二 Ubuntu `rknn_run` **17–19 ms**（长跑 22.5 ms）；ORT **72 ms**；SG2002 Linux `model_runner` **86.2 ms**，666 帧均值 **86.342 ms/帧**（一次加载 8.703 s） |
+| 左转/右转标志性数据 | 三平台 StarryOS 两帧黄金向量全部方向正确；SG2002 StarryOS 另完成 666 帧全量回归 **642/666（96.40%）**，与 Linux 原始输出逐字节一致（详见 §3、`docs/regression.md`） | RK3588 666 帧 stb_image 基线 **658/666（98.80%）**、libjpeg 候选 **666/666**、fp16 **665/666**；SG2002 Linux 666 帧 **642/666（96.40%）** |
 
 ## 7. 测量方法
 
 | 指标 | 采集方式 |
 |---|---|
-| 推理时长 | `clock_gettime(CLOCK_MONOTONIC)` 包住 `rknn_run` / `OrtRun`，`--iters N` 取平均；黄金门禁与 StarryOS 自检用 N=3，批量回归用 N=1；SG2002 用 `model_runner --enable-timer` 输出（含 cviruntime 内部开销） |
-| 内存占用 | 自研 C 程序内读 `/proc/self/status` 的 `VmHWM`（峰值）与 `VmRSS`（当前常驻） |
-| 模型加载 | 从 `rknn_init` / `CreateSession` 前后计时 |
-| 预处理 | `act_infer` 内 JPEG 解码 + 缩放 + 归一化计时（`preprocess_ms`）；SG2002 当前输入为主机生成的 `.npz`，无此项 |
+| 推理时长 | `clock_gettime(CLOCK_MONOTONIC)` 包住 `rknn_run` / `OrtRun`，`--iters N` 取平均；黄金门禁与 StarryOS 自检用 N=3，批量回归用 N=1；SG2002 单次用 `model_runner --enable-timer` 输出，666 帧批量回归用 `tpu_ctypes_batch.py` 在每次 `CVI_NN_Forward` 前后计时取均值/极值（不含模型加载与文件 IO） |
+| 内存占用 | 自研 C 程序内读 `/proc/self/status` 的 `VmHWM`（峰值）与 `VmRSS`（当前常驻）；SG2002 Linux 批量脚本同样读取该接口；SG2002 StarryOS 仅记录内核 ION carveout 分配地址/长度 |
+| 模型加载 | 从 `rknn_init` / `CreateSession` 前后计时；SG2002 批量脚本从 `CVI_NN_RegisterModel` 前后计时 |
+| 预处理 | `act_infer` 内 JPEG 解码 + 缩放 + 归一化计时（`preprocess_ms`）；SG2002 当前输入为主机生成的 `.npz` 或 602,120 B/帧 raw 流，无板上预处理计时 |
 | 方向判定 | `|left-right| >= 1e-6` 时比较大小（`left < right` 为 left，否则 right）；`|left-right| < 1e-6` 判 `straight`（本数据集 666 帧参考无此情况） |
 
 ## 8. 长时间运行稳定性（RK3588 Ubuntu Linux 实测）

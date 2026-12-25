@@ -17,6 +17,7 @@
 *.pt   binary
 *.pdf  binary
 *.png  binary
+*.gif  binary
 *.mp4  binary
 *.zip  binary
 *.img  binary

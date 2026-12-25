@@ -1,0 +1,25 @@
+version: 1.4.0
+total_frames=666 run_frames=666 frame_bytes=602120
+load_ms=8702.946 mem={'VmPeak': 113768, 'VmHWM': 14116, 'VmRSS': 13364}
+in[0] image fmt=0 count=150528 mem=602112 shape=[1, 3, 224, 224]
+in[1] state fmt=0 count=2 mem=8 shape=[1, 2, 1, 1]
+out[0] action_Add_f32 fmt=0 count=24 mem=96 shape=[1, 8, 3, 1]
+progress 50/666 elapsed_s=9.03 fwd_avg_ms=86.342 mem={'VmPeak': 115704, 'VmHWM': 14288, 'VmRSS': 14288}
+progress 100/666 elapsed_s=18.03 fwd_avg_ms=86.340 mem={'VmPeak': 115704, 'VmHWM': 14288, 'VmRSS': 14288}
+progress 150/666 elapsed_s=27.04 fwd_avg_ms=86.338 mem={'VmPeak': 115704, 'VmHWM': 14288, 'VmRSS': 14288}
+progress 200/666 elapsed_s=36.04 fwd_avg_ms=86.337 mem={'VmPeak': 115704, 'VmHWM': 14288, 'VmRSS': 14288}
+progress 250/666 elapsed_s=45.05 fwd_avg_ms=86.339 mem={'VmPeak': 115704, 'VmHWM': 14288, 'VmRSS': 14288}
+progress 300/666 elapsed_s=54.04 fwd_avg_ms=86.337 mem={'VmPeak': 115704, 'VmHWM': 14288, 'VmRSS': 14288}
+progress 350/666 elapsed_s=63.05 fwd_avg_ms=86.338 mem={'VmPeak': 115704, 'VmHWM': 14288, 'VmRSS': 14288}
+progress 400/666 elapsed_s=72.05 fwd_avg_ms=86.339 mem={'VmPeak': 115704, 'VmHWM': 14288, 'VmRSS': 14288}
+progress 450/666 elapsed_s=81.05 fwd_avg_ms=86.340 mem={'VmPeak': 115704, 'VmHWM': 14288, 'VmRSS': 14288}
+progress 500/666 elapsed_s=90.04 fwd_avg_ms=86.341 mem={'VmPeak': 115704, 'VmHWM': 14288, 'VmRSS': 14288}
+progress 550/666 elapsed_s=99.04 fwd_avg_ms=86.342 mem={'VmPeak': 115704, 'VmHWM': 14288, 'VmRSS': 14288}
+progress 600/666 elapsed_s=108.05 fwd_avg_ms=86.342 mem={'VmPeak': 115704, 'VmHWM': 14288, 'VmRSS': 14288}
+progress 650/666 elapsed_s=117.05 fwd_avg_ms=86.342 mem={'VmPeak': 115704, 'VmHWM': 14288, 'VmRSS': 14288}
+progress 666/666 elapsed_s=119.92 fwd_avg_ms=86.342 mem={'VmPeak': 115704, 'VmHWM': 14288, 'VmRSS': 14288}
+INPUT_SHA256=806e8f60e60fc8e32613e16a6c89295301ee59c74fe49e04c6e424b4a2f95cbc
+DONE frames=666 loop_s=119.923 fwd_total_s=57.504 fwd_avg_ms=86.342 fwd_min_ms=86.293 fwd_max_ms=86.953 fps=5.554
+final_mem={'VmPeak': 115704, 'VmHWM': 14288, 'VmRSS': 14288}
+act4d Build at 2026-12-13 06:59:59 For platform cv181x
+Max SharedMem size:1205248
