@@ -16,7 +16,7 @@
 
 本工作面向具身智能的模型推理部署，把 ACT（Action Chunking Transformer）模型的推理链路迁移到国产操作系统 StarryOS。
 
-读取官方数据集的单帧图像，经本队自研的推理程序 act_infer 在板端完成解码、缩放、归一化后送入片上加速器推理，输出未来 8 步的转向与夹爪动作。SG2002 TPU、RK3588 NPU 与 QEMU aarch64 CPU 三条异构路径的完整回路均已在 StarryOS 上跑通，两帧官方标注帧的转向判定与各自的 Linux 对照环境一致。
+读取官方数据集的单帧图像，经本队自研的推理程序 act_infer 在板端完成解码、缩放、归一化后送入片上加速器推理，输出未来 8 步的转向与夹爪动作。SG2002 TPU、RK3588 NPU 与 QEMU aarch64 CPU 三条异构路径的完整回路均已在 StarryOS 上跑通，两帧官方标注帧的转向判定与各自的 Linux 对照环境一致；在 SG2002 上，单次推理 91.2–92.4 ms，与同一份可执行文件在 Linux 上的 86.2 ms 处于同一水平。
 
 ## 提交材料
 
@@ -26,7 +26,6 @@
 |---|---|
 | 设计方案文档 | 📄 [`docs/设计方案（区域赛）.md`](docs/设计方案（区域赛）.md) |
 | 技术报告 | 📄 [`report/sections/技术报告.md`](report/sections/技术报告.md) |
-| 进展汇报幻灯片 | 📑 [`slides/汇报幻灯片.html`](slides/汇报幻灯片.html) |
 | 作品演示视频（占 20% 分数） | 🎬 **待录（硬缺口）** — 百度网盘：`<待补分享链接>`（提取码 `<待补>`），录制要求见 [`video/演示视频说明.md`](video/演示视频说明.md) |
 
 
@@ -234,7 +233,7 @@ tools/                 ONNX 导出、参考冻结、校准集生成、RKNN 转�
   tpuc/                TPU-MLIR 1.31 容器构建文件
 scripts/               部署、rootfs 注入、QEMU 启动断言、CI、模型拼接、候选构建与门禁脚本
 third_party/onnxruntime/  ORT 头文件、aarch64 运行库与 MIT LICENSE
-docs/  report/  slides/  video/   设计文档、技术报告、幻灯片与演示视频说明
+docs/  report/  video/   设计文档、技术报告与演示视频说明
 ```
 
 ## 后续工作（按优先级）
@@ -247,6 +246,6 @@ docs/  report/  slides/  video/   设计文档、技术报告、幻灯片与演�
 
 ## 开源协议与 AI 使用
 
-源代码以 Apache License 2.0 授权（`LICENSE`）；文档与答辩材料以 CC BY-SA 4.0 授权（`LICENSE-docs`，涵盖 `docs/`、`report/`、`slides/` 与 `video/`）。随仓库分发的第三方二进制和头文件遵循各自许可（见 `third_party/README.md` 与 `docs/THIRD_PARTY.md`）。
+源代码以 Apache License 2.0 授权（`LICENSE`）；文档材料以 CC BY-SA 4.0 授权（`LICENSE-docs`，涵盖 `docs/`、`report/` 与 `video/`）。随仓库分发的第三方二进制和头文件遵循各自许可（见 `third_party/README.md` 与 `docs/THIRD_PARTY.md`）。
 
 AI 辅助范围、工具与版本、代表性提示词及人工核验方式见 [`docs/AI使用说明.md`](docs/AI使用说明.md) 与 [`docs/attribution.md`](docs/attribution.md)。
