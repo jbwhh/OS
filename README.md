@@ -25,7 +25,7 @@ ACT 以图像和机器人状态为输入，预测未来 8 步动作，以首步�
 | 材料 | 入口 |
 |---|---|
 | 技术报告| 📄 [`report/technical-report.pdf`](report/technical-report.pdf) |
-| 作品演示视频| 🎬 百度网盘：`<待补分享链接>`（提取码 `<待补>`），说明见 [`video/演示视频说明.md`](video/演示视频说明.md) |
+| 作品演示视频| 🎬 百度网盘：<https://pan.baidu.com/s/1Ik6kFRIDXTXtfiHTUoec3A?pwd=SCAU>（提取码 `SCAU`），说明见 [`video/演示视频说明.md`](video/演示视频说明.md) |
 
 
 ## 完成情况
