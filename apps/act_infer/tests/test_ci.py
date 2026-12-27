@@ -208,6 +208,8 @@ class CIGateTest(unittest.TestCase):
         self.assertNotEqual(p.returncode, 0)
         self.assertIn("未生成有效报告", p.stderr)
         self.assertFalse(stale.exists())
+        reports_dir = self.repo / "build" / "reports"
+        self.assertEqual(list(reports_dir.glob("regress_ci_run.*")), [])
 
     def test_known_mismatch_baseline_passes_and_writes_report(self):
         p = self.run_ci("pass_known_mismatch")
@@ -229,6 +231,10 @@ class CIGateTest(unittest.TestCase):
                 p = self.run_ci(mode)
                 self.assertNotEqual(p.returncode, 0, p.stdout + p.stderr)
                 self.assertIn(needle, p.stderr)
+                reports_dir = self.repo / "build" / "reports"
+                self.assertEqual(
+                    list(reports_dir.glob("regress_ci_run.*")), [],
+                    f"{mode} 失败后残留临时报告")
 
 
 if __name__ == "__main__":

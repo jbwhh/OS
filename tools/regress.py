@@ -24,6 +24,9 @@ ROOT = Path(__file__).resolve().parents[1]
 
 FIRST_STEP_DIM = 3
 EXPECTED_FRAME_NAMES = tuple(f"frame_{i:06d}.jpg" for i in range(666))
+# 批量模式单进程处理多帧：单帧超时乘以帧数在 222 帧、300 s 下会放大到 18.5 h，
+# 给整批设置合理上限（显式调大单帧 --timeout 时仍尊重用户设置）。
+BATCH_TIMEOUT_CAP_S = 900
 
 
 def _frame_error(frame: str, expected: str, message: str):
@@ -169,7 +172,9 @@ def _run_batch(args, frames):
             env["LD_LIBRARY_PATH"] = args.ld_path
         try:
             p = subprocess.run(cmd, capture_output=True, text=True,
-                               timeout=args.timeout * max(1, len(frames)),
+                               timeout=min(
+                                   args.timeout * max(1, len(frames)),
+                                   max(args.timeout, BATCH_TIMEOUT_CAP_S)),
                                env=env)
         except subprocess.TimeoutExpired:
             return [_frame_error(fn, exp, "timeout")
@@ -206,6 +211,14 @@ def _run_batch(args, frames):
         stderr_tail = p.stderr.strip()[-400:]
         fallback = stderr_tail or (f"exit status {p.returncode}"
                                    if p.returncode != 0 else "no json output")
+        if p.returncode != 0:
+            # 进程非零退出时，已输出的成功结果也不能视为整批可信完成；
+            # 保留已有的显式错误，其余转成带退出码/ stderr 的错误帧。
+            for frame_name, expected, _ in ordered:
+                if frame_name in results and "error" not in results[frame_name]:
+                    results[frame_name] = _frame_error(
+                        frame_name, expected,
+                        f"batch exit status {p.returncode}: {fallback}")
         out = []
         for frame_name, expected, _ in ordered:
             if frame_name in results:

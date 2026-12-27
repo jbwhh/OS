@@ -230,6 +230,67 @@ class RegressTest(unittest.TestCase):
         self.assertEqual(report["errors"], 1)
         self.assertEqual(report["error_frames"][0]["frame"], "frame_bad_json")
 
+    def test_batch_nonzero_exit_invalidates_already_printed_results(self):
+        mod = load_regress()
+        batch_bin = self.tmpdir / "crash_after_json.py"
+        batch_bin.write_text(
+            "#!/usr/bin/env python3\n"
+            "import json, sys\n"
+            "args=sys.argv[1:]\n"
+            "paths=open(args[args.index('--image-list')+1]).read().splitlines()\n"
+            "for p in paths:\n"
+            "  print(json.dumps({'image':p,'direction':'left','first_step':[0,0,0]}), flush=True)\n"
+            "print('batch boom', file=sys.stderr)\n"
+            "sys.exit(3)\n")
+        batch_bin.chmod(0o755)
+        frames = [{"frame": f"frame_{i}.jpg", "direction": "left"}
+                  for i in range(3)]
+        args = SimpleNamespace(
+            binary=str(batch_bin), model="dummy", stats="stats.json",
+            frames_dir=self.tmpdir, core=None, backend="rknn", ld_path="",
+            timeout=5)
+        out = mod.run_batch(args, frames)
+        self.assertEqual(len(out), 3)
+        for item in out:
+            self.assertIn("error", item)
+            self.assertIn("3", item["error"])
+            self.assertIn("batch boom", item["error"])
+
+    def test_batch_timeout_is_capped(self):
+        mod = load_regress()
+        recorded = []
+
+        class FakeCompleted:
+            returncode = 0
+            stdout = ""
+            stderr = ""
+
+        class FakeSubprocess:
+            TimeoutExpired = subprocess.TimeoutExpired
+
+            @staticmethod
+            def run(cmd, **kwargs):
+                recorded.append(kwargs.get("timeout"))
+                return FakeCompleted()
+
+        frames = [{"frame": f"frame_{i:06d}.jpg", "direction": "left"}
+                  for i in range(222)]
+        args = SimpleNamespace(
+            binary="dummy", model="m", stats="s",
+            frames_dir=self.tmpdir, core=None, backend="rknn", ld_path="",
+            timeout=300)
+        orig_subprocess = mod.subprocess
+        mod.subprocess = FakeSubprocess
+        try:
+            mod.run_batch(args, frames)
+            args.timeout = 3600
+            mod.run_batch(args, frames)
+            args.timeout = 300
+            mod.run_batch(args, frames[:1])
+        finally:
+            mod.subprocess = orig_subprocess
+        self.assertEqual(recorded, [900, 3600, 300])
+
     def test_argument_validation(self):
         base = [sys.executable, str(REGRESS), "--model", "dummy"]
         cases = [

@@ -21,7 +21,7 @@ REPORT_DIR="$ROOT/build/reports"
 mkdir -p "$REPORT_DIR"
 # 每次运行使用独立报告路径并清除旧稳定报告，绝不读取上一次遗留结果。
 RUN_REPORT="$(mktemp "$REPORT_DIR/regress_ci_run.XXXXXXXX")"
-rm -f "$RUN_REPORT"
+trap 'rm -f "$RUN_REPORT"' EXIT
 rm -f "$REPORT_DIR/regress_ci.json"
 
 set +e
