@@ -510,7 +510,8 @@ int act_preprocess(const unsigned char *src, int w, int h, int channels,
         return normalize_direct(src, dst);
     }
     /* 默认入口缓存最近一次尺寸的系数表与中间缓冲，连续帧推理（批量模式）
-     * 不再每帧重复分配/计算；本程序单线程使用，故无并发访问。 */
+     * 不再每帧重复分配/计算；当前 act_main 仅由批量 producer 线程或单图模式
+     * 主线程（两条路径互斥）调用，多线程并发调用本函数不安全。 */
     static PreprocessPlan default_plan;
     if (default_plan.tmp == NULL || default_plan.w != w || default_plan.h != h) {
         plan_free(&default_plan, free);

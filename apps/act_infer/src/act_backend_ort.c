@@ -181,8 +181,22 @@ static int ort_init(ActBackend *self, const char *model_path, int core_mask)
     }
     CHECK_ORT(self, p->ort->CreateEnv(ORT_LOGGING_LEVEL_WARNING, "act", &p->env));
     CHECK_ORT(self, p->ort->CreateSessionOptions(&p->opts));
-    /* CPU 算子内并行线程数固定为 4：QEMU / 板端多核场景的经验值。 */
-    CHECK_ORT(self, p->ort->SetIntraOpNumThreads(p->opts, 4));
+    /* CPU 算子内并行线程数默认 4（与已归档性能数据一致）；可通过
+     * ACT_ORT_THREADS 覆盖（例如 QEMU -smp 2 时设为 2）。 */
+    int intra_threads = 4;
+    const char *env_threads = getenv("ACT_ORT_THREADS");
+    if (env_threads && env_threads[0] != '\0') {
+        char *end = NULL;
+        long v = strtol(env_threads, &end, 10);
+        if (end != env_threads && *end == '\0' && v >= 1 && v <= 1024) {
+            intra_threads = (int)v;
+        } else {
+            fprintf(stderr,
+                    "[ort] invalid ACT_ORT_THREADS=%s, fallback to %d\n",
+                    env_threads, intra_threads);
+        }
+    }
+    CHECK_ORT(self, p->ort->SetIntraOpNumThreads(p->opts, intra_threads));
     CHECK_ORT(self, p->ort->SetSessionGraphOptimizationLevel(
                         p->opts, ORT_ENABLE_ALL));
     CHECK_ORT(self, p->ort->CreateSession(p->env, model_path, p->opts,

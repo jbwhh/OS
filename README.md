@@ -133,7 +133,7 @@ ACT 以图像和机器人状态为输入，预测未来 8 步动作，以首步�
 |---|---|---|---|
 | 方向优先的量化选型与分组混合候选 | 提交模型采用 FP16。实验候选只量化两个残差块 | [量化记录（第 62 行）](docs/metrics.md#4-混合量化精度取舍含校准集局限更正) | 旧实验使用固定状态校准，真实状态校准后的模型待重测。[校准条件（第 64 行）](docs/metrics.md#4-混合量化精度取舍含校准集局限更正) |
 | 任务二/三板端预处理 | 复刻 PIL 两趟三角滤波定点量化，板上完成缩放与归一化，零依赖解析 `stats.json` | `apps/act_infer/src/act_preprocess.c`、`act_stats.c` | resize 对 PIL 像素逐位一致；默认优先使用系统 libjpeg，缺库时回退 stb_image。[解码器选择](apps/act_infer/CMakeLists.txt#L55) |
-| ORT/RKNN 单程序双后端 | 一份 C11 程序（约 370 KB）支持 ORT CPU 与 RKNN NPU，零拷贝失败回退保护，严格参数校验 | `apps/act_infer/src/` | 推理运行时复用官方 ONNX Runtime（MIT）与 RKNN SDK（Rockchip 专有），不自研推理引擎 |
+| ORT/RKNN 单程序双后端 | 一份 C11 程序（约 370 KB）支持 ORT CPU 与 RKNN NPU，零拷贝条件不满足时回退、绑定失败显式报错，严格参数校验 | `apps/act_infer/src/` | 推理运行时复用官方 ONNX Runtime（MIT）与 RKNN SDK（Rockchip 专有），不自研推理引擎 |
 | 驱动与启动适配 | RK3588 rknpu 单次分配上限 64→128 MiB 补丁已入库；U-Boot `booti` 绕过流程；SG2002 carveout 驱动补丁与 DT 配置 | `tools/lubancat/rknpu-alloc-cap.patch`、`tools/licheerv/sg2002-starryos-tpu-ion-carveout.patch`、`tools/licheerv/`、`docs/deploy.md` | SG2002 ION carveout 方向参考 manbo 已开源工作，本队为变体实现（独立 bump 分配器与 `phys_to_virt` 映射）；rknpu 上限根因补丁为本队已入库补丁 |
 | 验证与门禁 | 黄金向量门禁、666 帧回归脚本、基线感知的 CI 校验、主机端单元测试 | `scripts/`、`tools/regress.py`、`apps/act_infer/tests/` | 全部可执行脚本随仓库开源 |
 
@@ -190,7 +190,7 @@ bash scripts/fetch_assets.sh --frames   # 拉取 666 帧 JPEG 到 apps/act_infer
 bash scripts/ci.sh                      # 构建双后端 act_infer -> 黄金门禁 -> 666 帧回归
 ```
 
-CI 显式固定 stb_image，对照入库的 FP16 基线（658/666）。新增任何差异帧或推理错误都会失败。[CI 配置](scripts/ci.sh#L10) · [逐帧校验](tools/validate_regress_report.py#L151) · [下载依赖](tools/fetch_frames.sh#L25)
+CI 显式固定 stb_image，对照入库的 FP16 基线（658/666）。新增任何差异帧或推理错误都会失败。[CI 配置](scripts/ci.sh#L12) · [逐帧校验](tools/validate_regress_report.py#L29) · [下载依赖](tools/fetch_frames.sh#L25)
 
 任务二在 StarryOS 内的部署与 `booti` 启动见 [`docs/task2.md`](docs/task2.md) 与 [`docs/deploy.md`](docs/deploy.md)；4 GB 内存约束验证方法见 [`docs/deploy.md`](docs/deploy.md) 附录。
 

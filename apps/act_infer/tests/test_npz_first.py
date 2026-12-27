@@ -1,7 +1,9 @@
 #!/usr/bin/env python3
-"""tools/licheerv/npz_first.py 的输出格式、反归一化与错误退出码测试。"""
+"""tools/licheerv/npz_first.py 与 summarize_666.py 的输出格式、反归一化与错误退出码测试。"""
+import array
 import json
 import re
+import struct
 import subprocess
 import sys
 import tempfile
@@ -13,6 +15,8 @@ import numpy as np
 ROOT = Path(__file__).resolve().parents[3]
 SCRIPT = ROOT / "tools" / "licheerv" / "npz_first.py"
 STATS = ROOT / "apps" / "act_infer" / "assets" / "stats.json"
+SUMMARIZE_666 = ROOT / "tools" / "licheerv" / "summarize_666.py"
+REF_666 = ROOT / "apps" / "act_infer" / "assets" / "reference_all.json"
 
 
 class NpzFirstTest(unittest.TestCase):
@@ -77,6 +81,79 @@ class NpzFirstTest(unittest.TestCase):
             np.savez(nan_arr, action=arr)
             p = self.run_script(nan_arr)
             self.assertNotEqual(p.returncode, 0)
+            self.assertIn("ERROR", p.stderr)
+
+
+class Summarize666Test(unittest.TestCase):
+    def run_summary(self, raw_path, ref_path=REF_666, stats_path=STATS):
+        return subprocess.run(
+            [sys.executable, str(SUMMARIZE_666), str(raw_path),
+             str(ref_path), str(stats_path)],
+            capture_output=True, text=True, timeout=30)
+
+    def make_raw_from_ref(self, ref):
+        stats = json.loads(STATS.read_text())["action"]
+        q01 = stats["q01"][:3]
+        q99 = stats["q99"][:3]
+        d = [(q99[c] - q01[c]) if q99[c] != q01[c] else 1e-8 for c in range(3)]
+        vals = []
+        for f in ref["frames"]:
+            for row in f["action_chunk"]:
+                for c in range(3):
+                    vals.append(2.0 * (row[c] - q01[c]) / d[c] - 1.0)
+        arr = array.array("f", vals)
+        if sys.byteorder != "little":
+            arr.byteswap()
+        return arr.tobytes()
+
+    def test_exact_synthetic_chunk_has_zero_chunk_mae(self):
+        with tempfile.TemporaryDirectory() as td:
+            ref = json.loads(REF_666.read_text())
+            raw_path = Path(td) / "out.bin"
+            raw_path.write_bytes(self.make_raw_from_ref(ref))
+            p = self.run_summary(raw_path)
+            self.assertEqual(p.returncode, 0, p.stdout + p.stderr)
+            lines = [ln for ln in p.stdout.splitlines()
+                     if ln.startswith("STARRY_SUMMARY ")]
+            self.assertEqual(len(lines), 5, p.stdout)
+            m = re.search(r"\bchunk_mae=([0-9.]+)", p.stdout)
+            self.assertIsNotNone(m, p.stdout)
+            self.assertLess(float(m.group(1)), 1e-6)
+            self.assertIn("nonfinite_values=0", p.stdout)
+
+    def test_rejects_truncated_or_trailing_bytes_and_short_ref(self):
+        with tempfile.TemporaryDirectory() as td:
+            td = Path(td)
+            ref = json.loads(REF_666.read_text())
+            good = self.make_raw_from_ref(ref)
+            for label, blob in [("short", good[:-4]), ("long", good + b"\x00")]:
+                pth = td / f"{label}.bin"
+                pth.write_bytes(blob)
+                p = self.run_summary(pth)
+                self.assertNotEqual(p.returncode, 0)
+                self.assertIn("ERROR", p.stderr)
+
+            bad_ref = td / "short_ref.json"
+            bad_ref.write_text(json.dumps({
+                **ref, "frames": ref["frames"][:-1]}))
+            pth = td / "good.bin"
+            pth.write_bytes(good)
+            p = self.run_summary(pth, bad_ref)
+            self.assertNotEqual(p.returncode, 0)
+            self.assertIn("ERROR", p.stderr)
+
+    def test_rejects_nan_without_direction_bias(self):
+        with tempfile.TemporaryDirectory() as td:
+            ref = json.loads(REF_666.read_text())
+            blob = bytearray(self.make_raw_from_ref(ref))
+            # frame_000000 前两维写入 NaN
+            blob[0:4] = struct.pack("<f", float("nan"))
+            blob[4:8] = struct.pack("<f", float("nan"))
+            pth = Path(td) / "nan.bin"
+            pth.write_bytes(bytes(blob))
+            p = self.run_summary(pth)
+            self.assertNotEqual(p.returncode, 0)
+            self.assertIn("nonfinite_values=2", p.stdout)
             self.assertIn("ERROR", p.stderr)
 
 

@@ -56,6 +56,7 @@ Cvitek Runtime 1.4.0，TPU `/dev/cvi-tpu0`。
   Linux 输入由 [`make_raw_inputs_666.py`](../tools/licheerv/make_raw_inputs_666.py)
   生成；StarryOS 批处理 init 为 [`starry_init_666.c`](../tools/licheerv/starry_init_666.c)，
   结果汇总脚本为 [`summarize_666.py`](../tools/licheerv/summarize_666.py)。
+  脚本汇总行中的 `chunk_mae` / `chunk_max_abs` 字段对应反归一化 chunk MAE 2.435e-4 与最大误差 0.005014。
 - StarryOS 运行结束调用 `reboot(RB_AUTOBOOT)` 后 SBI ColdReboot 在本板不生效，内核停在
   `system_reset` 等待循环，需要物理复位；结果文件已写入 SD 卡。
 - 内存口径：Linux 批量脚本进程 `VmPeak=115,704 kB`、运行后 `VmRSS=VmHWM=14,288 kB`；

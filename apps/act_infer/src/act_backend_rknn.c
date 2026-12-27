@@ -235,7 +235,9 @@ static void cleanup_zero_copy(RknnPriv *p)
 
 /* 可选优化：若模型原生输入为 NHWC fp16，则使用持久化 rknn_tensor_mem
  * 直接写入并 mem_sync，绕开每帧 rknn_inputs_set 的布局/类型转换开销。
- * 任何条件不满足都退回标准 rknn_inputs_set 路径。 */
+ * 在调用 rknn_set_io_mem 之前条件不满足可安全退回标准 rknn_inputs_set 路径；
+ * 一旦开始绑定，任何 set_io_mem 失败都返回 -1 终止初始化，避免部分绑定后
+ * 回退到与已绑定通道冲突的状态。 */
 static int setup_zero_copy(ActBackend *self)
 {
     RknnPriv *p = self->priv;
@@ -281,7 +283,10 @@ static int setup_zero_copy(ActBackend *self)
     int ret0 = rknn_set_io_mem(p->ctx, m0, &a0);
     if (ret0 != RKNN_SUCC) {
         cleanup_zero_copy(p);
-        return 0;
+        fprintf(stderr,
+                "[rknn] rknn_set_io_mem(image) -> %s (%d)，停止初始化以避免部分绑定"
+                "状态\n", rknn_err(ret0), ret0);
+        return -1;
     }
     int ret1 = rknn_set_io_mem(p->ctx, m1, &a1);
     if (ret1 != RKNN_SUCC) {
