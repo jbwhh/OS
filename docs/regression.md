@@ -91,7 +91,7 @@ python3 tools/regress.py --binary ./build_libjpeg/act_infer --backend rknn \
   --require-full
 ```
 
-当前已验证候选的完整构建、PIL 评估、C 黄金门禁、C JPEG 回归、benchmark 和独立目录部署命令见 [`混合量化后续实验总结.md`](混合量化后续实验总结.md)。
+当前已验证候选的完整构建、PIL 评估、C 黄金门禁、C JPEG 回归、benchmark 和独立目录部署命令见 [`量化探索.md`](量化探索.md)。
 
 全量门禁（CI 使用）加 `--require-full`：参考必须精确为 `frame_000000.jpg`..`frame_000665.jpg`，且禁止与 `--limit` 同时使用。
 

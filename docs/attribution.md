@@ -38,20 +38,22 @@
 
 ## 3. AI 使用说明
 
-按赛题要求，本节说明 AI 参与部分与人工参与部分。
+按赛题要求，本节说明 AI 参与部分与人工参与部分。详细提示词与验证方式见
+[`AI使用说明.md`](AI使用说明.md)。
 
-### 3.1 AI 工具与版本
+### 3.1 AI 工具与用途
 
-全流程使用 **DeepSeek-V4.1**（对话式界面），覆盖代码初稿、代码评审修复、文档撰写与跨平台调试。
-
-| 环节 | AI 工具 | 模型 / 版本 | 具体使用目的 |
-|---|---|---|---|
-| 代码骨架与工具脚本 | DeepSeek | DeepSeek-V4.1 | 生成 C11 推理程序与 Python 工具链初版 |
-| 代码评审与修复 | DeepSeek | DeepSeek-V4.1 | 按 `CODE_REVIEW.md` 的 P1/P2/P3 清单修复并补单元测试 |
-| 文档撰写 | DeepSeek | DeepSeek-V4.1 | 设计方案、指标表、部署手册等文档初稿 |
-| 跨平台调试 | DeepSeek | DeepSeek-V4.1 | 辅助定位 SG2002 ION carveout 缺口、预处理量化差异等工程问题 |
-
-> 详细提示词与验证方式见 [`AI使用说明.md`](AI使用说明.md)。
+| 环节 | AI 工具 | 具体使用目的 |
+|---|---|---|
+| 代码骨架与工具脚本 | DeepSeek | 生成 C11 推理程序与 Python 工具链初版 |
+| 代码评审与修复 | DeepSeek | 按代码评审的 P1/P2/P3 清单修复并补单元测试 |
+| 文档撰写 | DeepSeek | 设计方案、指标表、部署手册等文档初稿 |
+| 跨平台调试 | DeepSeek | 辅助定位 SG2002 ION carveout 缺口、预处理量化差异等工程问题 |
+| 报告事实核对 | OpenAI Codex | 文档修订阶段按现有文件校正表述，未新增板测结果 |
+| 需求梳理与批量修改 | Zcode | 任务拆分、本地代码检索与定位、批量重复性修改 |
+| 架构讨论与问题排查 | Claude | 方案对比、代码解释、复杂问题排查思路 |
+| 局部编码与测试补充 | GLM | 测试用例补充、文档初稿 |
+| 中文文档润色 | Minimax | 注释与说明文字的表述规范化 |
 
 ### 3.2 AI 生成
 
@@ -59,12 +61,17 @@
 - `tools/export_onnx.py`、`export_onnx4d.py`、`make_calib_dataset.py`、`build_rknn.py`、`regress.py`、`reparam_layernorm.py`、`probe_action_head_quant.py`
 - 文档初稿（本文件、`metrics.md`、`deploy.md`）
 
+`tools/` 目录递归共 **24 个脚本**（23 个 `.py` + 1 个 `.sh`），
+Python 合计约 4838 行，均属上述「工具链脚本」范围，其中绝大多数由 AI 生成。
+
 ### 3.3 人工完成
 
 - 全部**数值判据的确认**：黄金向量的期望值、`stats.json` 归一化参数的取舍、
   `frame_000227` 方向翻转问题的根因定位
-- **预处理分层误差定位**：确认 C resize 在相同解码像素下与 PIL 逐位一致（max diff = 0），并定位端到端残余差异（最大 2 LSB）来自 stb_image 与 libjpeg 解码器不同
+- **预处理分层误差定位**：确认 C resize 在相同解码像素下与 PIL 逐位一致（max diff = 0），
+  并定位端到端残余差异（最大 2 LSB）来自 stb_image 与 libjpeg 解码器不同
 - **量化方案决策**：识别出 RK3588 `w8a8` 全 int8 输出塌缩，改为 fp16/auto-hybrid 并给出精度对照
+- **系统级问题定位与修复决策**：rknpu 单次分配上限、SG2002 ION carveout、U-Boot FIT `bootm` 缺陷的根因判断与方案选择
 - 所有板端实测与结果判读
 
 ### 3.4 每部分的验证方式

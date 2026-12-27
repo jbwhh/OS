@@ -82,7 +82,7 @@ python3 tools/build_rknn.py hybrid --onnx build/act_4d.onnx --out apps/act_infer
 参考 I&S-ViT（IEEE TPAMI 2025）与 RepQ-ViT（ICCV 2023）的 Stage 2 思路，本仓库
 新增了严格等价的离线重参数化工具与板端 A/B 流程，用于验证“把 post-LayerNorm 激活的
 per-channel 尺度折叠为 layer-wise 尺度”能否改善 RK3588 的全 int8 精度。
-完整实验记录见 [`docs/重参数化实验总结.md`](重参数化实验总结.md)。
+完整实验记录见 [`docs/量化探索.md`](量化探索.md)。
 
 - `tools/reparam_layernorm.py`：在 ONNX 上做等价仿射折叠（LayerNorm affine +
   后续 Linear/MHA 权重偏置 + 位置编码 Add 常量），支持 `--scope final`
@@ -127,7 +127,7 @@ PyTorch 仿真中仅把全部 LayerNorm 输出按 per-channel int8 量化、其�
 ### 4.2 已找到并验证一个可部署的分组混合量化方案：重参数化 ONNX + backbone.6.1/backbone.7.1 INT8（其余 FP16）
 
 状态：**已找到并验证一个可部署的分组混合量化方案**（当前已验证候选，未替换正式 fp16 提交模型，未提交/推送 Git）。
-详细实验矩阵、日志与复现命令见 [`docs/混合量化后续实验总结.md`](混合量化后续实验总结.md)。
+详细实验矩阵、日志与复现命令见 [`docs/量化探索.md`](量化探索.md)。
 
 统一结论：
 - PIL 固定输入 666 帧方向错误 **0/666**；0/666 表示 666 帧中错误数为 0，不表示没有进行测试。
