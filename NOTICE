@@ -1,6 +1,6 @@
 NOTICE
 
-本项目（ACT 模型部署 StarryOS，2026 全国大学生计算机系统能力大赛 proj57）
+本项目将 ACT 模型部署到 StarryOS，参加 2026 全国大学生计算机系统能力大赛中西部与华南区域赛 proj1（难度 B）。
 源码采用 Apache-2.0 许可（见 LICENSE），文档采用 CC BY-SA 4.0（见 LICENSE-docs）。
 
 Copyright 2026 act_infer contributors

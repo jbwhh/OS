@@ -15,7 +15,7 @@ export LD_LIBRARY_PATH="$PWD/apps/act_infer/third_party/rknpu2${LD_LIBRARY_PATH:
 bash scripts/check_golden.sh ./build_golden/act_infer rknn apps/act_infer/models/act_fp16.rknn
 ```
 
-预期末行是 `GOLDEN PASS (2/2) backend=rknn`。门禁先拼接模型并校验 SHA-256，再分别检查左转、右转和首步动作数值。[构建选项](apps/act_infer/CMakeLists.txt#L11) · [模型校验](scripts/check_golden.sh#L69) · [逐帧门禁](scripts/check_golden.sh#L104)
+预期末行是 `GOLDEN PASS (2/2) backend=rknn`。门禁先拼接模型并校验 SHA-256，再核对两帧方向，并检查 `first_step` 含 3 个有限数值。[构建选项](apps/act_infer/CMakeLists.txt#L11) · [模型校验](scripts/check_golden.sh#L69) · [首步字段校验（第 47–65 行）](scripts/check_golden.sh#L47) · [逐帧门禁](scripts/check_golden.sh#L104)
 
 | 项 | 内容 |
 |---|---|
@@ -29,7 +29,7 @@ bash scripts/check_golden.sh ./build_golden/act_infer rknn apps/act_infer/models
 
 本工作面向具身智能的模型推理部署，把 ACT（Action Chunking Transformer）模型的推理链路迁移到国产操作系统 StarryOS。
 
-ACT 以图像和机器人状态为输入，预测未来 8 步动作，以首步左右轮速判定方向。RK3588 和 QEMU 在 StarryOS 内完成图像预处理。SG2002 在板上读取主机预处理张量，板上 JPEG 解码与缩放仍待实现。[动作维度](tools/common.py#L56) · [首步方向判据](apps/act_infer/src/act_preprocess.c#L546) · [RK3588 验收](docs/deploy.md#L366) · [QEMU 路径](docs/task3.md#L16) · [SG2002 输入口径](docs/regression.md#L8)
+ACT 以图像和机器人状态为输入，预测未来 8 步动作，以首步左右轮速判定方向。RK3588 和 QEMU 在 StarryOS 内完成图像预处理。SG2002 在板上读取主机预处理张量，板上 JPEG 解码与缩放仍待实现。[动作维度（第 57–61 行）](tools/common.py#L57) · [首步方向判据](apps/act_infer/src/act_preprocess.c#L546) · [RK3588 验收（第 366–372 行）](docs/deploy.md#55-v14-验收结果2026-12-13) · [QEMU 路径（第 16–18 行）](docs/task3.md#1-一句话结论) · [SG2002 输入口径（第 8–13 行）](docs/regression.md#sg2002-tpu-bf16linux-与-starryos666-帧2026-12-25)
 
 ## 提交材料
 
@@ -51,8 +51,8 @@ ACT 以图像和机器人状态为输入，预测未来 8 步动作，以首步�
 | 一　SG2002 TPU 推理适配 | LicheeRV Nano + StarryOS | ✅ 全量 | TPU-MLIR 转换 BF16 cvimodel，两帧黄金向量 **2/2**；Linux 与 StarryOS **各完成 666 帧全量回归**，方向一致 **642/666（96.40%）**，两环境原始输出逐字节一致 |
 | 二　RK3588 NPU 实时推理 | 鲁班猫5 V2 + StarryOS | ✅ 门禁 | `act_infer` / RKNN fp16，两帧黄金向量 **2/2**；StarryOS 侧验证至黄金门禁级，666 帧回归在 Ubuntu 对照环境完成 |
 | 三　QEMU aarch64 CPU 推理 | QEMU aarch64 + StarryOS | ✅ 门禁 | `act_infer` / ORT CPU fp32，**板上 C 端**完成 JPEG 解码 + PIL 缩放 + 归一化，两帧黄金向量 **2/2** |
-| 板上图像预处理 | 任务二 / 任务三 | ✅ | C 端完成 JPEG 解码、PIL 兼容缩放与归一化。[预处理实现](docs/preprocess.md#L3) |
-| 量化选型 | 任务二 | ✅ | 提交模型采用 FP16。分组混合量化单列为实验候选，验证范围见下表。[量化记录](docs/metrics.md#L62) |
+| 板上图像预处理 | 任务二 / 任务三 | ✅ | C 端完成 JPEG 解码、PIL 兼容缩放与归一化。[预处理实现（第 9–14 行）](docs/preprocess.md#1-实现) |
+| 量化选型 | 任务二 | ✅ | 提交模型采用 FP16。分组混合量化单列为实验候选，验证范围见下表。[量化记录（第 62 行）](docs/metrics.md#4-混合量化精度取舍含校准集局限更正) |
 | 全量回归与内存对照 | 任务一 / 任务二 / 任务三 | ⚠️ 部分 | 666 帧回归：RK3588 Ubuntu、SG2002 Linux 与 **SG2002 StarryOS**（642/666，两系统逐字节一致）；内存方面 QEMU StarryOS 已采集，**RK3588 与 SG2002 的 StarryOS 侧未单独采集**，现以 Linux 对照值口径呈现 |
 
 ## 关键结果
@@ -61,15 +61,15 @@ ACT 以图像和机器人状态为输入，预测未来 8 步动作，以首步�
 
 | 硬件与系统 | 模型与输入 | 方向正确数 / 样本数 | 测量范围与仓库证据 |
 |---|---|---:|---|
-| RK3588 · Ubuntu | **正式 RKNN FP16**，C 端 libjpeg 解码 | **665/666** | 固定 `state=[0,0]`，仅 `frame_000571` 判为直行。[解码器对照](docs/regression.md#L28) |
-| RK3588 · Ubuntu | **实验候选**，分组混合量化，C 端 libjpeg 解码 | **666/666** | 仅在固定 `state=[0,0]` 口径验证。仓库保留实验总结，原始实验日志未入库。[实验记录](docs/混合量化后续实验总结.md#L169) · [校准条件](docs/metrics.md#L64) |
-| RK3588 · Ubuntu | 正式 RKNN FP16，旧 stb_image 解码 | **658/666** | CI 使用这份逐帧基线。[原始报告](apps/act_infer/assets/regress_rknn_fp16.json#L4) · [解码器对照](docs/regression.md#L28) |
+| RK3588 · Ubuntu | **正式 RKNN FP16**，C 端 libjpeg 解码 | **665/666** | 固定 `state=[0,0]`，仅 `frame_000571` 判为直行。[解码器对照（第 28–33 行）](docs/regression.md#最新修复结果libjpeg-后端rk3588本次实测) |
+| RK3588 · Ubuntu | **实验候选**，分组混合量化，C 端 libjpeg 解码 | **666/666** | 仅在固定 `state=[0,0]` 口径验证。仓库保留实验总结，原始实验日志未入库。[实验记录（第 180 行）](docs/混合量化后续实验总结.md#6-验证状态与限制严格区分) · [产物位置（第 169–171 行）](docs/混合量化后续实验总结.md#5-代码与测试) · [校准条件（第 64 行）](docs/metrics.md#4-混合量化精度取舍含校准集局限更正) |
+| RK3588 · Ubuntu | 正式 RKNN FP16，旧 stb_image 解码 | **658/666** | CI 使用这份逐帧基线。[原始报告](apps/act_infer/assets/regress_rknn_fp16.json#L4) · [解码器对照（第 28–33 行）](docs/regression.md#最新修复结果libjpeg-后端rk3588本次实测) |
 | SG2002 · **StarryOS** | TPU BF16，板上读取主机预处理张量 | **642/666（96.40%）** | 纯推理均值 **90.691 ms/帧**。[串口计时](apps/act_infer/assets/logs/task1_starryos_666.log#L377) · [方向汇总](apps/act_infer/assets/logs/task1_starryos_666.log#L389) |
-| RK3588 · **StarryOS** | **正式 RKNN FP16**，板上处理 JPEG | **2/2 黄金帧** | 左转帧、右转帧各推理 3 次，均值分别为 **55.7 / 51.6 ms**。完整 666 帧原始串口日志未入库，验证范围限于两帧。[正式模型验收表](docs/deploy.md#L366) · [板端证据](docs/task2.md#rk-evidence) |
+| RK3588 · **StarryOS** | **正式 RKNN FP16**，板上处理 JPEG | **2/2 黄金帧** | 左转帧、右转帧各推理 3 次，均值分别为 **55.7 / 51.6 ms**。完整 666 帧原始串口日志未入库，验证范围限于两帧。[正式模型验收表（第 366–372 行）](docs/deploy.md#55-v14-验收结果2026-12-13) · [板端证据](docs/task2.md#rk-evidence) |
 | RK3588 · StarryOS | 分组混合候选，板上 libjpeg 解码 | 2/2 黄金帧 | 候选独立部署。[串口节选](docs/task2.md#rk-evidence) |
-| QEMU aarch64 · StarryOS | ORT CPU FP32，客户机内处理 JPEG | 2/2 黄金帧 | [输入路径](docs/task3.md#L16) · [门禁日志](apps/act_infer/assets/logs/task3_qemu_pass.log#L15) |
-| SG2002 · Buildroot Linux 对照 | TPU BF16，主机预处理张量 | 642/666 | 与 StarryOS 的全量原始输出逐字节一致。[全量对照](docs/task1.md#L39) |
-| RK3588 · Ubuntu 对照 | ORT CPU FP32，旧 stb_image 解码 | 658/666 | 与同解码器的 RKNN FP16 错在相同帧。[回归对照](docs/regression.md#L40) |
+| QEMU aarch64 · StarryOS | ORT CPU FP32，客户机内处理 JPEG | 2/2 黄金帧 | [输入路径（第 16–18 行）](docs/task3.md#1-一句话结论) · [门禁日志](apps/act_infer/assets/logs/task3_qemu_pass.log#L15) |
+| SG2002 · Buildroot Linux 对照 | TPU BF16，主机预处理张量 | 642/666 | 与 StarryOS 的全量原始输出逐字节一致。[全量对照（第 39–46 行）](docs/task1.md#11-666-帧全量回归linux-与-starryos2026-12-25) |
+| RK3588 · Ubuntu 对照 | ORT CPU FP32，旧 stb_image 解码 | 658/666 | 与同解码器的 RKNN FP16 错在相同帧。[回归对照（第 40–47 行）](docs/regression.md#历史-stb_image-结论) |
 
 ### 性能与资源（区分目标 OS 与对照环境）
 
@@ -86,7 +86,7 @@ ACT 以图像和机器人状态为输入，预测未来 8 步动作，以首步�
 | RK3588 + Ubuntu，ORT CPU | 550 ms | 370 KB |
 | SG2002 Linux / StarryOS，TPU BF16 | 666 帧批量一次加载 8.703 s（Linux）/ 18.359 s（StarryOS） | `model_runner`（2 帧）/ `tools/licheerv/tpu_ctypes_batch.py`（666 帧） |
 
-> 时延、内存与模型体积见图。图中 Ubuntu 混合候选的 17.265 ms 对应 stb_image 配置（[计时记录](docs/metrics.md#L62)）。完整数值口径见数据来源与 `docs/metrics.md`。QEMU 取自归档日志 [`task3_qemu_pass.log`](apps/act_infer/assets/logs/task3_qemu_pass.log)；RK3588 与 SG2002 取自 [`docs/metrics.md`](docs/metrics.md)、[`docs/task1.md`](docs/task1.md)、[`docs/task2.md`](docs/task2.md)。混合量化候选的配置、复现命令与边界见 [`docs/混合量化后续实验总结.md`](docs/混合量化后续实验总结.md) 与 [`docs/混合量化问题分析与修复报告.md`](docs/混合量化问题分析与修复报告.md)。
+> 时延、内存与模型体积见图。图中 Ubuntu 混合候选的 17.265 ms 对应 stb_image 配置（[计时记录（第 62 行）](docs/metrics.md#4-混合量化精度取舍含校准集局限更正)）。完整数值口径见数据来源与 `docs/metrics.md`。QEMU 取自归档日志 [`task3_qemu_pass.log`](apps/act_infer/assets/logs/task3_qemu_pass.log)；RK3588 与 SG2002 取自 [`docs/metrics.md`](docs/metrics.md)、[`docs/task1.md`](docs/task1.md)、[`docs/task2.md`](docs/task2.md)。混合量化候选的配置、复现命令与边界见 [`docs/混合量化后续实验总结.md`](docs/混合量化后续实验总结.md) 与 [`docs/混合量化问题分析与修复报告.md`](docs/混合量化问题分析与修复报告.md)。
 
 ### 黄金向量（官方 `infer.ipynb` 标注）
 
@@ -130,7 +130,7 @@ ACT 以图像和机器人状态为输入，预测未来 8 步动作，以首步�
 
 | 增量方向 | 内容 | 证据 / 位置 | 归属边界 |
 |---|---|---|---|
-| 方向优先的量化选型与分组混合候选 | 提交模型采用 FP16。实验候选只量化两个残差块 | [量化记录](docs/metrics.md#L62) | 旧实验使用固定状态校准，真实状态校准后的模型待重测。[校准条件](docs/metrics.md#L64) |
+| 方向优先的量化选型与分组混合候选 | 提交模型采用 FP16。实验候选只量化两个残差块 | [量化记录（第 62 行）](docs/metrics.md#4-混合量化精度取舍含校准集局限更正) | 旧实验使用固定状态校准，真实状态校准后的模型待重测。[校准条件（第 64 行）](docs/metrics.md#4-混合量化精度取舍含校准集局限更正) |
 | 任务二/三板端预处理 | 复刻 PIL 两趟三角滤波定点量化，板上完成缩放与归一化，零依赖解析 `stats.json` | `apps/act_infer/src/act_preprocess.c`、`act_stats.c` | resize 对 PIL 像素逐位一致；默认优先使用系统 libjpeg，缺库时回退 stb_image。[解码器选择](apps/act_infer/CMakeLists.txt#L55) |
 | ORT/RKNN 单程序双后端 | 一份 C11 程序（约 370 KB）支持 ORT CPU 与 RKNN NPU，零拷贝失败回退保护，严格参数校验 | `apps/act_infer/src/` | 推理运行时复用官方 ONNX Runtime（MIT）与 RKNN SDK（Rockchip 专有），不自研推理引擎 |
 | 驱动与启动适配 | RK3588 rknpu 单次分配上限 64→128 MiB 补丁已入库；U-Boot `booti` 绕过流程；SG2002 carveout 驱动补丁与 DT 配置 | `tools/lubancat/rknpu-alloc-cap.patch`、`tools/licheerv/sg2002-starryos-tpu-ion-carveout.patch`、`tools/licheerv/`、`docs/deploy.md` | SG2002 ION carveout 方向参考 manbo 已开源工作，本队为变体实现（独立 bump 分配器与 `phys_to_virt` 映射）；rknpu 上限根因补丁为本队已入库补丁 |
@@ -195,7 +195,7 @@ CI 显式固定 stb_image，对照入库的 FP16 基线（658/666）。新增任
 
 ### 3.1 当前已验证混合量化候选
 
-RK3588 Ubuntu 上，该混合候选的单流推理耗时分别为 **17.265 ms（stb_image）** 和 **19.135 ms（libjpeg）**。上表的 666/666 对应后者的解码配置。候选仅在固定 `state=[0,0]` 下验证，原始实验日志未入库。[分配置计时](docs/metrics.md#L62) · [回归记录](docs/regression.md#L28)
+RK3588 Ubuntu 上，该混合候选的单流推理耗时分别为 **17.265 ms（stb_image）** 和 **19.135 ms（libjpeg）**。上表的 666/666 对应后者的解码配置。候选仅在固定 `state=[0,0]` 下验证，原始实验日志未入库。[分配置计时（第 62 行）](docs/metrics.md#4-混合量化精度取舍含校准集局限更正) · [回归记录（第 28–33 行）](docs/regression.md#最新修复结果libjpeg-后端rk3588本次实测)
 
 构建、评测与板端部署的完整命令见 [`docs/混合量化后续实验总结.md`](docs/混合量化后续实验总结.md) §4，实验数据与边界见 [`docs/metrics.md`](docs/metrics.md) §4.2。
 
@@ -223,7 +223,7 @@ bash scripts/run_qemu.sh --work-dir ~/tgoskits       # 自动启动并断言 pas
 
 官方模型包的导入位置和图像依赖见 [tools/common.py 第 16–44 行](tools/common.py#L16)，导出依赖见 [tools/export_onnx.py 第 10–17 行](tools/export_onnx.py#L10)。
 
-QEMU 的归档预处理配置见 [docs/task3.md 第 16–18 行](docs/task3.md#L16)。逐条前置条件（musl 交叉工具链、`rust-objcopy` 等）与踩坑说明见 [`docs/task3.md`](docs/task3.md)。
+QEMU 的归档预处理配置见 [docs/task3.md（第 16–18 行）](docs/task3.md#1-一句话结论)。逐条前置条件（musl 交叉工具链、`rust-objcopy` 等）与踩坑说明见 [`docs/task3.md`](docs/task3.md)。
 
 ## 其它文档
 
@@ -271,7 +271,7 @@ docs/  report/  video/   设计文档、技术报告与演示视频说明
 ## 后续工作（按优先级）
 
 1. **补齐提交硬缺口**：录制三平台演示视频，上传百度网盘并将链接与提取码回填到本 README 和 `video/演示视频说明.md`。
-2. **补全目标 OS 数据**：在 StarryOS 内补测 RK3588 / SG2002 的运行时内存与稳定性，并补测 RK3588 的全量回归；将 SG2002 内核日志降至 `Warn` 后重测时延；给 SG2002 增加板上 JPEG 解码与缩放。[板端输入](docs/regression.md#L8) · [全量回归范围](docs/regression.md#L36)
+2. **补全目标 OS 数据**：在 StarryOS 内补测 RK3588 / SG2002 的运行时内存与稳定性，并补测 RK3588 的全量回归；将 SG2002 内核日志降至 `Warn` 后重测时延；给 SG2002 增加板上 JPEG 解码与缩放。[板端输入（第 8–13 行）](docs/regression.md#sg2002-tpu-bf16linux-与-starryos666-帧2026-12-25) · [全量回归范围（第 36 行）](docs/regression.md#最新修复结果libjpeg-后端rk3588本次实测)
 3. **机制归因与校准重测**：当前已验证混合候选是在固定 `state=[0,0]` 校准集下得到的（见 §3.1）；`tools/make_calib_dataset.py` 已改为读取 parquet 真实 `observation.state`，需重生成校准集、重转 w8a8 / 混合量化并重测精度，并继续评估 StarryOS 上候选与 fp16 的加载/推理差距（9–16× / 约 2.4×）及分段计时归因。
 4. 更长远的工程扩展（相机连续取流、流水线并发、接入机械臂闭环控制）不在本次提交范围内。
 

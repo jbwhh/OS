@@ -1,6 +1,6 @@
 # act_infer — ACT 模型推理程序（任务二 / 任务三）
 
-proj57 · 面向具身智能的国产操作系统 ACT 模型适配与实时推理优化
+中西部与华南区域赛 proj1（难度 B） · 面向具身智能的国产操作系统 ACT 模型适配与实时推理优化
 
 一份 C11 程序承载两个推理后端（ONNX Runtime CPU / RKNN NPU），覆盖任务三（QEMU + StarryOS）与任务二（RK3588 NPU）。**任务一（SG2002 TPU）不使用本程序**，而是通过 `TPU-MLIR` 转换的 `cvimodel` 与系统工具 `model_runner` 验证，见仓库根目录 `docs/task1.md`。
 
