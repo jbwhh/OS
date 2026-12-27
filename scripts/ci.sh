@@ -7,7 +7,9 @@ cd "$ROOT"
 export LD_LIBRARY_PATH="$ROOT/third_party/onnxruntime/lib/aarch64:$ROOT/apps/act_infer/third_party/rknpu2:${LD_LIBRARY_PATH:-}"
 
 echo "=== [1/3] 构建 ==="
-cmake -S apps/act_infer -B build -DACT_BACKEND_ORT=ON -DACT_BACKEND_RKNN=ON
+# regress_rknn_fp16.json 记录的是 stb_image + FP16 的 658/666（见 docs/regression.md:28-34）。
+# 显式覆盖 CMake 缓存，避免装有 libjpeg 的板子用另一组差异帧与此基线比较。
+cmake -S apps/act_infer -B build -DACT_BACKEND_ORT=ON -DACT_BACKEND_RKNN=ON -DACT_USE_LIBJPEG=OFF
 NCPU="$(nproc 2>/dev/null || sysctl -n hw.ncpu 2>/dev/null || echo 2)"
 cmake --build build -j"$NCPU"
 

@@ -183,7 +183,9 @@ class CIGateTest(unittest.TestCase):
         self.bin = Path(self.tmp.name) / "bin"
         self.bin.mkdir()
         cmake = self.bin / "cmake"
-        cmake.write_text("#!/usr/bin/env bash\nexit 0\n")
+        cmake.write_text(
+            '#!/usr/bin/env bash\n'
+            'if [[ "$1" == "-S" ]]; then printf "%s\\n" "$@" > configure.args; fi\n')
         cmake.chmod(0o755)
 
     def tearDown(self):
@@ -210,6 +212,8 @@ class CIGateTest(unittest.TestCase):
     def test_known_mismatch_baseline_passes_and_writes_report(self):
         p = self.run_ci("pass_known_mismatch")
         self.assertEqual(p.returncode, 0, p.stdout + p.stderr)
+        configure_args = (self.repo / "configure.args").read_text().splitlines()
+        self.assertIn("-DACT_USE_LIBJPEG=OFF", configure_args)
         out = self.repo / "build" / "reports" / "regress_ci.json"
         self.assertTrue(out.is_file())
         self.assertEqual(json.loads(out.read_text())["mismatched"], 1)

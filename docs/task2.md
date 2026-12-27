@@ -1,10 +1,10 @@
 # 赛题二：RK3588 NPU（Linux + StarryOS）
 
-**状态：两条路径均已实测通过。**
+**[直接查看 RK3588 StarryOS 黄金两帧验收与串口节选](#rk-evidence)**
 
 | 路径 | 结果 |
 |---|---|
-| 鲁班猫5 V2 + Ubuntu 22.04（Linux） | 两帧方向全对；666 帧 98.80%（非临界帧 100%）；17–22 ms |
+| 鲁班猫5 V2 + Ubuntu 22.04（Linux） | 正式 FP16 全量方向正确数：libjpeg 665/666，旧 stb_image 658/666。[解码器对照](regression.md#L28) |
 | 鲁班猫5 V2 + StarryOS（v1.4 FIT） | 两帧方向全对（left/right），`rc=0`；55.7 / 51.6 ms |
 | 鲁班猫5 V2 + StarryOS（v1.4 FIT，分组混合候选） | 两帧方向全对，`rc=0`；70.3 / 42.3 ms，见 §3.5 |
 
@@ -15,7 +15,7 @@
 | `frame_000000` | left | `-0.001599 / +0.007373` ✅ | `-0.001599 / +0.007373` ✅ |
 | `frame_000227` | right | `+0.006201 / -0.000391` ✅ | `+0.006201 / -0.000391` ✅ |
 
-666 帧回归（Linux）：一致率 **98.80%（658/666）**，非临界帧 **100%（623/623）**，
+旧 stb_image 解码的 666 帧回归（Ubuntu）：一致率 **98.80%（658/666）**，非临界帧 **100%（623/623）**，
 8 个误判帧全部落在参考 `|left-right| < 5e-4` 的临界带内，来自 JPEG 解码差异，
 与量化无关（详见 [regression.md](regression.md)）。
 
@@ -124,7 +124,26 @@ sed 's|/opt/act/|/opt/act_candidate/|g;s|"/usr/lib"|"/opt/act_candidate/lib:/usr
 ```
 
 核对 FIT 大小和 MD5 与 §3.1 一致后，按 §3.3 手工启动，仅将 `init=` 改为
-`init=/opt/act_candidate/starry_init`，不保存 U-Boot 环境。串口节选（省略中间日志）：
+`init=/opt/act_candidate/starry_init`，不保存 U-Boot 环境。[候选模型的串口节选见证据区。](#rk-evidence)
+
+`starry_init` 只打印返回码，不检查方向。此处对照黄金方向逐帧核验，结果 **2/2**。
+测试后自动重启，串口回到 `lubancat login:`。**666/666 是 Ubuntu 的 libjpeg
+回归结果**，本次没有在 StarryOS 跑全量回归，也不能据两帧计时认定提速。
+
+## 4. 上游建议
+
+1. rknpu 的 `MAX_ALLOCATION_BYTES` 提高到 ≥128 MiB，或按 `MAX_OWNER_BYTES` 动态计算。
+2. 修复该 U-Boot 的 FIT `bootm` 路径。
+3. FIT 打包时不要固化 `/chosen` 的 `linux,initrd-*` 与发行版 bootargs。
+4. StarryOS 的模型加载/推理耗时值得后续排查（IO/内存路径）。
+
+<a name="rk-evidence"></a>
+
+## 5. RK3588 StarryOS 验收证据
+
+**正式 FP16，2/2 黄金帧方向正确。** `frame_000000` 左转，`frame_000227` 右转，退出码均为 0。两帧各运行 3 次，单次推理均值依次为 **55.7 ms、51.6 ms**。完整 666 帧原始串口日志未入库，RK3588 StarryOS 仅报告两帧验收。[部署验收表，第 366–372 行](deploy.md#L366)
+
+**混合量化实验候选，独立部署于 `/opt/act_candidate`。** 以下串口节选来自本页第 102–117 行所述复测，保留了逐帧方向与返回码。正式 FP16 的两帧原始串口文件未入库。
 
 ```text
 STARRY_TASK2_START
@@ -138,19 +157,4 @@ STARRY_TASK2_DONE 000227 rc=0
 STARRY_TASK2_ALL_DONE
 ```
 
-`starry_init` 只打印返回码，不检查方向。此处对照黄金方向逐帧核验，结果 **2/2**。
-测试后自动重启，串口回到 `lubancat login:`。**666/666 是 Ubuntu 的 libjpeg
-回归结果**，本次没有在 StarryOS 跑全量回归，也不能据两帧计时认定提速。
-
-## 4. 上游建议
-
-1. rknpu 的 `MAX_ALLOCATION_BYTES` 提高到 ≥128 MiB，或按 `MAX_OWNER_BYTES` 动态计算。
-2. 修复该 U-Boot 的 FIT `bootm` 路径。
-3. FIT 打包时不要固化 `/chosen` 的 `linux,initrd-*` 与发行版 bootargs。
-4. StarryOS 的模型加载/推理耗时值得后续排查（IO/内存路径）。
-
-## 5. 证据
-
-- Linux 重启后自检：[`apps/act_infer/assets/logs/task2_ubuntu_freshboot.log`](../apps/act_infer/assets/logs/task2_ubuntu_freshboot.log)
-- StarryOS 串口日志：完整原始串口文件（208,571 B）未随本仓库入库，关键输出片段见 §3.1
-- FIT md5：`c7ea6bf7cd82a16c760269ecc97be8cb`
+Ubuntu 重启后的两帧自检另有[完整日志，第 54 行](../apps/act_infer/assets/logs/task2_ubuntu_freshboot.log#L54)。
