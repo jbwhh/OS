@@ -23,23 +23,24 @@ index c2b703d..de06710 100644
  axklib.workspace = true
  dma-api.workspace = true
 diff --git a/drivers/tpu/sg2002-tpu/src/ion/heap.rs b/drivers/tpu/sg2002-tpu/src/ion/heap.rs
-index e75cde8..bcc357f 100644
+index e75cde867f8a02722f6180acdf9cf4556f7e4f01..0254065b43e93607830ad2c5163abb699bb9d8ae 100644
 --- a/drivers/tpu/sg2002-tpu/src/ion/heap.rs
 +++ b/drivers/tpu/sg2002-tpu/src/ion/heap.rs
-@@ -1,18 +1,129 @@
+@@ -1,18 +1,173 @@
  //! Ion 堆管理
 
  use alloc::sync::Arc;
 -use core::alloc::Layout;
+-
+-use dma_api::{CoherentArray, DeviceDma, DmaError};
 +use core::{
 +    alloc::Layout,
 +    num::NonZeroUsize,
 +    ptr::NonNull,
-+    sync::atomic::{AtomicUsize, Ordering},
 +};
-
--use dma_api::{CoherentArray, DeviceDma, DmaError};
++
 +use ax_memory_addr::PhysAddr;
++use ax_sync::RawSpinLock;
 +use dma_api::{
 +    CoherentArray, DeviceDma, DmaAddr, DmaAllocHandle, DmaConstraints, DmaDirection, DmaError,
 +    DmaMapHandle, DmaOp,
@@ -59,47 +60,102 @@ index e75cde8..bcc357f 100644
 +/// exist, so the model must come from this pre-reserved range instead.
 +const CARVEOUT_BASE: usize = 0x8950_0000;
 +const CARVEOUT_SIZE: usize = 0x0690_0000;
++const PAGE_SIZE: usize = 4096;
++
++struct CarveoutState {
++    next: usize,
++    live: usize,
++}
 +
 +/// Bump allocator over the reserved carveout range.
 +///
-+/// Buffers handed to the TPU live for the process lifetime; freed ranges are
-+/// not reclaimed (the device may still be using them). A reboot resets the
-+/// allocator.
++/// Freed ranges are not reused while any other handle is still live (the
++/// device may still be using them). Once `live` drops back to zero the whole
++/// carveout is idle and the bump pointer restarts from offset 0. A reboot
++/// also resets the allocator. Both counters are updated under one irqsave
++/// spinlock so allocation and release cannot race.
 +struct CarveoutOp {
-+    next: AtomicUsize,
-+    live: AtomicUsize,
++    state: RawSpinLock<CarveoutState>,
 +}
 +
 +static CARVEOUT_OP: CarveoutOp = CarveoutOp {
-+    next: AtomicUsize::new(0),
-+    live: AtomicUsize::new(0),
++    state: RawSpinLock::new(CarveoutState { next: 0, live: 0 }),
 +};
 +
++fn align_up(value: usize, align: usize) -> Option<usize> {
++    value.checked_add(align - 1).map(|v| v & !(align - 1))
++}
++
 +impl CarveoutOp {
-+    fn carve_out(&self, size: usize) -> Option<(usize, NonNull<u8>)> {
-+        if size == 0 {
++    fn carve_out(
++        &self,
++        constraints: DmaConstraints,
++        layout: Layout,
++    ) -> Option<DmaAllocHandle> {
++        if layout.size() == 0 {
 +            return None;
 +        }
-+        let size = (size + 0xfff) & !0xfff;
-+        let off = self.next.fetch_add(size, Ordering::SeqCst);
-+        self.live.fetch_add(1, Ordering::SeqCst);
-+        if off.checked_add(size).map_or(true, |end| end > CARVEOUT_SIZE) {
++        let eff_align = constraints.align.max(layout.align()).max(PAGE_SIZE);
++        if !eff_align.is_power_of_two() {
 +            return None;
 +        }
-+        let phys = CARVEOUT_BASE + off;
-+        // The range is reserved but linearly mapped (READ|WRITE), so use the
-+        // kernel's existing direct map instead of creating a new iomap.
++        let padded_size = layout.size().checked_add(PAGE_SIZE - 1)? & !(PAGE_SIZE - 1);
++        let handle_layout = Layout::from_size_align(layout.size(), eff_align).ok()?;
++
++        let mut state = self.state.lock_irqsave();
++        let base_next = CARVEOUT_BASE.checked_add(state.next)?;
++        let phys = align_up(base_next, eff_align)?;
++        let off = phys.checked_sub(CARVEOUT_BASE)?;
++        let end = off.checked_add(padded_size)?;
++        if end > CARVEOUT_SIZE {
++            return None;
++        }
++
++        // Pre-check exactly the constraints DeviceDma::check_alloc_handle checks
++        // so a Some(handle) result is never rejected and released behind our back.
++        let phys_u64 = phys as u64;
++        let last = phys_u64.checked_add(layout.size() as u64 - 1)?;
++        if last > constraints.addr_mask {
++            return None;
++        }
++        if let Some(max) = constraints.max_segment_size {
++            if layout.size() > max {
++                return None;
++            }
++        }
++        if let Some(boundary) = constraints.boundary {
++            if boundary == 0 || phys_u64 / boundary as u64 != last / boundary as u64 {
++                return None;
++            }
++        }
++
 +        let va = ax_hal::mem::phys_to_virt(PhysAddr::from_usize(phys));
-+        let ptr = va.as_mut_ptr();
-+        // SAFETY: `iomap` returned a writable mapping for this reserved range.
-+        unsafe { core::ptr::write_bytes(ptr, 0, size) };
-+        Some((phys, unsafe { NonNull::new_unchecked(ptr) }))
++        let ptr = NonNull::new(va.as_mut_ptr())?;
++
++        state.next = end;
++        state.live += 1;
++        drop(state);
++
++        // SAFETY: `ptr` is the linear-map CPU mapping of `phys`; the range is
++        // exclusively owned by this handle until deallocation. The caller's
++        // zeroing wrapper zeroes `handle.size()` bytes on the returned mapping.
++        Some(unsafe { DmaAllocHandle::new(ptr, ptr, DmaAddr::from(phys_u64), handle_layout) })
++    }
++
++    fn release(&self) {
++        let mut state = self.state.lock_irqsave();
++        if state.live > 0 {
++            state.live -= 1;
++            if state.live == 0 {
++                state.next = 0;
++            }
++        }
 +    }
 +}
 +
 +impl DmaOp for CarveoutOp {
 +    fn page_size(&self) -> usize {
-+        4096
++        PAGE_SIZE
 +    }
 +
 +    unsafe fn alloc_contiguous(
@@ -107,34 +163,23 @@ index e75cde8..bcc357f 100644
 +        constraints: DmaConstraints,
 +        layout: Layout,
 +    ) -> Option<DmaAllocHandle> {
-+        unsafe { self.alloc_coherent(constraints, layout) }
++        self.carve_out(constraints, layout)
 +    }
 +
-+    unsafe fn dealloc_contiguous(&self, _handle: DmaAllocHandle) {}
++    unsafe fn dealloc_contiguous(&self, _handle: DmaAllocHandle) {
++        self.release();
++    }
 +
 +    unsafe fn alloc_coherent(
 +        &self,
-+        _constraints: DmaConstraints,
++        constraints: DmaConstraints,
 +        layout: Layout,
 +    ) -> Option<DmaAllocHandle> {
-+        let (phys, ptr) = self.carve_out(layout.size())?;
-+        let size = (layout.size() + 0xfff) & !0xfff;
-+        let handle_layout =
-+            Layout::from_size_align(size, 4096).unwrap_or(layout);
-+        // SAFETY: `ptr` is the CPU mapping of `phys`; the range is reserved
-+        // for this allocator until reboot.
-+        Some(unsafe {
-+            DmaAllocHandle::new(ptr, ptr, DmaAddr::from(phys as u64), handle_layout)
-+        })
++        self.carve_out(constraints, layout)
 +    }
 +
 +    unsafe fn dealloc_coherent(&self, _handle: DmaAllocHandle) -> Result<(), DmaError> {
-+        // Sequential model loads (one process at a time): once every buffer is
-+        // released, the whole carveout is idle and the bump pointer can restart.
-+        // Overlapping live allocations keep the pointer where it is.
-+        if self.live.fetch_sub(1, Ordering::AcqRel) == 1 {
-+            self.next.store(0, Ordering::Release);
-+        }
++        self.release();
 +        Ok(())
 +    }
 +
@@ -158,7 +203,7 @@ index e75cde8..bcc357f 100644
  }
 
  impl Default for IonHeapManager {
-@@ -24,12 +135,16 @@ impl Default for IonHeapManager {
+@@ -24,12 +179,16 @@
  impl IonHeapManager {
      /// 创建新的堆管理器
      pub fn new() -> Self {
@@ -178,7 +223,7 @@ index e75cde8..bcc357f 100644
          }
      }
 
-@@ -50,19 +165,9 @@ impl IonHeapManager {
+@@ -50,19 +209,9 @@
          }
 
          let dma = match heap_type {
@@ -201,10 +246,11 @@ index e75cde8..bcc357f 100644
          };
 
          let buffer = Arc::new(IonBuffer::new(dma, size));
-@@ -81,4 +186,15 @@ impl IonHeapManager {
+@@ -81,4 +230,15 @@
                  _ => IonError::NoMemory,
              })
      }
+-}
 +
 +    /// 从预留给 TPU 的 carveout 区分配
 +    fn alloc_carveout_buffer(&self, size: usize, align: usize) -> IonResult<CoherentArray<u8>> {
@@ -216,7 +262,7 @@ index e75cde8..bcc357f 100644
 +                _ => IonError::NoMemory,
 +            })
 +    }
- }
++}
 diff --git a/os/StarryOS/configs/board/licheerv-nano-sg2002.dtb b/os/StarryOS/configs/board/licheerv-nano-sg2002.dtb
 index ce9e194838efdea7eebd4d6193a8ced3aa86a7ee..fb12ee510cfef3e4a8683fe6b9a3da23c5394ef9 100644
 GIT binary patch
@@ -507,10 +553,10 @@ z+s{b7DQip{XIi-Bj<BM^#zMN_9ElaJ6E?ATa7N_w6s{+T{0QG7^8RvwIm97b@mh%4
 rsfKB1eI2u~426C#>f_jrD|?tk3y7(3eH~*>*5Yvx?gh6C#P0tAG3g~c
 
 diff --git a/os/StarryOS/kernel/src/pseudofs/dev/ion/device.rs b/os/StarryOS/kernel/src/pseudofs/dev/ion/device.rs
-index e70a350..29eaae8 100644
+index e70a35023b27720cc4ecb052c34d62d2b7cbafe1..e39abfa2b69914b4d40441d3e9da0e19fab4df04 100644
 --- a/os/StarryOS/kernel/src/pseudofs/dev/ion/device.rs
 +++ b/os/StarryOS/kernel/src/pseudofs/dev/ion/device.rs
-@@ -55,11 +55,16 @@ impl IonDevice {
+@@ -55,25 +55,64 @@
              alloc_data.len, alloc_data.heap_id_mask, alloc_data.flags
          );
 
@@ -518,16 +564,74 @@ index e70a350..29eaae8 100644
 -        let heap_type = if (alloc_data.heap_id_mask & (1 << IonHeapType::DmaCoherent as u32)) != 0 {
 -            IonHeapType::DmaCoherent
 -        } else if (alloc_data.heap_id_mask & (1 << IonHeapType::Carveout as u32)) != 0 {
-+        // 选择堆类型：请求了 carveout 或大块（>= 64 MiB）时强制走 carveout。
-+        // SG2002 只有 256 MiB RAM，内核 + initramfs 把空闲区分成两块 <128 MiB，
-+        // 96 MiB 模型需要的 128 MiB 对齐 buddy 块不存在；小块保持原有优先级。
+-            IonHeapType::Carveout
+-        } else if (alloc_data.heap_id_mask & (1 << IonHeapType::System as u32)) != 0 {
+-            IonHeapType::System
+-        } else {
++        let mask = alloc_data.heap_id_mask;
++        let dma_ok = (mask & (1 << IonHeapType::DmaCoherent as u32)) != 0;
++        let carveout_ok = (mask & (1 << IonHeapType::Carveout as u32)) != 0;
++        let system_ok = (mask & (1 << IonHeapType::System as u32)) != 0;
++        if !dma_ok && !carveout_ok && !system_ok {
+             error!(
+                 "No supported heap type in mask: 0x{:x}",
+                 alloc_data.heap_id_mask
+             );
+             return Err(StarryError::InvalidInput);
+-        };
+-
+-        // 分配缓冲区
+-        let buffer = self
+-            .heap_manager
+-            .alloc_buffer(alloc_data.len as usize, 1, heap_type)?;
++        }
++
++        // 选择堆类型：大块（>= 64 MiB）在 heap mask 允许时优先 carveout，避免
++        // 96 MiB 模型需要 128 MiB 对齐 buddy 块；仅在 mask 允许的堆之间按优先级
++        // 尝试并在失败时回退，绝不使用 mask 之外的堆类型。
 +        const CARVEOUT_THRESHOLD: u64 = 64 * 1024 * 1024;
-+        let wants_carveout = alloc_data.len >= CARVEOUT_THRESHOLD
-+            || (alloc_data.heap_id_mask & (1 << IonHeapType::Carveout as u32)) != 0;
-+        let heap_type = if wants_carveout {
-             IonHeapType::Carveout
-+        } else if (alloc_data.heap_id_mask & (1 << IonHeapType::DmaCoherent as u32)) != 0 {
-+            IonHeapType::DmaCoherent
-         } else if (alloc_data.heap_id_mask & (1 << IonHeapType::System as u32)) != 0 {
-             IonHeapType::System
-         } else {
++        let prefer_carveout = carveout_ok && alloc_data.len >= CARVEOUT_THRESHOLD;
++        let order = if prefer_carveout {
++            [IonHeapType::Carveout, IonHeapType::DmaCoherent, IonHeapType::System]
++        } else {
++            [IonHeapType::DmaCoherent, IonHeapType::Carveout, IonHeapType::System]
++        };
++        let mut last_err = None;
++        let mut buffer_opt = None;
++        for &heap_type in &order {
++            let allowed = match heap_type {
++                IonHeapType::Carveout => carveout_ok,
++                IonHeapType::DmaCoherent => dma_ok,
++                IonHeapType::System => system_ok,
++            };
++            if !allowed {
++                continue;
++            }
++            match self
++                .heap_manager
++                .alloc_buffer(alloc_data.len as usize, 1, heap_type)
++            {
++                Ok(buf) => {
++                    buffer_opt = Some(buf);
++                    break;
++                }
++                Err(err) => {
++                    warn!(
++                        "Ion alloc from {:?} failed (len={}): {:?}",
++                        heap_type, alloc_data.len, err
++                    );
++                    last_err = Some(err);
++                }
++            }
++        }
++        let buffer = match buffer_opt {
++            Some(buf) => buf,
++            None => {
++                return Err(last_err
++                    .map(StarryError::from)
++                    .unwrap_or(StarryError::InvalidInput));
++            }
++        };
+
+         // 注册缓冲区（全局表保持一份强引用，供后续查找）
+         self.buffer_manager.register_buffer(buffer.clone())?;
