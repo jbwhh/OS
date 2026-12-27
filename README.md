@@ -4,19 +4,6 @@
 
 全国大学生计算机系统能力大赛 · 操作系统设计赛 · 功能挑战赛道（中西部与华南区域赛）
 
-## 最快复现 · RK3588 两帧黄金门禁
-
-在有可用 NPU 驱动的 RK3588 真板 Ubuntu（aarch64）上，从干净克隆的仓库根目录执行。需要 CMake、C 编译器、Python 3 和 GNU coreutils。两张 JPEG、统计量和 FP16 模型分块均随仓库提供，无需下载全量数据集或安装 PyTorch。
-
-```bash
-cmake -S apps/act_infer -B build_golden -DACT_BACKEND_ORT=OFF -DACT_BACKEND_RKNN=ON
-cmake --build build_golden -j"$(nproc)"
-export LD_LIBRARY_PATH="$PWD/apps/act_infer/third_party/rknpu2${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
-bash scripts/check_golden.sh ./build_golden/act_infer rknn apps/act_infer/models/act_fp16.rknn
-```
-
-预期末行是 `GOLDEN PASS (2/2) backend=rknn`。门禁先拼接模型并校验 SHA-256，再核对两帧方向，并检查 `first_step` 含 3 个有限数值。[构建选项](apps/act_infer/CMakeLists.txt#L11) · [模型校验](scripts/check_golden.sh#L69) · [首步字段校验（第 47–65 行）](scripts/check_golden.sh#L47) · [逐帧门禁](scripts/check_golden.sh#L104)
-
 | 项 | 内容 |
 |---|---|
 | 赛题编号 | 区域赛 proj1（工程型，难度 B），沿用全国赛 proj57 的 ACT 模型与数据 |
@@ -37,10 +24,8 @@ ACT 以图像和机器人状态为输入，预测未来 8 步动作，以首步�
 
 | 材料 | 入口 |
 |---|---|
-| 技术报告 | 📄 [`report/sections/技术报告.md`](report/sections/技术报告.md) |
-| 技术报告（PDF 提交版，30 页，由修订版 Word 导出） | 📄 [`report/technical-report.pdf`](report/technical-report.pdf) |
+| 技术报告| 📄 [`report/technical-report.pdf`](report/technical-report.pdf) |
 | 作品演示视频| 🎬 **待录（硬缺口）** — 百度网盘：`<待补分享链接>`（提取码 `<待补>`），录制要求见 [`video/演示视频说明.md`](video/演示视频说明.md) |
-| 多次真实提交记录 | 本仓库提交历史（2026-12-03 起持续提交，含各阶段实验与备份分支） |
 
 
 ## 完成情况
